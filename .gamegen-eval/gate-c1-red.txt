@@ -1,0 +1,27 @@
+
+==================================== ERRORS ====================================
+________________ ERROR collecting tests/test_gate_c1_replay.py _________________
+ImportError while importing test module '/home/hermes/projects/TraitorSim-mechanics-20260726-03/tests/test_gate_c1_replay.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+../../.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/importlib/__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_gate_c1_replay.py:20: in <module>
+    from src.traitorsim.events.projection import build_world_projection_v2
+E   ImportError: cannot import name 'build_world_projection_v2' from 'src.traitorsim.events.projection' (/home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/events/projection.py)
+___ ERROR collecting traitorsim-ui/backend/tests/test_gate_c1_projection.py ____
+ImportError while importing test module '/home/hermes/projects/TraitorSim-mechanics-20260726-03/traitorsim-ui/backend/tests/test_gate_c1_projection.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+../../.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/importlib/__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+traitorsim-ui/backend/tests/test_gate_c1_projection.py:13: in <module>
+    from src.traitorsim.events.replay import capture_knowledge_snapshot
+E   ModuleNotFoundError: No module named 'src.traitorsim.events.replay'
+=========================== short test summary info ============================
+ERROR tests/test_gate_c1_replay.py
+ERROR traitorsim-ui/backend/tests/test_gate_c1_projection.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+2 errors in 0.23s

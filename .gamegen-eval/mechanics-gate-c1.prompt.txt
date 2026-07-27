@@ -1,0 +1,46 @@
+You are the sole sequential source-writing owner for TraitorSim Gate C1 in /home/hermes/projects/TraitorSim-mechanics-20260726-03.
+
+Pinned externally: openai-codex / gpt-5.6-sol / ultra / empty fallback. Stay below 75 tool calls. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, models, or providers. Work only in this repository. Do not touch /home/hermes/projects/TraitorSim3D, /home/rkb/projects/TraitorSim, production, services, containers, or network APIs. Do not commit or deploy.
+
+Baseline is clean accepted Gate B commit dca69aed3f89814bcfa96259d2f9442f4532f9cf. Read current events, GameState knowledge models, engine emission sites, backend projection router, tests, API-CONTRACT.md, and frozen uk_s3 contract. Use TDD; retain exact RED output at .gamegen-eval/gate-c1-red.txt.
+
+Goal: create a deterministic, integrity-checked replay/projection contract for the authoritative engine. Preserve the existing public WorldProjection v1 endpoint byte/schema compatibility. New private capabilities are v2 and default-deny.
+
+A. Deterministic canonical replay envelope
+- Add a versioned canonical replay schema separate from legacy/public GameEvent v1. Use monotonic sequence numbers starting at 1; deterministic event id derived only from session id + sequence; logical day/phase/ordinal; no wall-clock value, UUID, uncontrolled randomness, or process-specific data in canonical bytes.
+- Add a SHA-256 hash chain over canonical semantic content and previous hash. Provide a deterministic canonical JSON serializer. Same fixed session id + event sequence + payloads must produce byte-identical canonical log and projected streams across independent directories/runs.
+- Persist private canonical records in a distinct file with mode 0600. Keep public events.jsonl public-safe. Never put private overlays, true living roles, private Shield state, Seer reveal, transient MCP/finale authorities, model reasoning, credentials, or auth data in events.jsonl/world_snapshot.json.
+- On reopening a session, validate the entire canonical chain and continue the next sequence. Missing/malformed/out-of-order/hash-corrupt canonical records fail closed; never skip and return a plausible partial replay. Writes must not leave a public event without its corresponding canonical record. Bound payload/overlay sizes and require JSON-safe finite values.
+- Canonical record carries a public payload plus explicit default-deny overlays: per-contestant, Traitor-team, and audience. Unknown overlay names/modes/recipients fail validation. Do not infer private visibility from arbitrary payload keys.
+
+B. Per-event historical knowledge
+- Capture a minimal immutable knowledge snapshot at emission time from authoritative GameState: roster IDs/names/alive, true roles, public role-reveal IDs, living Traitor team, private Seer knowledge per holder, and authoritative Shield knowledge/visibility. Never include active Seer/finale action contexts, directives, target authorities, prompts, reasoning, tokens, or credentials.
+- Replay projection must use the snapshot attached to that event, never current/final state, so earlier contestant events cannot gain future role/Seer/Shield knowledge.
+- Public projection: role-free for living players; only explicitly public role reveals; only public Shield visibility; no Traitor team or Seer result.
+- Contestant projection requires a real viewer ID. It includes self role, public reveals, that viewer's legitimate Shield knowledge, that viewer's private Seer reveal, and living teammate roles only if that viewer is an authoritative living Traitor at that event.
+- Traitor-team projection requires a viewer ID that was an authoritative living Traitor at that event; otherwise reject. It may include living team knowledge and explicit team overlay, but no private Seer result belonging to another holder.
+- Audience projection may include all true roles, authoritative Shield state, Seer results, and audience overlay, but still excludes transient authorities/reasoning/secrets.
+- Overlay merge must be deterministic and reject attempts to overwrite envelope identity/order/hash fields.
+
+C. Live and saved world projection v2
+- Keep build_world_projection()/GET .../projection/world as public v1 compatibility.
+- Add a v2 projected-world builder with modes public, contestant, traitor_team, audience and the same knowledge boundaries. Private modes require host snapshot data; never derive hidden roles from public snapshots. Persist any host snapshot separately with mode 0600 and project through an allowlist only.
+- Player fields should support authoritative multi-holder Shield visibility without retaining the legacy single-holder assumption. Dagger stays unsupported/absent for uk_s3.
+- Missing viewer, unknown viewer, faithful viewer requesting traitor_team, missing host snapshot, malformed host snapshot, or unknown mode must fail closed.
+
+D. Backend API
+- Add a bounded replay endpoint under the sessions projection router (or a closely related router): ordered events after a non-negative sequence cursor, with a hard maximum limit and no path traversal. Public mode needs no credential. Private modes must never trust viewer_id alone.
+- Private HTTP projection/replay uses `Authorization: Bearer ...` only, never query tokens. Authenticate against a mode-0600 JSON auth file named by TRAITORSIM_PROJECTION_AUTH_FILE containing SHA-256 token digests scoped to session/viewer/modes. Use constant-time digest comparison. Missing/unreadable/insecure-permission auth file => 503; absent/invalid token => 401/403. Audience is separately scoped. Tests use throwaway sentinels; never write plaintext token to evidence/logs.
+- Add v2 world route without changing v1. Return no private material in error text/logs. Cap response size/count. Strictly validate session ids, modes, viewer IDs, cursors, and limits.
+
+E. Engine integration
+- Enhance the single authoritative GameEngineAsync `_emit_event` path to supply the authoritative knowledge snapshot and separately persist public snapshot + private host snapshot. Event logging remains outcome-neutral: I/O failure may be logged but must not mutate mechanics. However replay readers must fail closed on corruption.
+- Preserve all Gate B mechanics and existing event calls. Do not add new mechanic outcomes in C1; event-vocabulary completion can be a later bounded C slice if needed.
+- Event sequence/order must match actual emission order and duplicate emissions remain distinct unless their sequence is the same.
+
+F. Tests and acceptance
+- Add golden tests for byte-identical replay, sequence resume, hash tamper, truncation/malformed JSON, private-file permissions, public-file secret canaries, future-knowledge non-leak, role/team/Seer/Shield matrices, multi-holder Shields, overlay collision rejection, private mode fail-closed, v1 compatibility, API auth scopes/permissions/path/cursor/limit, and installed-wheel imports.
+- Run focused C1 tests, all offline source tests excluding only parallel_reflection, all backend tests, Black on changed/new files, Ruff, compileall, git diff --check, pip wheel + isolated install probe, frozen Gate A/B path check, and secret scan without printing values.
+- `parallel_reflection` is the only permitted exclusion; state it.
+
+Final report: exact files changed, schema/version, RED evidence, tests/counts, deterministic replay hashes, permissions, API routes/auth boundary, qualifications, and explicit remaining C2 bridge + event-vocabulary work. Do not commit.

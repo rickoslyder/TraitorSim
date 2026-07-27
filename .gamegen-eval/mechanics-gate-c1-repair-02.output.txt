@@ -1,0 +1,110 @@
+Gate C1 repair 02 is complete in:
+
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+No commit, deployment, network access, production access, or nested model/provider process was used.
+
+RED evidence
+
+Retained at:
+
+/home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-c1-repair-02-red.txt
+
+Exact reproduced output:
+
+phase_changed: ACCEPTED contradiction
+day_started: ACCEPTED contradiction
+player_banished: ACCEPTED contradiction
+game_ended: ACCEPTED contradiction
+
+RED evidence SHA-256:
+
+5410259b8eb88a124593be89fe10df16f24422c5d2ee573fed5687ff13ebe9af
+
+Repair implemented
+
+- Bound payload validation to canonical envelope day and phase.
+- Rejected unknown canonical phases and event types during both record creation and chain reconstruction.
+- Required:
+  - DAY_STARTED payload day to equal envelope day.
+  - PHASE_CHANGED payload phase to equal envelope phase.
+- Bound all published player ID/name pairs, including nested voter and target pairs, to the emission-time authoritative roster.
+- Made SESSION_STARTED roster IDs/names/order exact, with authoritative player and Traitor counts.
+- Made banishment role reveals require:
+  - The correct player name.
+  - A dead player in the attached snapshot.
+  - Public-reveal authority.
+  - The exact authoritative role.
+- Bound murder and finalist-banishment names and dead-state snapshots; finalist roles remain absent.
+- Made GAME_ENDED survivor names exactly match authoritative alive players in seat order.
+- Made GAME_ENDED and FINALE_ENDED winners derive from authoritative alive roles.
+- Preserved FINALE_UNRESOLVED winner=None behavior.
+- Bound FINALE_STARTED entry day and sorted initial roster.
+- Bound finale decision voters to the current sorted alive roster.
+- Validated finale initial/runoff voter and target eligibility, ordered ballots, names, tallies, and leaders while preserving B6b runoff and zero-voter runoff behavior.
+- Added valid production-shape tests and adversarial regressions for envelope, roster, count, name, role, liveness, survivor, winner, finale roster, eligibility, and unknown vocabulary mismatches.
+- No mechanics or public event payload shapes were changed.
+
+Verification
+
+- Focused C1:
+  - 33 passed
+- Critical B5/B6b/C1:
+  - 72 passed
+- Complete offline source suite:
+  - 379 passed, 1 deselected
+  - The sole deselection was parallel_reflection.
+- Complete backend suite:
+  - 45 passed
+- Explicit frozen Gate A/B suite:
+  - 238 passed
+- Changed-file Black:
+  - 9 files unchanged
+- Ruff:
+  - All checks passed
+- compileall:
+  - Passed
+- git diff --check:
+  - Passed
+- Frozen authority:
+  - src/traitorsim/rulesets/uk_s3.json unchanged
+  - src/traitorsim/core/rulesets.py unchanged
+- Secret scans:
+  - Tracked diff: clean
+  - Repair-02 files: 3 files, 3 credential/private-key patterns, 0 findings
+- Installed-wheel probe:
+  - PASS
+  - Imported from the isolated /tmp installation
+  - Replayed one canonical record
+  - Rejected the phase-envelope contradiction
+
+Deterministic hashes
+
+Canonical semantics and serialized record bytes for the golden fixture remain unchanged, so the repair-01 goldens remain current:
+
+Canonical record hashes:
+
+1. 24022c828812210d77c3d0e490d4de08b2f759425bb7f4cd110858d15c8044d1
+2. 403cf3bff3b7ce28b8395224e017240c8e76bd8bf7e51a617945582653b6d27b
+
+Canonical file SHA-256:
+
+05aaa94fc0272138522300262b8fcf83a8bb37f2c192c32d471a252c70d00141
+
+Projected stream SHA-256:
+
+- public: b79ca1d10b145ab37657a52caf663b29fd1f83c15fda5798dc7c01006041328a
+- contestant: 550eb64d5947e91fe0ef84874185360f83d729ce80dd44b17141aeff65962811
+- audience: c529f5ef236ace76cdda5d7db4ec624261bf8819039829cafaa248b67e2fbdbf
+
+New wheel SHA-256:
+
+32a84bb36d023f23ab7efa344446a972d857e24ed1693586cd95f6d67b5c237c
+
+Repair-02 files changed
+
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/events/replay.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/tests/test_gate_c1_replay.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-c1-repair-02-red.txt
+
+The complete pre-existing C1 and repair-01 working-tree diff and evaluation artifacts were adopted and retained. Test warnings were limited to existing audioop/websockets deprecations. HEAD remains dca69aed3f89814bcfa96259d2f9442f4532f9cf, and the tree is intentionally uncommitted.

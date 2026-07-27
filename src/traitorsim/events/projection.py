@@ -13,11 +13,20 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-from .bus import SNAPSHOT_FILENAME, default_sessions_dir
+from .bus import HOST_SNAPSHOT_FILENAME, SNAPSHOT_FILENAME, default_sessions_dir
+from .replay import (
+    ReplayIntegrityError,
+    ReplayValidationError,
+    project_knowledge,
+    read_regular_file,
+    validate_host_snapshot,
+)
 from .schemas import (
     PlayerProjection,
+    PlayerProjectionV2,
     ProjectionPhase,
     WorldProjection,
+    WorldProjectionV2,
     location_for_phase,
     normalize_phase,
 )
@@ -188,3 +197,93 @@ def build_world_projection(
         return build_projection_from_report(report, session_id)
 
     return None
+
+
+def build_world_projection_v2(
+    session_id: str,
+    *,
+    mode: str = "public",
+    viewer_id: Optional[str] = None,
+    sessions_dir: Optional[Union[str, Path]] = None,
+) -> WorldProjectionV2:
+    """Build an allowlisted v2 POV; public mode can use public v1 sources."""
+    if mode not in {"public", "contestant", "traitor_team", "audience"}:
+        raise ReplayValidationError("Unknown projection mode")
+    root = Path(sessions_dir) if sessions_dir else default_sessions_dir()
+    host_path = root / session_id / HOST_SNAPSHOT_FILENAME
+    try:
+        host = validate_host_snapshot(
+            json.loads(
+                read_regular_file(host_path, required_mode=0o600, maximum=256 * 1024)
+            ),
+            session_id,
+        )
+    except (ReplayIntegrityError, OSError, ValueError, json.JSONDecodeError) as exc:
+        if mode != "public":
+            raise ReplayIntegrityError("Private host snapshot unavailable") from exc
+        public = build_world_projection(session_id, sessions_dir=root)
+        if public is None:
+            raise ReplayIntegrityError("Public projection source unavailable") from exc
+        players = [
+            PlayerProjectionV2(
+                id=player.id,
+                display_name=player.display_name,
+                alive=player.alive,
+                seat_index=(
+                    player.seat_index if player.seat_index is not None else seat
+                ),
+                role_visible=player.role_visible,
+                shields=[],
+                seer_knowledge=[],
+            )
+            for seat, player in enumerate(public.players)
+        ]
+        return WorldProjectionV2(
+            session_id=session_id,
+            mode="public",
+            viewer_id=None,
+            day=public.day,
+            phase=public.phase,
+            location_id=public.location_id,
+            players=players,
+            prize_pot=public.prize_pot,
+            alive_count=sum(1 for player in players if player.alive),
+        )
+    except Exception as exc:
+        raise ReplayIntegrityError("Private host snapshot unavailable") from exc
+    knowledge = project_knowledge(host["knowledge"], mode=mode, viewer_id=viewer_id)
+    shields_by_holder: Dict[str, list] = {}
+    for grant in knowledge["shields"]:
+        shield = dict(grant)
+        holder_id = shield.pop("holder_id")
+        shields_by_holder.setdefault(holder_id, []).append(shield)
+    if mode == "audience":
+        seer_by_holder = knowledge.get("seer_knowledge_by_holder", {})
+    elif mode in {"contestant", "traitor_team"} and viewer_id is not None:
+        seer_by_holder = {viewer_id: knowledge.get("seer_knowledge", [])}
+    else:
+        seer_by_holder = {}
+    players = [
+        PlayerProjectionV2(
+            id=item["id"],
+            display_name=item["display_name"],
+            alive=item["alive"],
+            seat_index=seat,
+            role_visible=item["role_visible"],
+            shields=shields_by_holder.get(item["id"], []),
+            seer_knowledge=seer_by_holder.get(item["id"], []),
+        )
+        for seat, item in enumerate(knowledge["roster"])
+    ]
+    phase = normalize_phase(host["phase"])
+    return WorldProjectionV2(
+        session_id=session_id,
+        mode=mode,
+        viewer_id=viewer_id,
+        day=host["day"],
+        phase=phase,
+        location_id=location_for_phase(phase),
+        players=players,
+        prize_pot=host["prize_pot"],
+        alive_count=sum(1 for player in players if player.alive),
+    )

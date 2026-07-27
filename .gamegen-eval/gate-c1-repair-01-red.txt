@@ -1,0 +1,5 @@
+RED-1 authoritative Gate B Seer shape:
+ReplayValidationError: Malformed Seer reveal
+RED-2 public canary payload accepted:
+{"session_id":"gate_c1_red","timestamp":"2026-07-27T11:13:16.550853+00:00","type":"session_started","day":2,"phase":"social","payload":{"password":"canary","access_token":"canary2","roles":{"p1":"faithful","p2":"traitor"}}}
+all_canaries_persisted=True

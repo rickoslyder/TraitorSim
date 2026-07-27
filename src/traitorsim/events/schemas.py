@@ -7,7 +7,7 @@ contract documentation.
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -112,9 +112,7 @@ class GameEvent(BaseModel):
 class PlayerProjection(BaseModel):
     """Player entry in a WorldProjection.
 
-    v1 is omniscient: `role_visible` carries the true role for every player.
-    A POV-filtered variant (hide traitor roles from faithful clients) is a
-    documented TODO for v2.
+    v1 is public: `role_visible` is populated only for public role reveals.
     """
 
     id: str
@@ -133,5 +131,42 @@ class WorldProjection(BaseModel):
     phase: ProjectionPhase
     location_id: str
     players: List[PlayerProjection] = Field(default_factory=list)
+    prize_pot: float = 0.0
+    alive_count: int = 0
+
+
+class ShieldProjectionV2(BaseModel):
+    """One allowlisted Shield grant visible to this v2 viewer."""
+
+    grant_id: str
+    awarded_day: int
+    designated_murder_day: int
+    visibility: Literal["public", "private"]
+    status: Literal["pending", "consumed", "expired"]
+
+
+class PlayerProjectionV2(BaseModel):
+    """POV-filtered player state; supports zero or many Shield grants."""
+
+    id: str
+    display_name: str
+    alive: bool
+    seat_index: int
+    role_visible: Optional[Literal["traitor", "faithful"]] = None
+    shields: List[ShieldProjectionV2] = Field(default_factory=list)
+    seer_knowledge: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class WorldProjectionV2(BaseModel):
+    """Default-deny v2 world projection from a private host snapshot."""
+
+    schema_version: Literal["v2"] = "v2"
+    session_id: str
+    mode: Literal["public", "contestant", "traitor_team", "audience"]
+    viewer_id: Optional[str] = None
+    day: int
+    phase: ProjectionPhase
+    location_id: str
+    players: List[PlayerProjectionV2] = Field(default_factory=list)
     prize_pot: float = 0.0
     alive_count: int = 0

@@ -1,0 +1,19 @@
+You are the fresh sole sequential source-writing owner for TraitorSim Gate C1 repair 02 in /home/hermes/projects/TraitorSim-mechanics-20260726-03.
+
+Pinned externally: openai-codex / gpt-5.6-sol / ultra / empty fallback. Stay below 35 tool calls. No nested model/provider processes. Adopt and own the entire current C1 + repair01 diff. Work only in this repo. Do not commit/deploy/network/production.
+
+Independent semantic RED (reproduce first; retain at .gamegen-eval/gate-c1-repair-02-red.txt): EventBus currently accepts all four contradictions:
+- envelope phase='mission' with PHASE_CHANGED payload phase='social'
+- envelope day=2 with DAY_STARTED payload day=9
+- publicly revealed p1 whose authoritative name/role are Alice/Faithful but PLAYER_BANISHED payload says Wrong/Traitor
+- authoritative alive survivor Bob but GAME_ENDED payload says survivor Nobody
+
+Required repair:
+1. Bind public event validation to the full canonical envelope day and phase. Pass envelope day/phase into the closed validator. Reject unknown envelope phase; DAY_STARTED payload day must equal envelope day; PHASE_CHANGED payload phase must equal envelope phase. Add valid production-shape tests.
+2. Bind every player ID/name/role pair to the emission-time knowledge roster. SESSION_STARTED roster must exactly match authoritative roster IDs/names in deterministic seat order, total_players exactly roster length, and num_traitors exactly true-role count. PLAYER_BANISHED must name the referenced player and, when role_revealed=true, expose exactly that player's authoritative role only if publicly revealed. PLAYER_MURDERED and FINALIST_BANISHED names must match. The relevant eliminated player must be dead in the attached snapshot; hidden finalist role stays absent.
+3. GAME_ENDED survivors must equal the deterministic authoritative alive-player names (same ordering used by GameEngineAsync), and winner must equal the authoritative terminal role: traitors iff at least one alive Traitor, otherwise faithful. FINALE_ENDED winner must obey the same rule. Preserve UNRESOLVED winner=None.
+4. FINALE_STARTED initial_roster_ids must equal sorted authoritative alive IDs and entry_day must equal envelope day. Finale decision eligible_voter_ids must equal current sorted alive IDs. Finale ballot eligible voter/target IDs must be known and consistent with the published subround, while preserving accepted B6b runoff semantics; use existing B6b tests as the authority rather than inventing mechanics.
+5. Validate canonical record event type against the closed EventType vocabulary and envelope phase against known engine phases during make/chain validation, so a recomputed hash cannot make unknown semantic records acceptable.
+6. Add adversarial regressions for every mismatch above plus winner, roster count/name, finale roster, and unknown envelope phase. Keep repair01 privacy/symlink/fallback tests green. Do not alter mechanics or event payload shapes.
+
+Verification: focused C1, critical B5/B6b/C1, all offline source tests excluding only parallel_reflection, all backend tests, Black/Ruff/compileall/diff check, wheel installed import/replay probe, frozen Gate A/B check, and secret scan. Report exact RED, counts, updated deterministic hashes, and qualifications. Do not commit.

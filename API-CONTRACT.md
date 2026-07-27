@@ -98,7 +98,7 @@ GET /api/sessions/{session_id}/projection/world
 | `display_name` | string | Persona name |
 | `alive` | bool | |
 | `seat_index` | int \| null | Stable ordering for seating/placement in UE |
-| `role_visible` | string \| null | `"traitor"` \| `"faithful"`. **v1 is omniscient**: the true role is exposed for every player. A POV-filtered mode (hide traitor roles from faithful-view clients) is a documented TODO for v2 — do not build spoiler-sensitive UI against v1 without your own filtering. |
+| `role_visible` | string \| null | `"traitor"` \| `"faithful"`. v1 is public: a role is present only after an authoritative public reveal; living and final-firepit-hidden roles remain null. |
 
 ## Phase → location map
 
@@ -169,3 +169,63 @@ alter game outcomes; failures degrade to a warning log). Disable with
 | `REPORTS_DIR` | `/app/reports` | Completed report JSONs (backend convention) |
 | `SESSIONS_DIR` | auto-detected `data/sessions` under the project root | Live snapshots + event logs |
 | `TRAITORSIM_SESSIONS_DIR` | `<repo>/data/sessions` | Engine-side sink location |
+
+## Private replay and POV projections (v2)
+
+Gate C1 adds v2 capabilities without changing the v1 route or response model:
+
+```
+GET /api/sessions/{session_id}/projection/world/v2?mode=public
+GET /api/sessions/{session_id}/projection/replay?mode=public&cursor=0&limit=50
+```
+
+Modes are `public`, `contestant`, `traitor_team`, and `audience`. Every private
+mode requires a real `viewer_id` and `Authorization: Bearer ...`; query-string
+tokens are not accepted. Replay cursors are non-negative sequence numbers and
+the server returns strictly later events in sequence order. `limit` is 1–100.
+
+Private credentials are configured only through
+`TRAITORSIM_PROJECTION_AUTH_FILE`. The referenced regular JSON file must have
+exact mode `0600` and this bounded schema:
+
+```json
+{
+  "schema_version": "v1",
+  "credentials": [
+    {
+      "token_sha256": "<64 lowercase hex characters>",
+      "session_id": "game_example",
+      "viewer_id": "player_01",
+      "modes": ["contestant"]
+    }
+  ]
+}
+```
+
+Only SHA-256 token digests are stored. Audience credentials are separate and
+may contain only the `audience` mode. Missing, unreadable, malformed, or
+insecurely permissioned auth configuration yields `503`; absent Bearer
+credentials yield `401`; invalid or incorrectly scoped credentials yield
+`403`. Digest comparisons are constant-time.
+
+The engine writes `canonical_replay.v2.jsonl` and
+`host_world_snapshot.v2.json` as private `0600` files. Canonical records use
+schema `traitorsim.replay.v2`, sequences beginning at 1, deterministic event
+IDs, logical day/phase/ordinal, and a SHA-256 chain over sorted compact UTF-8
+JSON semantic content. Readers validate the complete chain before projecting
+any event. Public `events.jsonl` and `world_snapshot.json` remain v1 and never
+contain the private knowledge snapshots or overlays.
+
+Canonical append precedes public append. A public-write failure can therefore
+leave a valid canonical-only tail; recovery keeps that tail readable. Every
+persisted public event must have earlier canonical backing, but the converse is
+not guaranteed, so consumers must not assume bidirectional correspondence.
+
+POV data is generated from the knowledge snapshot attached to each replay
+event (or from the separate host snapshot for live world v2), not from final
+state. Public mode exposes only explicit public role reveals and public Shield
+grants. Contestants see self knowledge and only their own private Seer/Shield
+knowledge; a living Traitor also sees the then-living team. `traitor_team`
+rejects any viewer who was not then a living Traitor. Audience is separately
+authorized and sees allowlisted true-role, Shield, and Seer knowledge. Dagger
+is absent for the frozen `uk_s3` contract.

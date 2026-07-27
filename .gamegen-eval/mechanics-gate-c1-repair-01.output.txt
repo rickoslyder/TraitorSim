@@ -1,0 +1,107 @@
+Gate C1 repair 01 is complete in:
+
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+No commit, deployment, network access, production access, or nested agent/model invocation was performed.
+
+RED evidence
+
+Retained exact reproduction at:
+
+/home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-c1-repair-01-red.txt
+
+Observed:
+
+- Gate B Seer shape raised:
+  ReplayValidationError: Malformed Seer reveal
+- Public EventBus accepted and persisted password, access_token, and role canaries.
+- RED evidence SHA-256:
+  0d5721d1134eddb6d99ddb63d7b2ca71bd478b5b94c59bc2547c11c2d3c78dad
+
+Implemented
+
+- Normalized authoritative Gate B Seer records using target_player_id, role, and optional directive_id.
+- Replay snapshots retain only target_id, role, and a verified logical day when resolved directive/history authority supplies one.
+- Added strict malformed, duplicate-target, unknown-target, unknown-role, and malformed directive rejection.
+- Added an engine integration regression proving emission continues after resolved Seer knowledge and that the reveal reaches only its holder and audience.
+- Replaced public payload denylist-only handling with closed per-EventType top-level schemas and validation of current roster, phase, vote, ballot, banishment, murder, game-end, unresolved, and B6b finale structures.
+- Enforced public banishment role rules and final-firepit role hiding.
+- Added recursive case-insensitive sensitive-key rejection for public payloads and private overlays.
+- Added recursive overlay envelope/hash/order collision rejection, private-knowledge rejection, and public-payload top-level collision rejection.
+- Tightened persisted knowledge and host validation for names, phases, prize pots, days, Shield states/days, Seer records, IDs, roles, and bounded content.
+- Public v2 now prefers a valid private host snapshot but safely falls back to public v1 snapshot/report data if the host snapshot is absent, insecure, or malformed.
+- Private projection modes still require a valid 0600 host snapshot and fail closed.
+- Hardened canonical replay, host snapshot, auth, event append, and snapshot paths using descriptor-based regular-file checks and O_NOFOLLOW where available.
+- Preserved canonical-before-public ordering and documented valid canonical-only tails after public append failure.
+- Corrected stale documentation describing public v1 as omniscient or implying bidirectional public/canonical correspondence.
+
+Deterministic goldens
+
+Canonical record hashes:
+
+1. 24022c828812210d77c3d0e490d4de08b2f759425bb7f4cd110858d15c8044d1
+2. 403cf3bff3b7ce28b8395224e017240c8e76bd8bf7e51a617945582653b6d27b
+
+Canonical file SHA-256:
+
+05aaa94fc0272138522300262b8fcf83a8bb37f2c192c32d471a252c70d00141
+
+Projected stream SHA-256:
+
+- public: b79ca1d10b145ab37657a52caf663b29fd1f83c15fda5798dc7c01006041328a
+- contestant: 550eb64d5947e91fe0ef84874185360f83d729ce80dd44b17141aeff65962811
+- audience: c529f5ef236ace76cdda5d7db4ec624261bf8819039829cafaa248b67e2fbdbf
+
+Verification
+
+- Focused C1 tests:
+  18 passed, 4 warnings
+- Complete offline source suite:
+  364 passed, 1 deselected, 4 warnings
+  - The sole deselection was parallel_reflection.
+- Backend suite:
+  45 passed
+- Explicit frozen Gate A/B checks:
+  229 passed, 4 warnings
+- Additional repaired ballot/finale/C1 run:
+  57 passed, 4 warnings
+- Black:
+  9 files unchanged
+- Ruff:
+  All checks passed
+- compileall:
+  Passed
+- git diff --check:
+  Passed
+- Frozen authority diff check:
+  src/traitorsim/rulesets/uk_s3.json unchanged
+  src/traitorsim/core/rulesets.py unchanged
+- Secret scan:
+  2 credential/private-key patterns checked, 0 hits
+- Wheel:
+  traitorsim-0.1.0-py3-none-any.whl
+  SHA-256 1c3c2308d7829a24d94e58c11c3ff2f3f48bc4871291ed7a799c88c0048a630c
+- Isolated wheel import/replay probe:
+  PASS, 1 canonical record projected from the installed wheel
+
+Files in the adopted C1 source/test repair
+
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/API-CONTRACT.md
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/core/game_engine_async.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/events/__init__.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/events/bus.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/events/projection.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/events/replay.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/events/schemas.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/tests/test_gate_c1_replay.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/traitorsim-ui/backend/app/routers/projection.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/traitorsim-ui/backend/tests/test_gate_c1_projection.py
+- /home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-c1-repair-01-red.txt
+
+Existing exact-run evaluation artifacts were retained unmodified, including gate-c1-red.txt and the mechanics-gate-c1 prompt/output/usage/attestation files.
+
+Qualifications
+
+- The installed environment lacked an executable python -m build module, so the wheel was produced offline with pip wheel --no-deps --no-build-isolation.
+- A dependency-empty venv could not import GameState because NumPy was unavailable there. The final isolation probe therefore installed the wheel into a clean temporary target directory and ran from /tmp using the existing offline dependency environment. The imported traitorsim package path was verified to come from that installed target, not the repository.
+- Test warnings were pre-existing audioop/websockets deprecations; all verification commands exited successfully.

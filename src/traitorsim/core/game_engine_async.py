@@ -42,6 +42,7 @@ from ..core.enums import GamePhase
 from ..core.rulesets import load_ruleset
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
+from ..events.replay import capture_knowledge_snapshot
 from ..memory.memory_manager import MemoryManager
 from ..missions import MISSION_TYPES, MISSION_NAMES
 from ..utils.logger import setup_logger
@@ -121,10 +122,12 @@ class GameEngineAsync:
                 day=self.game_state.day,
                 phase=self.game_state.phase,
                 payload=payload,
+                knowledge=capture_knowledge_snapshot(self.game_state),
             )
             self.event_bus.write_snapshot(
                 build_projection_from_state(self.game_state, self.event_bus.session_id)
             )
+            self.event_bus.write_host_snapshot(self.game_state)
         except Exception as e:
             self.logger.warning(f"Event log emission failed ({event_type}): {e}")
 

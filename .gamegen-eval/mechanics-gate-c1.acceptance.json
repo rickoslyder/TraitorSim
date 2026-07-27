@@ -1,0 +1,146 @@
+{
+  "gate": "mechanics-gate-c1",
+  "scope": "deterministic authoritative replay envelope, historical knowledge projections, and fail-closed projection API",
+  "status": "accepted_after_repair_01_repair_02_and_independent_verification",
+  "accepted_at_utc": "2026-07-27T11:41:54Z",
+  "parent_commit": "dca69aed3f89814bcfa96259d2f9442f4532f9cf",
+  "ruleset": "uk_s3",
+  "production_touched": false,
+  "traitorsim3d_touched": false,
+  "source_writing_routes": [
+    {
+      "slice": "initial_c1",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-sol",
+      "effort": "ultra",
+      "fallback_chain": [],
+      "completed": true,
+      "failed": false,
+      "api_calls": 76,
+      "soft_prompt_cap": 75,
+      "enforced_route_ceiling": 90,
+      "usage_sha256": "d15b2c02c378f83b6789b8716789718af6e3752015ef356fac83f4bf726b36a1",
+      "attestation_sha256": "f20097c80075cc084cd2df79ff271b19de1659cdadf76b71e3ebec8ccaf73944",
+      "source_disposition": "rejected_until_repair_01"
+    },
+    {
+      "slice": "repair_01",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-sol",
+      "effort": "ultra",
+      "fallback_chain": [],
+      "completed": true,
+      "failed": false,
+      "api_calls": 59,
+      "soft_prompt_cap": 50,
+      "enforced_route_ceiling": 90,
+      "usage_sha256": "741eccfe378edb7cd6e2a019a7cc54d3c0ad11ba4738130e798952151ec8b713",
+      "attestation_sha256": "4c351e2cd6d07f720c0644a8dcb91d39cd6778660d250b71262cf8900a3d1bfb",
+      "source_disposition": "rejected_until_repair_02"
+    },
+    {
+      "slice": "repair_02",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-sol",
+      "effort": "ultra",
+      "fallback_chain": [],
+      "completed": true,
+      "failed": false,
+      "api_calls": 32,
+      "soft_prompt_cap": 35,
+      "enforced_route_ceiling": 90,
+      "usage_sha256": "feb0ef64ea1b8914daff2127ca5fb47548ee71700eda8328de13af9eedec24ae",
+      "attestation_sha256": "85ea7e894cf5a9a846d8caf911a0a0aad404f04159504fda479e49c049244f0d",
+      "source_disposition": "accepted_complete_diff_owner"
+    }
+  ],
+  "rejected_defects": [
+    "initial C1 rejected the real Gate B Seer target_player_id record and silently stopped replay emission after Seer resolution",
+    "initial C1 used denylist-only public payload checks and accepted password, access-token, and bulk-role canaries",
+    "repair 01 still accepted canonical events whose day, phase, names, public role, survivors, or winner contradicted the attached authoritative knowledge"
+  ],
+  "accepted_contract": {
+    "canonical_schema": "traitorsim.replay.v2",
+    "knowledge_schema": "traitorsim.knowledge.v2",
+    "private_host_world_schema": "traitorsim.host-world.v2",
+    "replay_page_schema": "traitorsim.replay-page.v2",
+    "world_projection_schema": "v2",
+    "legacy_world_schema_preserved": "v1",
+    "projection_modes": ["public", "contestant", "traitor_team", "audience"],
+    "canonical_order": "monotonic sequence plus day/phase ordinal",
+    "event_id": "sha256(session_id:sequence)",
+    "integrity": "SHA-256 semantic hash chain",
+    "canonical_clock": "logical only; no wall clock or UUID",
+    "historical_knowledge": "captured at each emission; never projected from future/current final state",
+    "public_boundary": "living roles hidden; only authoritative public reveals and public Shields",
+    "contestant_boundary": "self role, holder-scoped Seer/Shield knowledge, and living Traitor teammates only for a living Traitor viewer",
+    "traitor_team_boundary": "requires authoritative living Traitor viewer and exposes only team-scoped knowledge plus that viewer's own private Seer knowledge",
+    "audience_boundary": "full authoritative roles/Shields/Seer knowledge but no transient action authority, prompt, reasoning, credentials, or directives",
+    "semantic_binding": "event vocabulary, envelope day/phase, roster, names, public roles, survivor/winner state, and finale eligibility must match emission-time authoritative knowledge",
+    "private_files": {
+      "canonical_replay.v2.jsonl": "0600, non-symlink regular file",
+      "host_world_snapshot.v2.json": "0600, non-symlink regular file"
+    },
+    "public_files": ["events.jsonl", "world_snapshot.json"],
+    "private_api_auth": "Authorization Bearer token checked by constant-time SHA-256 digest against a mode-0600 session/viewer/mode-scoped auth file",
+    "public_v2_fallback": "safe projection from public v1 snapshot/report when private host state is absent or invalid",
+    "canonical_only_tail": "permitted after public v1 append failure; canonical replay remains complete and no public record can exist without canonical backing"
+  },
+  "api_routes": [
+    "GET /api/sessions/{session_id}/projection/world",
+    "GET /api/sessions/{session_id}/projection/world/v2",
+    "GET /api/sessions/{session_id}/projection/replay"
+  ],
+  "deterministic_goldens": {
+    "canonical_record_hashes": [
+      "24022c828812210d77c3d0e490d4de08b2f759425bb7f4cd110858d15c8044d1",
+      "403cf3bff3b7ce28b8395224e017240c8e76bd8bf7e51a617945582653b6d27b"
+    ],
+    "canonical_jsonl_sha256": "05aaa94fc0272138522300262b8fcf83a8bb37f2c192c32d471a252c70d00141",
+    "public_projection_sha256": "b79ca1d10b145ab37657a52caf663b29fd1f83c15fda5798dc7c01006041328a",
+    "contestant_projection_sha256": "550eb64d5947e91fe0ef84874185360f83d729ce80dd44b17141aeff65962811",
+    "traitor_team_projection_sha256": "96c95c969c3451bdbe2a62012dc5b68fce00477c1646970d4f27326f4a8e3832",
+    "audience_projection_sha256": "c529f5ef236ace76cdda5d7db4ec624261bf8819039829cafaa248b67e2fbdbf"
+  },
+  "red_evidence": {
+    "initial_sha256": "c7e1f1f1f3687e2879300bb19589016c55daaee639e4623616abb9c56c50ecd8",
+    "repair_01_sha256": "0d5721d1134eddb6d99ddb63d7b2ca71bd478b5b94c59bc2547c11c2d3c78dad",
+    "repair_02_sha256": "5410259b8eb88a124593be89fe10df16f24422c5d2ee573fed5687ff13ebe9af"
+  },
+  "independent_verification": {
+    "focused_c1": "28 passed",
+    "offline_source": "380 passed",
+    "excluded": ["tests/test_parallel_reflection.py (credential/network-sensitive)"],
+    "backend": "45 passed",
+    "critical_b5_b6a_b6b_b7_c1": "136 passed",
+    "semantic_red_replay": "C1_SEMANTIC_RED_NOW_GREEN",
+    "adversarial_seer_and_public_leak_probe": "C1_ADVERSARIAL_OK",
+    "black": "9 changed/new Python files conformant",
+    "ruff": "9 changed/new Python files passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "secret_scan": "0 findings; one prior lexical match classified as the pre-existing api_key configuration variable, not a value",
+    "wheel_sha256": "96e3b576b40a94e2a3f3136d10ff8cc5adf83c54f33ef5e9a731d80a0b6eb6d1",
+    "installed_wheel_probe": "C1_FINAL_WHEEL_OK",
+    "frozen_gate_a_b_paths": "unchanged"
+  },
+  "source_sha256": {
+    "API-CONTRACT.md": "9d7781d5d03fbea1ddd73d7a1649bd669f45b0ab1c7fc5e88f44f551b162b3bd",
+    "src/traitorsim/core/game_engine_async.py": "d4064c93586814857ec72a30fc9b0f9bcd306fcc076398e628a82615898abf42",
+    "src/traitorsim/events/__init__.py": "b077eb7bf8d7c4dd2896c4610c5c57938827d4625005ed1ee22cf0a9fe93dd19",
+    "src/traitorsim/events/bus.py": "00bbaf7207614a87b1c8a69255064ce5269342213d978d84d5e343240e773c1d",
+    "src/traitorsim/events/projection.py": "b3a21e5a272c39a6f357d97890f3353fed068ee9e6d0c4cd43b375d4ba09235e",
+    "src/traitorsim/events/replay.py": "2252b04647940ac8585a43faeefcd9ea6120a1d355a20586ea987585b5e33026",
+    "src/traitorsim/events/schemas.py": "676d8ef71dcded6e6de175af10de2afaab721aef071d71a10e628068bc8b8d2d",
+    "traitorsim-ui/backend/app/routers/projection.py": "033f019948cdf943216fe6dcd42046d8fb2e3cb04777b9997cdc6ce2d58c8d0e",
+    "tests/test_gate_c1_replay.py": "ee96342ef3fd553d0ab0a858b777f9428c594ce9a20e222d87be5b64d355f4d0",
+    "traitorsim-ui/backend/tests/test_gate_c1_projection.py": "3eb89e4a9dd19bb71e18264257b2e743c80232463f85550fb15549d6f4d24046"
+  },
+  "qualifications": [
+    "initial C1 and repair 01 exceeded their requested soft prompt call caps but remained below the exact runner's enforced 90-call ceiling; both were independently rejected until later repair",
+    "parallel_reflection remains explicitly excluded because it is credential/network-sensitive",
+    "existing audioop/websockets deprecation warnings and subprocess transport destructor warnings remain non-failing",
+    "C1 intentionally does not complete missing mechanics event vocabulary or TraitorSim3D bridge consumption; those are subsequent Gate C slices"
+  ],
+  "next": ["Gate C event-vocabulary completion", "TraitorSim3D ARCHITECTURE/bridge integration", "cross-repository deterministic replay verification"]
+}

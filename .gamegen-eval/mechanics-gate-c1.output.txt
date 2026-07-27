@@ -1,0 +1,242 @@
+Implemented Gate C1 in `/home/hermes/projects/TraitorSim-mechanics-20260726-03`.
+
+No commit, deployment, service/container action, network API call, or nested model/provider invocation was performed.
+
+1. Files changed
+
+Modified:
+- `API-CONTRACT.md`
+- `src/traitorsim/core/game_engine_async.py`
+- `src/traitorsim/events/__init__.py`
+- `src/traitorsim/events/bus.py`
+- `src/traitorsim/events/projection.py`
+- `src/traitorsim/events/schemas.py`
+- `traitorsim-ui/backend/app/routers/projection.py`
+
+Added:
+- `src/traitorsim/events/replay.py`
+- `tests/test_gate_c1_replay.py`
+- `traitorsim-ui/backend/tests/test_gate_c1_projection.py`
+- `.gamegen-eval/gate-c1-red.txt`
+
+Pre-existing externally supplied file left untouched:
+- `.gamegen-eval/mechanics-gate-c1.prompt.txt`
+
+2. Schemas and persistence
+
+Added:
+- Canonical replay: `traitorsim.replay.v2`
+- Historical knowledge: `traitorsim.knowledge.v2`
+- Private host world: `traitorsim.host-world.v2`
+- Replay page: `traitorsim.replay-page.v2`
+- POV world projection: `v2`
+- Projection auth file: `v1`
+
+Private files:
+- `canonical_replay.v2.jsonl` — mode `0600`
+- `host_world_snapshot.v2.json` — mode `0600`
+
+The canonical replay includes:
+- Sequence numbers beginning at 1
+- Deterministic `event_id = SHA-256(session_id + ":" + sequence)`
+- Logical day, phase, and phase ordinal
+- Public payload
+- Explicit contestant, Traitor-team, and audience overlays
+- Immutable emission-time knowledge snapshot
+- Previous hash and SHA-256 semantic hash
+
+Canonical JSON is sorted, compact UTF-8 JSON with finite JSON-safe values only. It contains no timestamps, UUIDs, process data, or wall-clock values.
+
+Reopening validates:
+- File permissions
+- Complete JSONL framing, including terminal newline
+- Every record’s strict schema
+- Session identity
+- Sequence and logical ordinal ordering
+- Previous-hash linkage
+- Recomputed event IDs and semantic hashes
+- Public-event-to-canonical correspondence
+
+Malformed, truncated, missing-correspondence, out-of-order, oversized, or hash-corrupt data fails closed.
+
+3. Knowledge and projection boundaries
+
+Emission-time snapshots contain only:
+- Roster IDs, display names, alive status
+- True roles
+- Explicit public role-reveal IDs
+- Then-living Traitor team
+- Private Seer results by holder
+- Authoritative multi-holder Shield grants and visibility
+
+They exclude:
+- Finale/MCP action authorities
+- Recruitment and Seer directives
+- Target capabilities
+- Prompts
+- Reasoning
+- Tokens, credentials, and auth material
+
+Projection behavior:
+- `public`: living roles hidden; explicit public reveals and public Shields only
+- `contestant`: requires a real viewer; self role, own Seer/Shield knowledge, public reveals, and then-living teammates when the viewer was a living Traitor
+- `traitor_team`: requires the viewer to have been a living Traitor at that event; exposes living team and team overlay, plus only the viewer’s own Seer knowledge
+- `audience`: separately scoped; true roles, authoritative Shields, Seer results, and audience overlay
+
+Historical replay always uses each event’s attached snapshot, preventing future-role, future-Seer, and future-Shield leakage.
+
+Overlay names and recipients are closed and validated. Overlay attempts to replace envelope identity, order, payload, knowledge, or hash fields are rejected.
+
+Dagger remains absent from v2 for frozen `uk_s3`.
+
+4. Public v1 compatibility
+
+Unchanged route:
+- `GET /api/sessions/{session_id}/projection/world`
+
+Its `WorldProjection` v1 model and route behavior remain in place. New schema/model fields are confined to additive v2 classes.
+
+Public files remain:
+- `events.jsonl`
+- `world_snapshot.json`
+
+Private overlays and knowledge snapshots are never written to those files. Public payload validation rejects known private categories, credentials, reasoning, transient authorities, private Shield state, private Seer data, and living true-role payloads.
+
+5. New API routes and authentication
+
+Added:
+- `GET /api/sessions/{session_id}/projection/world/v2`
+- `GET /api/sessions/{session_id}/projection/replay`
+
+Replay parameters:
+- `mode`
+- `viewer_id`
+- `cursor`, non-negative
+- `limit`, hard range 1–100
+
+Responses are count- and size-bounded. Session IDs and viewer IDs use a strict filename-safe pattern; traversal is rejected.
+
+Public mode requires no credential.
+
+All private modes require:
+- `Authorization: Bearer ...`
+- A valid viewer ID
+- A matching SHA-256 token digest
+- Exact session, viewer, and mode scope
+
+The auth file is named by:
+- `TRAITORSIM_PROJECTION_AUTH_FILE`
+
+Requirements:
+- Regular JSON file
+- Exact mode `0600`
+- Bounded size and strict schema
+- SHA-256 digests only
+- Audience credentials isolated to audience scope
+- Constant-time digest comparisons
+
+HTTP boundaries:
+- Missing/unreadable/malformed/insecure auth file: `503`
+- Missing or malformed Bearer credential: `401`
+- Invalid or wrong-scope credential: `403`
+- Corrupt replay/host projection source: fail-closed `409`
+- No query-token authentication is accepted
+
+Error text does not include tokens or private state.
+
+6. Engine integration
+
+The sole authoritative `GameEngineAsync._emit_event` path now:
+1. Captures authoritative knowledge.
+2. Appends the canonical private record.
+3. Appends the public v1 event.
+4. Writes the public v1 world snapshot.
+5. Writes the private host snapshot.
+
+Canonical persistence occurs before the public append, so a public event cannot be left without its canonical record.
+
+Logging failures remain outcome-neutral: `_emit_event` catches them, logs a warning, and does not mutate mechanics. A dedicated test verifies state identity remains unchanged after a sentinel I/O failure.
+
+No new mechanic outcomes or event types were introduced.
+
+7. RED evidence
+
+Exact RED output retained at:
+
+`/home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-c1-red.txt`
+
+Evidence:
+- Initial collection failed because `build_world_projection_v2` and `traitorsim.events.replay` did not exist.
+- Exit was pytest collection failure code 2.
+- File SHA-256:
+  `c7e1f1f1f3687e2879300bb19589016c55daaee639e4623616abb9c56c50ecd8`
+
+8. Deterministic golden hashes
+
+Canonical record hashes:
+- Sequence 1:
+  `c710a157bd2f46f3628cf8c1bb89bb596b4fa50a92243869e330764c0e961fcc`
+- Sequence 2:
+  `ebedaece1d3b4c1f2efcc143b43da0c7ec8ecdda3e6b1c574f8a8feed40f0c49`
+
+Complete canonical JSONL SHA-256:
+- `2b3e7d216c3f800f83c628696027ff4693b9957a886a88fd18bf295d1accb34f`
+
+Projected stream SHA-256 values:
+- Public:
+  `2ad7b3972246ee8107f2faf396fc93a698bc2041353961f2a3b456d2b8bcd39a`
+- Contestant:
+  `17b15113360516d0e009d1367651d5fbebaadf7e6bca2b196c20d8cc845e8dc4`
+- Traitor team:
+  `46d0c3eca561ce68b9aef4b49af15398eb3e7e36051526c112307616c676db6d`
+- Audience:
+  `c38ab0e5e6119fe62b8c5f9ae850186887a541785e0d2cf45e36c52f1f4952c9`
+
+Independent-directory canonical logs and projected streams were verified byte-identical.
+
+9. Acceptance results
+
+Focused Gate C1:
+- `16 passed`
+
+Focused C1 plus v1 compatibility:
+- `35 passed`
+
+All offline source tests:
+- `362 passed`
+- `1 deselected`
+- The only exclusion was:
+  `tests/test_integration_async.py::test_parallel_reflection`
+
+All backend tests:
+- `45 passed`
+
+Other checks:
+- Black on all changed/new Python files: passed
+- Ruff on all changed/new Python files: passed
+- `compileall` over source, source tests, backend app, and backend tests: passed
+- `git diff --check`: passed
+- Frozen Gate A/B contract, loader, and acceptance paths: unchanged
+- Secret scan: 11 candidate files, 0 findings
+- Wheel build: passed
+- Isolated wheel install/import/replay probe: passed
+- Final wheel SHA-256:
+  `2fdb9922f62a103f2a6e3b657b40b4a8100814f1aa6aa98baf6d8deaf6f5df5b`
+
+The installed-wheel probe returned:
+- `C1_INSTALLED_WHEEL_IMPORT_REPLAY_OK traitorsim.replay.v2 v2`
+
+Qualifications:
+- Four pre-existing pydub/websockets deprecation warnings remain during source tests.
+- A whole-tree Ruff run still identifies 123 pre-existing archaeological findings outside the changed/new Gate C1 files. Those unrelated files were not modified; Ruff passes on every changed/new Python file.
+
+10. Remaining C2 work
+
+Explicitly deferred:
+- Human-player and remote-agent event adapters
+- TraitorSim3D `bridge.ingestEvent` integration
+- Transport/push delivery beyond bounded polling
+- Completion of the broader event vocabulary for mechanics that currently have no canonical emission
+- Any later event-vocabulary slice must remain bounded and must not add or alter mechanics outcomes
+
+Repository remains uncommitted and undeployed.

@@ -1,0 +1,4 @@
+phase_changed: ACCEPTED contradiction
+day_started: ACCEPTED contradiction
+player_banished: ACCEPTED contradiction
+game_ended: ACCEPTED contradiction
