@@ -1,0 +1,97 @@
+{
+  "gate": "mechanics-gate-b6",
+  "scope": "uk_s3 authoritative Seer/no-murder transition, role-neutral missions, final-firepit loop, hidden final banishments, and valid winner determination",
+  "status": "accepted_after_b6a_adoption_and_b6b_repair_01_independent_verification",
+  "accepted_at_utc": "2026-07-27T10:15:45Z",
+  "parent_commit": "d42620ece5834effe4ee333a1acce8bf028c0263",
+  "route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": []
+  },
+  "source_writers": [
+    {
+      "slice": "b6a-initial",
+      "accepted": false,
+      "reason": "receipt completed=false after exact 90-call ceiling; zero acceptance credit",
+      "usage_sha256": "024f7c360c21812b41c3369278274384c96873ffdb5a78116511a6e99f843a83",
+      "attestation_sha256": "ded8e0352a01ed1d43aabf5410165cd193e3939135ac293f037ce599b4ef508a"
+    },
+    {
+      "slice": "b6a-adoption-repair-01",
+      "accepted": true,
+      "completed": true,
+      "failed": false,
+      "api_calls": 33,
+      "usage_sha256": "cc8d8491b4c5ab8fd477612f7b609cd3d4743fc8a9139fdb9d54815c00152aa4",
+      "attestation_sha256": "7f136b4cb7c56ec6438d7570e6c5770daa79f32cb9629d22ec02ae3562693fb5"
+    },
+    {
+      "slice": "b6b-initial",
+      "accepted": true,
+      "completed": true,
+      "failed": false,
+      "api_calls": 63,
+      "usage_sha256": "e945e15d2a2d1e6192242e9f84baba761c6ca0f4b01388faed7974f77154cd07",
+      "attestation_sha256": "e84d862dc5bd4623a62132b44604db67703b2687b0e14ecc5b00d7ed8e10801f"
+    },
+    {
+      "slice": "b6b-repair-01",
+      "accepted": true,
+      "completed": true,
+      "failed": false,
+      "api_calls": 40,
+      "usage_sha256": "5923c9c84d3146275250ef52bb79063cc59aa2a9e2a7ef295734da1faa7caa9a",
+      "attestation_sha256": "70e14b28df2660150ce2733ada608f6dec8dba0ef993baae2d68140ebff3c697"
+    }
+  ],
+  "independent_verification": {
+    "focused_engine": "197 passed",
+    "full_offline_engine": "329 passed, 1 deselected",
+    "backend": "26 passed",
+    "parallel_reflection": "explicitly excluded because it is credential/network-sensitive",
+    "black": "20 B6 implementation/new-test files passed",
+    "ruff": "all 21 changed/untracked Python files passed",
+    "compileall": "passed",
+    "git_diff_check": "passed excluding four verbatim RED evidence text files",
+    "wheel_build": "pip wheel --no-deps --no-build-isolation passed",
+    "wheel_install": "isolated target install passed",
+    "wheel_probe": "B6_INSTALLED_WHEEL_AUTHORITY_PRIVACY_OK",
+    "secret_scan": "zero common credential findings",
+    "frozen_contract": "src/traitorsim/rulesets/uk_s3.json and src/traitorsim/core/rulesets.py unchanged"
+  },
+  "qualification": {
+    "file": "tests/test_world_projection.py",
+    "reason": "pre-existing whole-file Black debt; B6 changes exactly one semantic line to mark the dead fixture role explicitly revealed",
+    "coverage": "included in Ruff, compileall, full pytest, and diff checks; excluded only from Black"
+  },
+  "authority_invariants": [
+    "Seer exists only through an explicit director directive and a relevant mission",
+    "candidate is highest finite individual performance with stable-ID tie resolution",
+    "vesting occurs only after the relevant ordinary banishment and one truthful reveal remains private",
+    "no ordinary murder occurs after the Seer transition",
+    "role-conditioned uk_s3 mission sabotage is removed",
+    "finale starts only from the validated two-to-four-player no-murder transition",
+    "every End/Banish decision and every initial/runoff ballot is complete and published before dependent action",
+    "runoff voters exclude tied finalists and runoff targets are exactly the initial leaders",
+    "persistent deadlocks use a recorded deterministic SHA-256 draw",
+    "final-firepit banishments never reveal roles",
+    "winner is produced only by unanimous End or minimum roster/final two",
+    "parity and max-days timeout never infer a winner",
+    "finale MCP actions require exact host-owned transient authority and fail closed on forged, stale, widened, reordered, dead, duplicate, or invalid calls"
+  ],
+  "source_sha256": {
+    "src/traitorsim/core/game_engine_async.py": "d5e5dcc0bef60671ef75f0a85c126bc8fc82bac1164ec8e4fb8bee77e0b8f39a",
+    "src/traitorsim/core/game_state.py": "8fd3d53e59df998e8daa6c86e3aa71373583a6d6bde4c867b45b68c740e5c6a2",
+    "src/traitorsim/mcp/game_tools.py": "ad6551f4ae7c12bea16c81f76612c1b4ef15a228a706cfa9fae5060e038696d2",
+    "src/traitorsim/agents/player_agent_sdk.py": "ebba506b5d755b49273578193fef855e2da7ee2d56e1625bb6ae83747a9383cc",
+    "src/traitorsim/events/projection.py": "f1f2b92afcb817c05b7d006aa87eabdd232a9e518334e19fc62eba949e230418",
+    "tests/test_gate_b6a_seer_transition.py": "755ea05c234b7b55ffb7bdd48204d7e6732f4f37715e6789f2318e2d4f2aedbe",
+    "tests/test_gate_b6b_finale.py": "01895b90f06a2fc5bfff30a5037c299f4f08b49ae568b8e1d25ab9398635bf02"
+  },
+  "production_mutation": false,
+  "canonical_dockerhost_mutation": false,
+  "deployment_or_restart": false,
+  "nested_model_invocation": false
+}

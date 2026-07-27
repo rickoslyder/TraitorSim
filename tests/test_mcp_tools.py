@@ -281,6 +281,7 @@ def test_get_player_info_dead_player(tool_context, mock_game_state):
     """Test get_player_info for dead player reveals role."""
     # Kill a player
     mock_game_state.players[1].alive = False
+    mock_game_state.publicly_revealed_role_ids.add("player_01")
 
     args = {"player_id": "player_01"}
 
@@ -313,7 +314,8 @@ def test_tool_server_initialization():
     """Test GameToolServer initialization."""
     server = GameToolServer()
 
-    assert len(server.get_tool_names()) == 8
+    assert len(server.get_tool_names()) == 11
+    assert "choose_seer_target" in server.get_tool_names()
     assert "decide_recruitment" in server.get_tool_names()
     assert "make_public_roundtable_statement" in server.get_tool_names()
     assert "cast_vote" in server.get_tool_names()
@@ -325,7 +327,7 @@ def test_tool_server_get_tools_for_sdk():
     server = GameToolServer()
     tools = server.get_tools_for_sdk()
 
-    assert len(tools) == 8
+    assert len(tools) == 11
     for tool in tools:
         assert "name" in tool
         assert "function" in tool

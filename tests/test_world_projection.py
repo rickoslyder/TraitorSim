@@ -211,6 +211,7 @@ def test_projection_from_live_game_state(game_state):
     game_state.day = 4
     game_state.prize_pot = 30000.0
     game_state.players[0].alive = False
+    game_state.publicly_revealed_role_ids.add(game_state.players[0].id)
 
     projection = build_projection_from_state(game_state, "game_live_001")
     assert projection.phase == ProjectionPhase.ROUND_TABLE

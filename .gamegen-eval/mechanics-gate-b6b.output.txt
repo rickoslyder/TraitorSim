@@ -1,0 +1,62 @@
+Implemented Gate B6b without committing.
+
+RED evidence
+- `.gamegen-eval/gate-b6b-red.txt`
+- True initial RED: collection failed because `FinaleStatus` did not yet exist.
+- Secret scan: `.gamegen-eval/gate-b6b-secret-scan.json` — 21 files scanned, 0 findings.
+
+Key files
+- New: `tests/test_gate_b6b_finale.py`
+- Finale authority/state: `src/traitorsim/core/game_state.py`
+- Resolver and lifecycle: `src/traitorsim/core/game_engine_async.py`
+- MCP/SDK actions:
+  - `src/traitorsim/mcp/game_tools.py`
+  - `src/traitorsim/mcp/sdk_tools.py`
+  - `src/traitorsim/agents/player_agent_sdk.py`
+- Public event/projection boundaries:
+  - `src/traitorsim/events/schemas.py`
+  - `src/traitorsim/events/projection.py`
+- Compatibility tests updated for finale-only winner and explicit role-reveal semantics.
+
+Verification
+- Focused B2–B6b + MCP: 187 passed.
+- Full `tests -k 'not parallel_reflection'`: 319 passed, 1 deselected.
+- Backend with explicit `PYTHONPATH`: 26 passed.
+- Changed-file Black: passed.
+- Changed-file Ruff: passed.
+- `compileall`: passed.
+- `git diff --check`: passed.
+- Frozen ruleset and loader: unchanged.
+- HEAD remains `d42620ece5834effe4ee333a1acce8bf028c0263`.
+
+Finale state sequence
+1. `not_started`
+2. Consume the validated active B6a transition at `FINAL_FIREPIT`.
+3. `active`, recording entry day and initial 2–4 player roster.
+4. At two: terminate immediately with `minimum_roster_reached`.
+5. Above two: increment finale round and publish all End/Banish decisions in stable voter-ID order.
+6. Unanimous End → `unanimous_end`.
+7. Otherwise publish initial banishment ballots.
+8. If tied, publish initial round before requesting constrained runoff.
+9. Publish runoff before mutation; persistent/zero-voter deadlock uses recorded SHA-256 draw.
+10. Banish without role reveal, then either repeat or terminate automatically at two.
+11. `ended` with winner computed only from surviving roles.
+
+Role visibility
+
+| Player state | Public role |
+|---|---|
+| Living contestant | Hidden |
+| Ordinary Round Table banishment | Revealed |
+| Murdered contestant under existing public semantics | Revealed |
+| Final-firepit banishment | Hidden |
+| Host export | True role retained |
+
+Winner semantics
+- Only `unanimous_end` and `minimum_roster_reached` produce a winner.
+- Any surviving Traitor wins; otherwise Faithful win.
+- Zero Traitors, parity, majority, and other arithmetic never terminate normal play.
+- Max-days without a valid finale produces `UNRESOLVED`, winner `null`, reason `max_days_without_valid_end`.
+- `run_game_async` resolves the B6a transition immediately and skips Turret.
+
+B6a evidence and behavior were preserved, including the explicitly disqualified earlier `completed:false` evidence. No nested provider/model invocation occurred, and `parallel_reflection` was not run. No commit, network, service, deployment, or Dockerhost mutation was performed.

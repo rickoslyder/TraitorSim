@@ -240,7 +240,8 @@ def test_public_statement_action_is_registered_with_mcp_server():
     server = GameToolServer()
     assert "make_public_roundtable_statement" in server.get_tool_names()
     assert "decide_recruitment" in server.get_tool_names()
-    assert len(server.get_tool_names()) == 8
+    assert len(server.get_tool_names()) == 11
+    assert "choose_seer_target" in server.get_tool_names()
 
 
 def test_public_statement_tool_fails_closed_and_validates_stage_subject_text_and_responses():

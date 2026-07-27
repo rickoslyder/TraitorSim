@@ -1,0 +1,19 @@
+Gate B6a adoption/repair 01 — fresh RED evidence
+
+Command executed after taking ownership and applying the fail-closed MCP repair, while the rejected candidate's forged no-directive expectation was still present:
+
+/home/hermes/.hermes/hermes-agent/venv/bin/python -m pytest tests/test_gate_b6a_seer_transition.py -q
+
+Observed result:
+
+FAILED tests/test_gate_b6a_seer_transition.py::test_seer_mcp_duplicate_invalidates_action
+AssertionError: assert 'isError' not in {
+  'content': [{'type': 'text',
+               'text': 'Error: Exactly one authoritative Seer directive is required'}],
+  'isError': True
+}
+1 failed, 33 passed, 4 warnings in 1.48s
+
+RED meaning: the rejected candidate test treated forged active_seer_directive + has_seer + seer_holder, with no matching GameState directive, as valid. The adopted repair correctly rejected that forged authority, forcing replacement of the invalid expectation with authoritative-directive, stale-field, exact-allowed-set, duplicate, and poisoned-first-call coverage.
+
+Additional repair tests added before final verification cover mission candidate atomicity for malformed earnings, empty scores, and malformed Shield requests; ordinary Round Table ordering; reinitialization cleanup; and missed/future directives.

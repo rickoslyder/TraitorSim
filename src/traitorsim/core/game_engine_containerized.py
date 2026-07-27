@@ -6,7 +6,8 @@ via HTTP REST APIs, enabling resource isolation and parallel execution.
 
 import asyncio
 import httpx
-from typing import List, Dict, Optional, Tuple, Any
+from pathlib import Path
+from typing import List, Dict, Optional, Tuple, Any, TYPE_CHECKING
 from collections import Counter
 
 from ..agents.game_master_interactions import GameMasterInteractions
@@ -19,6 +20,9 @@ from ..missions import MISSION_TYPES, MISSION_NAMES
 import random
 from ..utils.logger import setup_logger
 from ..voice import create_voice_emitter, VoiceMode
+
+if TYPE_CHECKING:
+    from ..voice.models import DialogueScript
 
 
 class GameEngineContainerized:
@@ -49,9 +53,11 @@ class GameEngineContainerized:
 
         # Create voice emitter if enabled
         self.voice_emitter = create_voice_emitter(
-            mode=VoiceMode(self.config.voice_mode)
-            if self.config.voice_mode != "disabled"
-            else VoiceMode.DISABLED
+            mode=(
+                VoiceMode(self.config.voice_mode)
+                if self.config.voice_mode != "disabled"
+                else VoiceMode.DISABLED
+            )
         )
         if self.voice_emitter.is_enabled():
             self.logger.info(f"🎤 Voice mode: {self.config.voice_mode}")
@@ -75,7 +81,9 @@ class GameEngineContainerized:
         # Structure: {day: {player_id: {"vote": {...}, "murder": {...}, ...}}}
         self.agent_reasoning_by_day: Dict[int, Dict[str, Dict[str, Any]]] = {}
 
-    def _emit_event(self, event_type: EventType, payload: Optional[Dict] = None) -> None:
+    def _emit_event(
+        self, event_type: EventType, payload: Optional[Dict] = None
+    ) -> None:
         """Emit typed event + world snapshot. Never raises."""
         if not self.event_bus:
             return
@@ -92,10 +100,8 @@ class GameEngineContainerized:
         except Exception as e:
             self.logger.warning(f"Event log emission failed ({event_type}): {e}")
 
-
     def _initialize_players(self) -> None:
         """Initialize players and assign roles using persona library."""
-        import random
         from ..persona.persona_loader import PersonaLoader
 
         # Load personas from library
@@ -105,7 +111,7 @@ class GameEngineContainerized:
                 personas = loader.sample_personas(
                     count=self.config.total_players,
                     ensure_diversity=True,
-                    max_per_archetype=2
+                    max_per_archetype=2,
                 )
                 self.logger.info(f"Loaded {len(personas)} personas from library")
 
@@ -115,18 +121,24 @@ class GameEngineContainerized:
                         id=f"player_{i:02d}",
                         name=persona.get("name", f"Player{i+1}"),
                         role=Role.FAITHFUL,  # Default, will reassign
-                        personality=persona.get("personality", {
-                            "openness": 0.5,
-                            "conscientiousness": 0.5,
-                            "extraversion": 0.5,
-                            "agreeableness": 0.5,
-                            "neuroticism": 0.5,
-                        }),
-                        stats=persona.get("stats", {
-                            "intellect": 0.5,
-                            "dexterity": 0.5,
-                            "social_influence": 0.5,
-                        }),
+                        personality=persona.get(
+                            "personality",
+                            {
+                                "openness": 0.5,
+                                "conscientiousness": 0.5,
+                                "extraversion": 0.5,
+                                "agreeableness": 0.5,
+                                "neuroticism": 0.5,
+                            },
+                        ),
+                        stats=persona.get(
+                            "stats",
+                            {
+                                "intellect": 0.5,
+                                "dexterity": 0.5,
+                                "social_influence": 0.5,
+                            },
+                        ),
                         archetype_id=persona.get("archetype"),
                         archetype_name=persona.get("archetype_name"),
                         demographics=persona.get("demographics", {}),
@@ -200,7 +212,9 @@ class GameEngineContainerized:
 
         # Log archetype distribution if using personas
         if self.config.personality_generation == "archetype":
-            archetypes = [p.archetype_name for p in self.game_state.players if p.archetype_name]
+            archetypes = [
+                p.archetype_name for p in self.game_state.players if p.archetype_name
+            ]
             if archetypes:
                 self.logger.info(f"Archetypes in play: {set(archetypes)}")
 
@@ -259,7 +273,7 @@ class GameEngineContainerized:
             "trust_matrix": True,  # Agents manage their own trust values
             "murdered_players": self.game_state.murdered_players,
             "banished_players": self.game_state.banished_players,
-            "last_murder_victim": self.game_state.last_murder_victim
+            "last_murder_victim": self.game_state.last_murder_victim,
         }
 
     async def run_game_async(self) -> str:
@@ -278,8 +292,12 @@ class GameEngineContainerized:
 
         # Game start announcement
         all_names = [p.name for p in self.game_state.players]
-        traitor_names = [p.name for p in self.game_state.players if p.role == Role.TRAITOR]
-        faithful_names = [p.name for p in self.game_state.players if p.role == Role.FAITHFUL]
+        traitor_names = [
+            p.name for p in self.game_state.players if p.role == Role.TRAITOR
+        ]
+        faithful_names = [
+            p.name for p in self.game_state.players if p.role == Role.FAITHFUL
+        ]
 
         opening = await self.gm.announce_game_start_async(
             all_names, traitor_names, faithful_names
@@ -297,7 +315,9 @@ class GameEngineContainerized:
         self._emit_event(
             EventType.SESSION_STARTED,
             {
-                "players": [{"id": p.id, "name": p.name} for p in self.game_state.players],
+                "players": [
+                    {"id": p.id, "name": p.name} for p in self.game_state.players
+                ],
                 "total_players": self.config.total_players,
                 "num_traitors": self.config.num_traitors,
                 "rule_set": self.config.rule_set,
@@ -356,7 +376,11 @@ class GameEngineContainerized:
         winner = self.game_state.check_win_condition()
         if not winner:
             self.logger.warning(f"Game reached max days ({self.config.max_days})")
-            winner = Role.FAITHFUL if len(self.game_state.alive_traitors) == 0 else Role.TRAITOR
+            winner = (
+                Role.FAITHFUL
+                if len(self.game_state.alive_traitors) == 0
+                else Role.TRAITOR
+            )
 
         survivors = [p.name for p in self.game_state.alive_players]
         finale = await self.gm.announce_finale_async(winner.value.upper(), survivors)
@@ -396,7 +420,9 @@ class GameEngineContainerized:
         self.game_state.breakfast_order_history.append(breakfast_order)
 
         if self.config.enable_dramatic_entry and len(breakfast_order) > 0:
-            self.logger.info(f"Breakfast entry order: {', '.join([self.game_state.get_player(pid).name for pid in breakfast_order])}")
+            self.logger.info(
+                f"Breakfast entry order: {', '.join([self.game_state.get_player(pid).name for pid in breakfast_order])}"
+            )
 
         # Record structured BREAKFAST_ORDER event for UI
         last_player_id = breakfast_order[-1] if breakfast_order else None
@@ -422,7 +448,9 @@ class GameEngineContainerized:
             if self.config.enable_dramatic_entry and len(breakfast_order) > 0:
                 last_player_id = breakfast_order[-1]
                 last_player = self.game_state.get_player(last_player_id)
-                events.append(f"{last_player.name} entered breakfast last (potential Tell)")
+                events.append(
+                    f"{last_player.name} entered breakfast last (potential Tell)"
+                )
 
             await self._parallel_reflection_async(events)
 
@@ -531,9 +559,8 @@ class GameEngineContainerized:
         if self.config.enable_shields:
             await self._award_shield_and_dagger(result.performance_scores)
 
-        # Award Seer power if enabled and available
-        if self.config.enable_seer and self.game_state.day >= self.config.seer_available_day:
-            await self._award_seer_power(result.performance_scores)
+        # Seer authority is director-triggered in GameEngineAsync. The legacy
+        # containerized engine must never create it from a calendar threshold.
 
         # Agents reflect on mission
         events = [
@@ -542,7 +569,9 @@ class GameEngineContainerized:
         ]
         await self._parallel_reflection_async(events)
 
-    async def _award_shield_and_dagger(self, performance_scores: Dict[str, float]) -> None:
+    async def _award_shield_and_dagger(
+        self, performance_scores: Dict[str, float]
+    ) -> None:
         """Award Shield or Dagger to mission winner based on config.
 
         Realistic behavior (based on actual show research):
@@ -561,9 +590,7 @@ class GameEngineContainerized:
 
         # Sort players by performance (descending)
         sorted_performers = sorted(
-            performance_scores.items(),
-            key=lambda x: x[1],
-            reverse=True
+            performance_scores.items(), key=lambda x: x[1], reverse=True
         )
 
         winner_id = sorted_performers[0][0]
@@ -571,8 +598,8 @@ class GameEngineContainerized:
         if not winner:
             return
 
-        dagger_mode = getattr(self.config, 'dagger_mode', 'rare')
-        dagger_days = getattr(self.config, 'dagger_mission_days', (4, 8))
+        dagger_mode = getattr(self.config, "dagger_mode", "rare")
+        dagger_days = getattr(self.config, "dagger_mission_days", (4, 8))
         current_day = self.game_state.day
 
         if dagger_mode == "never":
@@ -586,10 +613,14 @@ class GameEngineContainerized:
                 choice = self._choose_shield_or_dagger(winner)
                 if choice == "dagger":
                     self._award_dagger(winner)
-                    self.logger.info(f"🗡️  {winner.name} chose the DAGGER over the Shield!")
+                    self.logger.info(
+                        f"🗡️  {winner.name} chose the DAGGER over the Shield!"
+                    )
                 else:
                     self._award_shield(winner)
-                    self.logger.info(f"🛡️  {winner.name} chose the SHIELD over the Dagger!")
+                    self.logger.info(
+                        f"🛡️  {winner.name} chose the SHIELD over the Dagger!"
+                    )
             else:
                 # Normal day: Only Shield available
                 self._award_shield(winner)
@@ -610,7 +641,7 @@ class GameEngineContainerized:
         if self.config.shield_visibility == "public":
             self.logger.info(f"🛡️  {player.name} won the SHIELD!")
         else:
-            self.logger.info(f"🛡️  Shield awarded (secret)")
+            self.logger.info("🛡️  Shield awarded (secret)")
 
     def _award_dagger(self, player: Player) -> None:
         """Award Dagger to a player."""
@@ -666,9 +697,7 @@ class GameEngineContainerized:
 
         # Top performer gets Seer
         sorted_performers = sorted(
-            performance_scores.items(),
-            key=lambda x: x[1],
-            reverse=True
+            performance_scores.items(), key=lambda x: x[1], reverse=True
         )
 
         winner_id = sorted_performers[0][0]
@@ -680,7 +709,7 @@ class GameEngineContainerized:
         self.game_state.seer_holder = winner.name
 
         self.logger.info(f"👁️  {winner.name} won the SEER POWER!")
-        self.logger.info(f"   They can privately confirm one player's true role.")
+        self.logger.info("   They can privately confirm one player's true role.")
 
     async def _use_seer_power_async(self, seer_player: Player) -> None:
         """Allow Seer holder to use their power.
@@ -707,7 +736,9 @@ class GameEngineContainerized:
 
         # Reveal the truth to the Seer
         true_role = target_player.role.value.upper()
-        self.logger.info(f"👁️  {seer_player.name} learns: {target_player.name} is a {true_role}")
+        self.logger.info(
+            f"👁️  {seer_player.name} learns: {target_player.name} is a {true_role}"
+        )
 
         # Notify the Seer agent of the truth via HTTP
         await self._notify_seer_result_http(seer_player.id, target_id, true_role)
@@ -717,8 +748,10 @@ class GameEngineContainerized:
         self.game_state.seer_holder = None
 
         # Public announcement (vague - both can fabricate)
-        self.logger.info(f"   {seer_player.name} and {target_player.name} had a private meeting...")
-        self.logger.info(f"   What was revealed? Only they know for sure.")
+        self.logger.info(
+            f"   {seer_player.name} and {target_player.name} had a private meeting..."
+        )
+        self.logger.info("   What was revealed? Only they know for sure.")
 
     async def _choose_seer_target_http(self, seer_id: str) -> Optional[str]:
         """Have Seer choose who to investigate via HTTP.
@@ -735,20 +768,24 @@ class GameEngineContainerized:
 
             async with httpx.AsyncClient(timeout=120.0) as client:
                 response = await client.post(
-                    f"{url}/choose_seer_target",
-                    json={"game_state": game_state_data}
+                    f"{url}/choose_seer_target", json={"game_state": game_state_data}
                 )
                 response.raise_for_status()
                 data = response.json()
-                return data['target_player_id']
+                return data["target_player_id"]
         except Exception as e:
             self.logger.error(f"Error choosing Seer target: {e}")
             # Fallback: choose random player
             import random
-            valid_targets = [p.id for p in self.game_state.alive_players if p.id != seer_id]
+
+            valid_targets = [
+                p.id for p in self.game_state.alive_players if p.id != seer_id
+            ]
             return random.choice(valid_targets) if valid_targets else None
 
-    async def _notify_seer_result_http(self, seer_id: str, target_id: str, role: str) -> None:
+    async def _notify_seer_result_http(
+        self, seer_id: str, target_id: str, role: str
+    ) -> None:
         """Notify Seer of investigation result via HTTP.
 
         Args:
@@ -762,10 +799,7 @@ class GameEngineContainerized:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 await client.post(
                     f"{url}/seer_result",
-                    json={
-                        "target_player_id": target_id,
-                        "true_role": role
-                    }
+                    json={"target_player_id": target_id, "true_role": role},
                 )
         except Exception as e:
             self.logger.error(f"Error notifying Seer result: {e}")
@@ -778,7 +812,7 @@ class GameEngineContainerized:
 
         # Check if anyone has Seer power and wants to use it
         for player in self.game_state.alive_players:
-            if getattr(player, 'has_seer', False):
+            if getattr(player, "has_seer", False):
                 # Seer holder can use their power during social phase
                 await self._use_seer_power_async(player)
 
@@ -817,6 +851,7 @@ class GameEngineContainerized:
         # Banish player
         banished_player.alive = False
         self.game_state.banished_players.append(banished_player.name)
+        self.game_state.publicly_revealed_role_ids.add(banished_player.id)
 
         # Consume all Daggers after use
         for player in self.game_state.players:
@@ -846,7 +881,9 @@ class GameEngineContainerized:
                 self.game_state.day,
                 banished_id=banished_player.id,
             )
-            self.logger.info(f"🔒 2025 RULE: {banished_player.name}'s role is NOT revealed!")
+            self.logger.info(
+                f"🔒 2025 RULE: {banished_player.name}'s role is NOT revealed!"
+            )
         self.logger.info(narrative)
 
         # Record votes in history (for countback tie-breaking)
@@ -900,7 +937,7 @@ class GameEngineContainerized:
         else:
             events = [
                 f"{banished_player.name} was banished",
-                f"Their role was NOT revealed (2025 endgame rule)",
+                "Their role was NOT revealed (2025 endgame rule)",
             ]
         await self._parallel_reflection_async(events)
 
@@ -921,8 +958,9 @@ class GameEngineContainerized:
         if not alive_faithful:
             return  # No one to recruit
 
-        is_ultimatum = (self.config.recruitment_type == "ultimatum" and
-                       len(alive_traitors) == 1)
+        is_ultimatum = (
+            self.config.recruitment_type == "ultimatum" and len(alive_traitors) == 1
+        )
 
         # Traitors choose who to recruit
         if alive_traitors:
@@ -940,7 +978,9 @@ class GameEngineContainerized:
             self.logger.info(f"\n🎭 {offer_type}: {recruit_target.name}")
 
             # Ask Faithful if they accept
-            accepts = await self._offer_recruitment_http(recruit_target.id, is_ultimatum)
+            accepts = await self._offer_recruitment_http(
+                recruit_target.id, is_ultimatum
+            )
 
             if accepts:
                 # Convert to Traitor
@@ -973,7 +1013,10 @@ class GameEngineContainerized:
                     # Ultimatum refused = immediate murder
                     recruit_target.alive = False
                     self.game_state.murdered_players.append(recruit_target.name)
-                    self.logger.info(f"❌ {recruit_target.name} REFUSED ultimatum and was murdered!")
+                    self.game_state.publicly_revealed_role_ids.add(recruit_target.id)
+                    self.logger.info(
+                        f"❌ {recruit_target.name} REFUSED ultimatum and was murdered!"
+                    )
 
                     # Record structured RECRUITMENT event for UI (refusal + murder)
                     self.game_state.add_event(
@@ -991,7 +1034,9 @@ class GameEngineContainerized:
                         narrative=f"{recruit_target.name} refused the ultimatum and was murdered!",
                     )
 
-                    events = [f"{recruit_target.name} refused the ultimatum and was murdered!"]
+                    events = [
+                        f"{recruit_target.name} refused the ultimatum and was murdered!"
+                    ]
                     await self._parallel_reflection_async(events)
                 else:
                     # Standard refusal
@@ -1027,19 +1072,20 @@ class GameEngineContainerized:
 
             async with httpx.AsyncClient(timeout=120.0) as client:
                 response = await client.post(
-                    f"{url}/choose_recruit_target",
-                    json={"game_state": game_state_data}
+                    f"{url}/choose_recruit_target", json={"game_state": game_state_data}
                 )
                 response.raise_for_status()
                 data = response.json()
-                return data['target_player_id']
+                return data["target_player_id"]
         except Exception as e:
             self.logger.error(f"Error choosing recruit target: {e}")
             # Fallback: choose random faithful
             faithful = self.game_state.alive_faithful
             return faithful[0].id if faithful else None
 
-    async def _offer_recruitment_http(self, faithful_id: str, is_ultimatum: bool) -> bool:
+    async def _offer_recruitment_http(
+        self, faithful_id: str, is_ultimatum: bool
+    ) -> bool:
         """Offer recruitment to a Faithful via HTTP.
 
         Args:
@@ -1056,21 +1102,18 @@ class GameEngineContainerized:
             async with httpx.AsyncClient(timeout=120.0) as client:
                 response = await client.post(
                     f"{url}/decide_recruitment",
-                    json={
-                        "game_state": game_state_data,
-                        "is_ultimatum": is_ultimatum
-                    }
+                    json={"game_state": game_state_data, "is_ultimatum": is_ultimatum},
                 )
                 response.raise_for_status()
                 data = response.json()
-                return data.get('accepts', False)
+                return data.get("accepts", False)
         except Exception as e:
             self.logger.error(f"Error offering recruitment: {e}")
             # Personality-based fallback
             player = self.game_state.get_player(faithful_id)
             if player:
                 # High agreeableness = more likely to accept
-                agreeableness = player.personality.get('agreeableness', 0.5)
+                agreeableness = player.personality.get("agreeableness", 0.5)
                 # If ultimatum, always accept (survival)
                 if is_ultimatum:
                     return True
@@ -1088,7 +1131,9 @@ class GameEngineContainerized:
         self.logger.info("\n--- Turret Phase ---")
 
         # Get alive traitors
-        alive_traitors = [p for p in self.game_state.alive_players if p.role == Role.TRAITOR]
+        alive_traitors = [
+            p for p in self.game_state.alive_players if p.role == Role.TRAITOR
+        ]
 
         if not alive_traitors:
             self.logger.info("No traitors alive to murder.")
@@ -1096,14 +1141,21 @@ class GameEngineContainerized:
             return
 
         import random
-        alive_faithful = [p for p in self.game_state.alive_players if p.role == Role.FAITHFUL]
+
+        alive_faithful = [
+            p for p in self.game_state.alive_players if p.role == Role.FAITHFUL
+        ]
 
         # Death List mechanic (optional)
         death_list = None
         if self.config.enable_death_list:
-            death_list = await self._create_death_list_async(alive_traitors, alive_faithful)
+            death_list = await self._create_death_list_async(
+                alive_traitors, alive_faithful
+            )
             if death_list:
-                death_list_names = [self.game_state.get_player(pid).name for pid in death_list]
+                death_list_names = [
+                    self.game_state.get_player(pid).name for pid in death_list
+                ]
                 self.logger.info(f"📜 DEATH LIST: {', '.join(death_list_names)}")
                 self.logger.info("   Traitors can ONLY murder from this list!")
 
@@ -1124,7 +1176,9 @@ class GameEngineContainerized:
 
         # Validate victim is on Death List if enabled
         if death_list and victim_id not in death_list:
-            self.logger.warning(f"Victim {victim.name} not on Death List! Forcing valid selection.")
+            self.logger.warning(
+                f"Victim {victim.name} not on Death List! Forcing valid selection."
+            )
             victim_id = random.choice(death_list)
             victim = self.game_state.get_player(victim_id)
 
@@ -1138,7 +1192,9 @@ class GameEngineContainerized:
             shortlist.extend(random.sample(other_faithful, num_others))
 
         self.game_state.last_murder_discussion = shortlist
-        self.logger.info(f"Murder discussion targets: {[self.game_state.get_player(pid).name for pid in shortlist]}")
+        self.logger.info(
+            f"Murder discussion targets: {[self.game_state.get_player(pid).name for pid in shortlist]}"
+        )
 
         # Check for Shield protection (works even if On Trial / Death List)
         if victim.has_shield:
@@ -1152,6 +1208,7 @@ class GameEngineContainerized:
         # Murder victim
         victim.alive = False
         self.game_state.murdered_players.append(victim.name)
+        self.game_state.publicly_revealed_role_ids.add(victim.id)
         self.game_state.last_murder_victim = victim.name
 
         self.logger.info(f"Traitors murdered: {victim.name}")
@@ -1176,7 +1233,9 @@ class GameEngineContainerized:
             {"player_id": victim.id, "player_name": victim.name},
         )
 
-    async def _create_death_list_async(self, traitors: List[Player], faithful: List[Player]) -> List[str]:
+    async def _create_death_list_async(
+        self, traitors: List[Player], faithful: List[Player]
+    ) -> List[str]:
         """Create Death List - Traitors pre-select 3-4 murder candidates.
 
         This mechanic restricts Traitor options when they've been "too efficient".
@@ -1194,6 +1253,7 @@ class GameEngineContainerized:
 
         # Typically 3-4 candidates
         import random
+
         num_candidates = min(random.randint(3, 4), len(faithful))
 
         # For now, Traitors select the Death List via HTTP (first Traitor decides)
@@ -1208,19 +1268,21 @@ class GameEngineContainerized:
                         f"{url}/create_death_list",
                         json={
                             "game_state": game_state_data,
-                            "num_candidates": num_candidates
-                        }
+                            "num_candidates": num_candidates,
+                        },
                     )
                     response.raise_for_status()
                     data = response.json()
-                    return data.get('death_list', [])[:num_candidates]
+                    return data.get("death_list", [])[:num_candidates]
             except Exception as e:
                 self.logger.error(f"Error creating Death List: {e}")
 
         # Fallback: random selection from Faithful
         return random.sample([p.id for p in faithful], num_candidates)
 
-    def _store_reasoning(self, player_id: str, reasoning_type: str, data: Dict[str, Any]) -> None:
+    def _store_reasoning(
+        self, player_id: str, reasoning_type: str, data: Dict[str, Any]
+    ) -> None:
         """Store agent reasoning for voice script generation.
 
         Args:
@@ -1246,20 +1308,24 @@ class GameEngineContainerized:
         game_state_data = self._serialize_game_state()
 
         async with httpx.AsyncClient(timeout=120.0) as client:
+
             async def vote_via_http(player: Player) -> Tuple[str, str, Dict[str, Any]]:
                 """Get vote from agent container via HTTP."""
                 try:
                     url = self.agent_urls[player.id]
                     response = await client.post(
-                        f"{url}/vote",
-                        json={"game_state": game_state_data}
+                        f"{url}/vote", json={"game_state": game_state_data}
                     )
                     response.raise_for_status()
                     data = response.json()
-                    return (player.id, data['target_player_id'], data)
+                    return (player.id, data["target_player_id"], data)
                 except Exception as e:
                     self.logger.error(f"Error getting vote from {player.name}: {e}")
-                    return (player.id, self._emergency_vote(player.id), {"reasoning": "Error fallback"})
+                    return (
+                        player.id,
+                        self._emergency_vote(player.id),
+                        {"reasoning": "Error fallback"},
+                    )
 
             # Execute votes in parallel
             vote_tasks = [vote_via_http(p) for p in alive_players]
@@ -1270,14 +1336,20 @@ class GameEngineContainerized:
             for pid, target, data in vote_results:
                 votes[pid] = target
                 # Store vote reasoning for voice scripts
-                self._store_reasoning(pid, "vote_result", {
-                    "target_player_id": target,
-                    "reasoning": data.get("reasoning", ""),
-                })
+                self._store_reasoning(
+                    pid,
+                    "vote_result",
+                    {
+                        "target_player_id": target,
+                        "reasoning": data.get("reasoning", ""),
+                    },
+                )
 
             return votes
 
-    async def _resolve_vote_tie_async(self, vote_counts: Counter, original_votes: Dict[str, str]) -> str:
+    async def _resolve_vote_tie_async(
+        self, vote_counts: Counter, original_votes: Dict[str, str]
+    ) -> str:
         """Resolve voting ties using configured tie-breaking method.
 
         Args:
@@ -1303,7 +1375,9 @@ class GameEngineContainerized:
 
         # TIE - Apply tie-breaking method
         tied_names = [self.game_state.get_player(pid).name for pid in tied_players]
-        self.logger.info(f"\n⚖️  TIE: {len(tied_players)} players with {max_votes} votes each: {', '.join(tied_names)}")
+        self.logger.info(
+            f"\n⚖️  TIE: {len(tied_players)} players with {max_votes} votes each: {', '.join(tied_names)}"
+        )
 
         if self.config.tie_break_method == "random":
             return self._tie_break_random(tied_players)
@@ -1312,7 +1386,9 @@ class GameEngineContainerized:
         elif self.config.tie_break_method == "countback":
             return self._tie_break_countback(tied_players)
         else:
-            self.logger.warning(f"Unknown tie-break method: {self.config.tie_break_method}, using random")
+            self.logger.warning(
+                f"Unknown tie-break method: {self.config.tie_break_method}, using random"
+            )
             return self._tie_break_random(tied_players)
 
     def _tie_break_random(self, tied_players: List[str]) -> str:
@@ -1325,6 +1401,7 @@ class GameEngineContainerized:
             Randomly selected player ID
         """
         import random
+
         selected = random.choice(tied_players)
         selected_player = self.game_state.get_player(selected)
         self.logger.info(f"🎲 Random tie-break: {selected_player.name}")
@@ -1339,7 +1416,7 @@ class GameEngineContainerized:
         Returns:
             Player ID selected in revote
         """
-        self.logger.info(f"🔄 REVOTE: Tied players are immune, others vote again")
+        self.logger.info("🔄 REVOTE: Tied players are immune, others vote again")
 
         # Temporarily remove tied players from alive list for voting
         original_alive = self.game_state.alive_players.copy()
@@ -1358,18 +1435,19 @@ class GameEngineContainerized:
                 try:
                     url = self.agent_urls[voter.id]
                     response = await client.post(
-                        f"{url}/vote",
-                        json={"game_state": game_state_data}
+                        f"{url}/vote", json={"game_state": game_state_data}
                     )
                     response.raise_for_status()
                     data = response.json()
-                    target_id = data['target_player_id']
+                    target_id = data["target_player_id"]
 
                     # Only accept votes FOR tied players (they're the candidates)
                     if target_id in tied_players:
                         revotes[voter.id] = target_id
                     else:
-                        self.logger.debug(f"{voter.name} voted for {target_id} (not in tie), ignoring")
+                        self.logger.debug(
+                            f"{voter.name} voted for {target_id} (not in tie), ignoring"
+                        )
                 except Exception as e:
                     self.logger.error(f"Error in revote from {voter.name}: {e}")
 
@@ -1394,7 +1472,7 @@ class GameEngineContainerized:
         Returns:
             Player ID with most cumulative votes
         """
-        self.logger.info(f"📊 COUNTBACK: Checking cumulative season votes")
+        self.logger.info("📊 COUNTBACK: Checking cumulative season votes")
 
         # Count total votes each tied player has received all season
         cumulative_votes = {pid: 0 for pid in tied_players}
@@ -1406,19 +1484,25 @@ class GameEngineContainerized:
 
         # Player with MOST cumulative votes is banished
         max_cumulative = max(cumulative_votes.values())
-        candidates = [pid for pid, count in cumulative_votes.items() if count == max_cumulative]
+        candidates = [
+            pid for pid, count in cumulative_votes.items() if count == max_cumulative
+        ]
 
         if len(candidates) > 1:
             # Still tied on countback, use random
-            self.logger.info(f"⚠️  Countback also tied, using random selection")
+            self.logger.info("⚠️  Countback also tied, using random selection")
             return self._tie_break_random(candidates)
 
         selected = candidates[0]
         selected_player = self.game_state.get_player(selected)
-        self.logger.info(f"✅ Countback result: {selected_player.name} ({cumulative_votes[selected]} cumulative votes)")
+        self.logger.info(
+            f"✅ Countback result: {selected_player.name} ({cumulative_votes[selected]} cumulative votes)"
+        )
         return selected
 
-    async def _choose_murder_victim_http(self, traitor_id: str, death_list: Optional[List[str]] = None) -> Optional[str]:
+    async def _choose_murder_victim_http(
+        self, traitor_id: str, death_list: Optional[List[str]] = None
+    ) -> Optional[str]:
         """Have traitor choose murder victim via HTTP.
 
         Args:
@@ -1438,23 +1522,27 @@ class GameEngineContainerized:
 
             async with httpx.AsyncClient(timeout=120.0) as client:
                 response = await client.post(
-                    f"{url}/choose_murder_victim",
-                    json=payload
+                    f"{url}/choose_murder_victim", json=payload
                 )
                 response.raise_for_status()
                 data = response.json()
 
                 # Store murder reasoning for voice scripts
-                self._store_reasoning(traitor_id, "murder_result", {
-                    "target_player_id": data['target_player_id'],
-                    "reasoning": data.get("reasoning", ""),
-                })
+                self._store_reasoning(
+                    traitor_id,
+                    "murder_result",
+                    {
+                        "target_player_id": data["target_player_id"],
+                        "reasoning": data.get("reasoning", ""),
+                    },
+                )
 
-                return data['target_player_id']
+                return data["target_player_id"]
         except Exception as e:
             self.logger.error(f"Error choosing murder victim: {e}")
             # Fallback: random from death_list or all faithful
             import random
+
             if death_list:
                 return random.choice(death_list) if death_list else None
             return None
@@ -1473,8 +1561,11 @@ class GameEngineContainerized:
         self.logger.info(f"{'='*60}\n")
 
         # Check if Traitor's Dilemma should trigger (exactly 2 Traitors, no Faithful)
-        if (self.config.end_game_type == "traitors_dilemma" and
-            traitor_count == 2 and len(self.game_state.alive_faithful) == 0):
+        if (
+            self.config.end_game_type == "traitors_dilemma"
+            and traitor_count == 2
+            and len(self.game_state.alive_faithful) == 0
+        ):
             return await self._run_traitors_dilemma_async()
 
         # Otherwise, run Vote to End
@@ -1502,21 +1593,24 @@ class GameEngineContainerized:
                 try:
                     url = self.agent_urls[player.id]
                     response = await client.post(
-                        f"{url}/vote_to_end",
-                        json={"game_state": game_state_data}
+                        f"{url}/vote_to_end", json={"game_state": game_state_data}
                     )
                     response.raise_for_status()
                     data = response.json()
-                    vote = data['vote']
-                    reasoning = data.get('reasoning', '')
+                    vote = data["vote"]
+                    reasoning = data.get("reasoning", "")
                     votes[player.id] = vote
                     self.logger.info(f"{player.name} votes {vote}: {reasoning}")
 
                     # Store vote_to_end reasoning for voice scripts
-                    self._store_reasoning(player.id, "vote_to_end_result", {
-                        "vote": vote,
-                        "reasoning": reasoning,
-                    })
+                    self._store_reasoning(
+                        player.id,
+                        "vote_to_end_result",
+                        {
+                            "vote": vote,
+                            "reasoning": reasoning,
+                        },
+                    )
                 except Exception as e:
                     self.logger.error(f"Error getting vote from {player.name}: {e}")
                     votes[player.id] = "BANISH"  # Default to BANISH on error
@@ -1553,15 +1647,17 @@ class GameEngineContainerized:
         Returns:
             Winner role (always TRAITOR, but with different outcomes)
         """
-        self.logger.info("\n" + "="*60)
+        self.logger.info("\n" + "=" * 60)
         self.logger.info("⚔️  TRAITOR'S DILEMMA")
-        self.logger.info("="*60)
+        self.logger.info("=" * 60)
         self.logger.info("Two Traitors remain. Each must choose: SHARE or STEAL")
         self.logger.info("")
 
         traitors = self.game_state.alive_traitors
         if len(traitors) != 2:
-            self.logger.error(f"Traitor's Dilemma requires exactly 2 Traitors, found {len(traitors)}")
+            self.logger.error(
+                f"Traitor's Dilemma requires exactly 2 Traitors, found {len(traitors)}"
+            )
             return Role.TRAITOR
 
         # Collect decisions via HTTP
@@ -1573,32 +1669,39 @@ class GameEngineContainerized:
                 try:
                     url = self.agent_urls[traitor.id]
                     response = await client.post(
-                        f"{url}/share_or_steal",
-                        json={"game_state": game_state_data}
+                        f"{url}/share_or_steal", json={"game_state": game_state_data}
                     )
                     response.raise_for_status()
                     data = response.json()
-                    decision = data['decision']
-                    reasoning = data.get('reasoning', '')
+                    decision = data["decision"]
+                    reasoning = data.get("reasoning", "")
                     decisions[traitor.id] = decision
-                    self.logger.info(f"🤫 {traitor.name} decides (secretly): {reasoning}")
+                    self.logger.info(
+                        f"🤫 {traitor.name} decides (secretly): {reasoning}"
+                    )
 
                     # Store dilemma reasoning for voice scripts
-                    self._store_reasoning(traitor.id, "dilemma_result", {
-                        "decision": decision,
-                        "reasoning": reasoning,
-                    })
+                    self._store_reasoning(
+                        traitor.id,
+                        "dilemma_result",
+                        {
+                            "decision": decision,
+                            "reasoning": reasoning,
+                        },
+                    )
                 except Exception as e:
-                    self.logger.error(f"Error getting decision from {traitor.name}: {e}")
+                    self.logger.error(
+                        f"Error getting decision from {traitor.name}: {e}"
+                    )
                     decisions[traitor.id] = "STEAL"  # Default to STEAL on error
 
         # Reveal results
         t1, t2 = traitors[0], traitors[1]
         d1, d2 = decisions[t1.id], decisions[t2.id]
 
-        self.logger.info("\n" + "="*60)
+        self.logger.info("\n" + "=" * 60)
         self.logger.info("THE REVEAL")
-        self.logger.info("="*60)
+        self.logger.info("=" * 60)
         self.logger.info(f"{t1.name} chose: {d1}")
         self.logger.info(f"{t2.name} chose: {d2}\n")
 
@@ -1631,16 +1734,14 @@ class GameEngineContainerized:
         game_state_data = self._serialize_game_state()
 
         async with httpx.AsyncClient(timeout=120.0) as client:
+
             async def reflect_via_http(player: Player):
                 """Trigger reflection in agent container via HTTP."""
                 try:
                     url = self.agent_urls[player.id]
                     response = await client.post(
                         f"{url}/reflect",
-                        json={
-                            "game_state": game_state_data,
-                            "events": events
-                        }
+                        json={"game_state": game_state_data, "events": events},
                     )
                     response.raise_for_status()
                 except Exception as e:
@@ -1685,6 +1786,7 @@ class GameEngineContainerized:
         # Default path - use mounted volume in container, or local reports dir
         if output_path is None:
             import os
+
             # Check for container environment (mounted at /app/data)
             if os.path.isdir("/app/data"):
                 reports_dir = Path("/app/data/reports")
@@ -1705,11 +1807,13 @@ class GameEngineContainerized:
         game_data["name"] = f"Game {datetime.now().strftime('%Y-%m-%d %H:%M')}"
         game_data["total_days"] = self.game_state.day
         game_data["winner"] = (
-            "FAITHFUL" if len(self.game_state.alive_traitors) == 0
-            else "TRAITORS" if len(self.game_state.alive_faithful) == 0
-            else "UNKNOWN"
+            "FAITHFUL"
+            if len(self.game_state.alive_traitors) == 0
+            else "TRAITORS" if len(self.game_state.alive_faithful) == 0 else "UNKNOWN"
         )
-        game_data["rule_variant"] = self.config.rule_set if hasattr(self.config, 'rule_set') else "uk"
+        game_data["rule_variant"] = (
+            self.config.rule_set if hasattr(self.config, "rule_set") else "uk"
+        )
         game_data["config"] = {
             "total_players": self.config.total_players,
             "num_traitors": self.config.num_traitors,
@@ -1722,9 +1826,9 @@ class GameEngineContainerized:
 
         # Convert numpy arrays and other non-JSON-serializable types
         def make_serializable(obj):
-            if hasattr(obj, 'tolist'):  # numpy array
+            if hasattr(obj, "tolist"):  # numpy array
                 return obj.tolist()
-            elif hasattr(obj, 'value'):  # enum
+            elif hasattr(obj, "value"):  # enum
                 return obj.value
             elif isinstance(obj, dict):
                 return {k: make_serializable(v) for k, v in obj.items()}
@@ -1735,7 +1839,7 @@ class GameEngineContainerized:
         game_data = make_serializable(game_data)
 
         # Save to file
-        with open(output_path, 'w', encoding='utf-8') as f:
+        with open(output_path, "w", encoding="utf-8") as f:
             json.dump(game_data, f, indent=2, default=str)
 
         self.logger.info(f"Game report saved: {output_path}")
@@ -1762,9 +1866,7 @@ class GameEngineContainerized:
         Returns:
             Path to output directory
         """
-        from pathlib import Path
         from ..voice import (
-            EpisodeGenerator,
             EpisodeGeneratorConfig,
             export_season_scripts,
         )
@@ -1788,7 +1890,7 @@ class GameEngineContainerized:
                 include_cold_open=True,
                 include_preview=True,
                 include_social_phase=True,
-            )
+            ),
         )
 
         self.logger.info(f"📜 Voice scripts generated: {output_path}")
@@ -1842,7 +1944,9 @@ class GameEngineContainerized:
         config = get_voice_config_for_persona(persona_data)
         return config.to_api_params()
 
-    def get_agent_reasoning(self, day: Optional[int] = None) -> Dict[int, Dict[str, Dict[str, Any]]]:
+    def get_agent_reasoning(
+        self, day: Optional[int] = None
+    ) -> Dict[int, Dict[str, Dict[str, Any]]]:
         """Get captured agent reasoning for voice script generation.
 
         Args:

@@ -1,0 +1,35 @@
+Implemented Gate B6b repair 01 without committing.
+
+- RED: `.gamegen-eval/gate-b6b-repair-01-red.txt`
+  - Demonstrates the forged context being accepted before repair: expected rejection produced `KeyError: 'isError'`.
+
+- Exact authority repair:
+  - Added immutable, strictly validated `FinaleActionAuthority`.
+  - Host authority records stable action ID, kind, day, finale round, subround, eligible voter, exact options, and exact targets.
+  - Stored transiently as `FinaleState.active_action_authority`; omitted from exports.
+  - Engine installs one authority immediately before each individual request and injects an exact context copy.
+  - MCP tools require exact host/context equality and independently derive legality from the current living finale roster and published initial runoff round.
+  - Valid submissions consume authority once; duplicates and invalid-first attempts poison and remove it.
+  - Success, direct result, MCP result, fallback, agent error, exception, and outer cleanup all clear host and agent transient state.
+
+- Adversarial coverage:
+  - No-host forgery.
+  - Every authority-field mismatch.
+  - Widened/reordered targets.
+  - Dead/unknown targets.
+  - Tied and outsider runoff voters.
+  - Stale initial rounds.
+  - Duplicate and invalid-first poisoning.
+  - Engine lifecycle cleanup and public privacy.
+
+Verification:
+- Focused B6b+B6a+MCP+B5: `109 passed`
+- Full offline suite with `-k 'not parallel_reflection'`: `329 passed, 1 deselected`
+- Backend with explicit `PYTHONPATH`: `26 passed`
+- Black, Ruff, compileall, and `git diff --check`: passed
+- Fresh B6 secret scan: `41 files`, `0 findings`
+- Frozen `uk_s3.json` and `rulesets.py`: unchanged
+
+Existing finale entry, unanimous-end, banishment loop, runoff publication, deterministic draw, hidden-role, and winner behavior remain green.
+
+Explicit exclusions honored: no `test_parallel_reflection`, network, dependency changes, nested model/provider/SDK invocation, service/deployment/production/Dockerhost action, commit, push, or frozen-file modification.

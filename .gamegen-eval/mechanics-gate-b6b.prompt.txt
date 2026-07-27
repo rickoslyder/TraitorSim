@@ -1,0 +1,110 @@
+You are the sole sequential source-writing owner for TraitorSim combined Gate B6b in:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Pinned external route: openai-codex / gpt-5.6-sol / ultra / empty fallback. Finish WELL BELOW 60 API calls; prioritize code/tests over narration. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, SDK/provider calls, or any model. Never run tests/test_integration_async.py::test_parallel_reflection; every broad pytest command must include `-k 'not parallel_reflection'`. No network, dependencies, commit, push, deploy, services, production, or canonical Dockerhost mutation.
+
+Base/provenance
+- HEAD remains accepted B5 commit d42620ece5834effe4ee333a1acce8bf028c0263.
+- The current uncommitted B6a candidate was freshly adopted by a completed:true exact-route repair and independently verified: 305 offline tests, 1 excluded parallel_reflection, 26 backend.
+- Preserve all B6a candidate/evidence, including the earlier completed:false run as explicitly disqualified evidence.
+- Frozen authority: src/traitorsim/rulesets/uk_s3.json via rulesets.py. Do not edit either.
+- You own only the sequential B6b continuation, but must preserve the adopted B6a and accepted B1-B5 behavior.
+
+Goal
+Replace the placeholder FINAL_FIREPIT stop with one complete deterministic, replayable UK S3 final-firepit state machine. The only winner-producing routes are:
+1. unanimous End while the end vote is available above minimum roster;
+2. automatic termination when the configured minimum roster/final two is reached.
+Arithmetic parity and max-days timeout must never infer a winner.
+
+Required TDD
+- Add `tests/test_gate_b6b_finale.py` and capture a true initial RED run in `.gamegen-eval/gate-b6b-red.txt`.
+- Use `/home/hermes/.hermes/hermes-agent/venv/bin/python` explicitly.
+- Do not commit.
+
+A. Typed authoritative finale state
+Add typed JSON-safe GameState authority with closed statuses and records:
+- not_started / active / ended / unresolved as needed;
+- entry day and initial roster;
+- monotonic finale round number;
+- public End/Banish decision rounds;
+- public initial/runoff banishment ballot rounds;
+- host-only banished true roles if needed;
+- terminal condition (`unanimous_end`, `minimum_roster_reached`, or unresolved timeout);
+- final winner nullable until a valid terminal condition.
+Public records must not contain living roles or hidden final-banishment roles. Host export remains complete and JSON-roundtrippable. Reset clears all finale state/history/contexts.
+
+B. Entering and running the final firepit
+- Consume only an active B6a `no_murder_final_transition` at GamePhase.FINAL_FIREPIT with 2-4 authoritative living contestants. Reject direct/duplicate/malformed entry.
+- Target roster is 4; B6a already records target match. Two through four may proceed for recovery.
+- No mission, ordinary Round Table, recruitment, Shield grant, Turret, or murder action may execute once finale is active.
+- At exactly minimum roster 2, terminate automatically immediately; no End/Banish vote is requested.
+- Above minimum roster, run a bounded loop. Each cycle first collects one public End/Banish decision from every authoritative living finalist.
+
+C. End/Banish decision round
+- Options exactly `end` and `banish`.
+- All living finalists are authoritative voters exactly once.
+- Engine-injected context/MCP action/SDK method must validate exact active finale round, current participant, phase, allowed options, no duplicates/stale/forged calls, and public nonempty <=500-character explanation.
+- Missing/error/invalid agent action gets deterministic role-neutral fallback `banish` with a public fallback explanation. Never random or provider-private text.
+- Publish every decision and matching explanation in stable voter-ID order before acting on the result; emit one role-free public event/record.
+- Unanimous `end` terminates. Any `banish` proceeds to a private banishment ballot.
+
+D. Finale banishment ballot and tie handling
+- Every living finalist initially votes exactly once for any other living finalist; unit weight only.
+- Strict engine/MCP/SDK authority: exact finale round and subround, exact eligible voter, exact allowed target IDs, one action, public explanation <=500 chars, cleanup on all paths.
+- Missing/invalid agents get deterministic role-neutral fallback using highest current suspicion then stable ID.
+- Publish initial ballots/explanations sequentially in stable voter order BEFORE any runoff.
+- If highest tally ties, only living non-tied finalists vote in the runoff, and only initial highest-tied finalists are targets. Tied finalists do not vote.
+- Publish the initial tied ballot before requesting runoff; runoff agents receive that exact public round.
+- Publish runoff before liveness mutation.
+- If runoff has a unique leader, banish them. If the second deadlock persists or there are zero eligible runoff voters, use a deterministic recorded SHA-256 draw among still-tied runoff leaders only. Retain algorithm/digest/candidate order/index/selected ID. Include finale round/subround in canonical input.
+- Apply final banishment only after publication. Append ordinary compatibility banished name if needed, but keep final-firepit history distinct from ordinary Round Table history.
+- Do NOT reveal the banished finalist's role. Public event has role_revealed:false and no role field. Public explanation/history/projection must not infer it.
+- If roster is now minimum 2, terminate automatically; otherwise repeat a fresh End/Banish decision round.
+
+E. Winner and lifecycle semantics
+- On valid terminal condition only: if any living Traitor remains, winner is Traitor; otherwise winner is Faithful.
+- Arithmetic parity is never terminal, including 2 Traitors/2 Faithful, 2 Traitors/1 Faithful, or 1/1 before the minimum-roster resolution call.
+- Rewrite `GameState.check_win_condition()` to return only an already-authoritatively-resolved finale winner. Zero Traitors during normal play is not by itself a winner under this frozen contract.
+- Remove max-days inference. If max days is reached without an active/completed valid finale, return/report `UNRESOLVED` with winner null and reason `max_days_without_valid_end`; do not award either side.
+- `run_game_async` must call the final-firepit resolver immediately when B6a transition activates after ordinary Round Table, skip Turret, and return the valid winner. No placeholder RuntimeError remains.
+- Final GAME_ENDED event has valid winner only after a valid terminal condition; unresolved timeout event/status has winner null.
+
+F. Explicit role-reveal authority
+Current projection helpers often reveal every dead player's role. Fix this for final banishments:
+- Add explicit authoritative public role-reveal state, e.g. `publicly_revealed_role_ids`.
+- Ordinary Round Table banishments add their ID because ordinary roles are revealed.
+- Murdered Faithfuls may be represented according to existing public semantics, but final-firepit banished IDs must never be added.
+- Live projection, report projection, get_player_info, events, and contestant-safe state must reveal a dead role only if explicitly authoritative; historical report fallback may remain backward compatible only when explicit reveal metadata is absent.
+- Tests must prove ordinary banished role visible, final banished role hidden, living roles hidden, host export true roles retained.
+
+G. Public/host event boundaries
+Add typed events as needed for finale started, decision round published, banishment ballot round published, finalist banished, finale ended/unresolved. Every public event must be role-free except explicitly revealed ordinary roles. Do not put Seer private data, teammate knowledge, prompts, provider errors, or host-only roles into public payloads.
+
+Mandatory tests
+- entry validation, duplicate entry, and exact roster 2/3/4 behavior;
+- 2-person immediate minimum termination with no vote;
+- unanimous End with all Faithful => Faithful; unanimous End with any Traitor => Traitor;
+- non-unanimous vote forces banishment;
+- all authoritative finalists accounted despite missing/error agents;
+- forged/stale/duplicate MCP calls fail closed;
+- public decision explanations match authoritative decisions;
+- banishment initial/runoff voters and targets exactly constrained;
+- tied finalists do not vote runoff;
+- initial publication precedes runoff request; runoff publication precedes banishment;
+- unique runoff and deterministic second-deadlock/zero-runoff-voter paths;
+- hidden role after each final banishment across event/get_game_state/get_player_info/live projection/report projection;
+- repeated loop above minimum and automatic termination at two;
+- parity never terminal and timeout unresolved;
+- `run_game_async` transition path calls finale and never Turret;
+- context cleanup, JSON round-trip, reset safety;
+- B2-B6a regressions remain green.
+
+Verification
+1. Focused B6b+B6a+B5+MCP tests.
+2. Full `tests` with explicit `-k 'not parallel_reflection'`.
+3. Backend with explicit PYTHONPATH.
+4. Black, Ruff, compileall, git diff --check.
+5. Secret scan artifacts; frozen files unchanged.
+6. No nested provider and no parallel_reflection.
+
+Final report concise: RED evidence, files, focused/full/backend counts, exact finale state sequence, role visibility table, winner/timeout semantics, B6a preservation, and confirmation no nested provider or excluded test.

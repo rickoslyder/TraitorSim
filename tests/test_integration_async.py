@@ -5,6 +5,7 @@ from src.traitorsim.core.config import GameConfig
 from src.traitorsim.core.game_engine_async import GameEngineAsync
 from src.traitorsim.agents.player_agent_sdk import PlayerAgentSDK
 from src.traitorsim.agents.game_master_interactions import GameMasterInteractions
+from src.traitorsim.core.game_state import NoMurderFinalTransition
 
 
 def test_engine_initialization():
@@ -66,6 +67,16 @@ def test_player_initialization_replaces_roster_derived_state(monkeypatch):
     game_state.vote_history.append({"day": 1, "sentinel": True})
 
     engine._initialize_players()
+    old_agents = list(engine.player_agents.values())
+    game_state.schedule_seer_directive(day=game_state.day, enabled=True)
+    game_state.seer_history.append(object())
+    game_state.seer_private_knowledge = {"player_00": [{"role": "traitor"}]}
+    game_state.no_murder_final_transition.active = True
+    game_state.seer_holder = game_state.players[0].name
+    game_state.players[0].has_seer = True
+    old_agents[0].tool_context["active_seer_directive"] = {"forged": True}
+    old_agents[0].tool_context["seer_target_result"] = {"forged": True}
+
     engine._initialize_players()
 
     player_ids = [player.id for player in game_state.players]
@@ -83,6 +94,13 @@ def test_player_initialization_replaces_roster_derived_state(monkeypatch):
         config.total_players,
     )
     assert game_state.vote_history == [{"day": 1, "sentinel": True}]
+    assert game_state.seer_directives == []
+    assert game_state.seer_history == []
+    assert game_state.seer_private_knowledge == {}
+    assert game_state.no_murder_final_transition == NoMurderFinalTransition()
+    assert game_state.seer_holder is None
+    assert all(not player.has_seer for player in game_state.players)
+    assert all("seer" not in key for agent in old_agents for key in agent.tool_context)
 
 
 def test_agent_creation():
@@ -139,16 +157,14 @@ def test_win_condition_detection():
     # Initially no winner
     assert engine.game_state.check_win_condition() is None
 
-    # Kill all traitors -> Faithful win
+    # Zero Traitors does not infer a winner before a valid finale end.
     for player in engine.game_state.players:
         if player.role.value == "traitor":
             player.alive = False
 
-    from src.traitorsim.core.enums import Role
+    assert engine.game_state.check_win_condition() is None
 
-    assert engine.game_state.check_win_condition() == Role.FAITHFUL
-
-    # Reset and test traitor win
+    # Arithmetic Traitor majority likewise is not terminal.
     engine._initialize_players()
 
     # Kill all faithful -> Traitor win
@@ -156,7 +172,7 @@ def test_win_condition_detection():
         if player.role.value == "faithful":
             player.alive = False
 
-    assert engine.game_state.check_win_condition() == Role.TRAITOR
+    assert engine.game_state.check_win_condition() is None
 
 
 @pytest.mark.asyncio

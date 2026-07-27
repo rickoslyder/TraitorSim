@@ -1,0 +1,100 @@
+You are the sole sequential source-writing owner for TraitorSim mechanics Gate B6a in this exact working tree:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+You are pinned externally to provider openai-codex, model gpt-5.6-sol, reasoning effort ultra, empty fallback chain. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, SDK/provider queries, or any other model. Do not run tests/test_integration_async.py::test_parallel_reflection. Every broad pytest command must include `-k 'not parallel_reflection'`. No network, credentials, dependency changes, commit, push, deploy, service restart, production access, or canonical Dockerhost mutation.
+
+Base and authority
+- HEAD must be accepted B5 commit d42620ece5834effe4ee333a1acce8bf028c0263.
+- Frozen authority: src/traitorsim/rulesets/uk_s3.json via src/traitorsim/core/rulesets.py.
+- Do not edit either frozen file.
+- Existing accepted B1-B5 mechanics must stay green.
+- This is B6a of one combined, still-uncommitted Gate B6. Build the authoritative Seer/no-murder transition and remove role-conditioned mission mechanics. B6b will immediately consume it for the complete final-firepit loop and winner determination. Do not invent a partial winner.
+
+Required TDD
+1. Add a focused Gate B6 test module and capture an initial failing RED run under `.gamegen-eval/gate-b6a-red.txt`.
+2. Use `/home/hermes/.hermes/hermes-agent/venv/bin/python` explicitly.
+3. Implement the smallest coherent state machine, then run focused and complete offline tests with explicit parallel_reflection exclusion.
+
+A. Explicit director-triggered relevant Seer mission
+- Delete/retire the hardcoded `day >= seer_available_day` award path. No calendar day automatically creates a Seer.
+- Provide a strict host/director method such as `schedule_seer_directive(day=...)` callable only before that day's mission execution.
+- Enabled state comes from config plus frozen ruleset. Reject disabled, stale/past, duplicate, post-mission, post-transition, malformed, and multiple pending/current directives without partial mutation.
+- Model typed, JSON-safe statuses/directive/history in authoritative GameState. Include stable directive ID, scheduled day, status, candidate ID, tied-highest IDs, selected target ID, private reveal result in host-only history, and explicit resolution reason.
+- Public projection must not expose pending private results or living roles.
+
+B. Candidate selection from the relevant mission
+- Only the explicitly scheduled mission is relevant.
+- Validate MissionResult.performance_scores fail-closed before selecting: exact authoritative living mission participants, finite numeric non-boolean values, no unknown/dead/missing IDs, and a nonempty set.
+- Candidate is the highest individual performance-score contestant. Treat this as the contract's highest individual earner signal; do not use prize share, social influence, role, provider output, or calendar order.
+- Resolve equal highest scores deterministically by stable player ID and record the entire tied-highest set and tie policy.
+- Mission completion selects a candidate only; it does NOT immediately vest Seer, set has_seer, or reveal a role.
+- No unscheduled mission may select/award Seer.
+
+C. Post-banishment vesting and one private truthful reveal
+- At the end of that mission day's ordinary Round Table, after applying the authoritative ordinary banishment:
+  - if the candidate was banished/dead, record `candidate_banished_no_vest`; no holder and no role reveal;
+  - if the candidate remains living, vest exactly one use and immediately run one private Seer interaction before any Turret/night action.
+- Eligible target: any other authoritative living contestant. Reject self, dead, unknown, stale, duplicate, wrong holder, wrong phase/directive, and second-use actions.
+- Add an MCP action and PlayerAgentSDK method with engine-injected directive/holder/allowed-target authority. The prompt may include only eligible IDs and existing contestant-safe knowledge.
+- Missing/invalid agent action gets a deterministic role-neutral target fallback based on the holder's current suspicion score then stable ID. Never random and never provider-private text.
+- The selected target's actual authoritative role is revealed privately and truthfully only to the Seer. Store it in Seer-private derived knowledge and host history. Other contestants/public views get no role result. Living-role secrecy remains intact.
+- Consume the use exactly once; clear compatibility has_seer/seer_holder mirrors and every ephemeral Seer tool context on success/error.
+- Emit a public role-free event saying only that the private Seer interaction/transition occurred. Keep target/role/detail in host/private authority, not that event.
+
+D. No-murder final transition boundary
+- Completing the relevant post-banishment point activates one authoritative no-murder final transition whether or not the candidate survived; candidate death only removes the Seer reveal.
+- Record entry day, surviving roster IDs, target roster comparison, and transition reason. Do not infer a winner.
+- Once active:
+  - ordinary murder cannot run;
+  - recruitment cannot be scheduled/resolved;
+  - pending recruitment directives are deterministically rejected/cancelled with a transition reason;
+  - designated current-cycle Shields expire with a no-murder-transition reason;
+  - no Turret murder proposal, victim, or murder event is emitted.
+- Add/use an explicit final-firepit phase/status boundary for B6b. A direct attempt to continue an ordinary normal cycle after transition must fail closed, not silently murder or infer parity.
+- If the roster at entry is not the frozen target of 4, retain the observed roster and a target-match field; fail closed for >4 because finale entry is premature. Permit 2-4 for recovery/edge tests; B6b will enforce minimum termination.
+
+E. Remove unsupported role-conditioned mission behavior
+The frozen contract says shared prize-building and role_conditioned_sabotage=false. Remove all role-conditioned mission behavior from the authoritative async engine's mission set, including:
+- laser_heist.py probabilistic Traitor sabotage, sabotage penalties/detection, role-conditioned narrative and trust changes;
+- crossbow.py Traitor teammate avoidance and hidden-role coordination detection;
+- funeral.py Traitor deception/poor-memory adjustment;
+- cabin_creepies.py any role-conditioned performance/objective branch.
+Performance may remain personality/stat/random-simulation driven, but not role driven. Tests must demonstrate identical mission calculation paths for otherwise-identical Faithful and Traitor players under controlled randomness. Remove/update legacy tests and wording that assert sabotage is possible. Do not introduce a hidden variant flag in uk_s3.
+- Also prevent the legacy containerized engine from auto-awarding Seer by calendar. The accepted API execution engine remains GameEngineAsync; do not create a second authoritative implementation.
+
+F. Integration and compatibility
+- Normal ordinary Round Table role reveals remain enabled by the frozen contract regardless of low roster. Only B6b final-firepit banishments will hide roles. Remove the old roster-threshold reveal heuristic from the ordinary Round Table path.
+- If role_revealed is false in any public event, the payload must not contain the hidden role.
+- GameState host export must remain JSON-safe and complete for new authority state.
+- Contestant-safe get_game_state/private_knowledge must expose only permitted Seer data.
+- Initialization/reset must clear directives, histories, final-transition state, mirrors, and ephemeral contexts without duplicating players.
+- Keep B5 ballot publication timing and histories intact.
+
+Mandatory tests
+- no automatic Seer on any day without directive;
+- schedule validation, one directive, relevant mission only;
+- score validation and deterministic tie candidate;
+- candidate cannot use power before surviving Round Table;
+- candidate banished -> no vest/no reveal but transition activates;
+- candidate survives -> exactly one private truthful reveal;
+- wrong/dead/self/stale/duplicate/MCP callers fail closed;
+- other/public contestant views have no target role or hidden result;
+- deterministic missing-agent fallback and context cleanup;
+- no murder/recruitment/current Shield survives transition;
+- transition entry roster validation and no winner inference;
+- ordinary low-roster Round Table still reveals role;
+- public false-reveal event omits role;
+- all four mission files contain no role-conditioned branch/sabotage semantics and controlled tests prove role-neutral paths;
+- host export JSON round-trip;
+- B2a/B2b/B3/B4/B5 regressions remain green.
+
+Quality gates
+- focused Gate B6a + mission + MCP tests;
+- full `tests` offline suite with `-k 'not parallel_reflection'`;
+- backend tests with correct explicit PYTHONPATH;
+- Black, Ruff, compileall, git diff --check;
+- secret scan of new artifacts;
+- verify uk_s3.json and rulesets.py unchanged;
+- no commit.
+
+Final report must include RED evidence, changed files, exact green counts, state/visibility tables, mission branches removed, compatibility behavior, and confirmation no nested provider process or parallel_reflection was launched.

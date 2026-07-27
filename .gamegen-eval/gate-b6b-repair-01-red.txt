@@ -1,0 +1,47 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______________ test_finale_mcp_forged_stale_duplicate_fail_closed ______________
+
+    def test_finale_mcp_forged_stale_duplicate_fail_closed():
+        state = make_state(3)
+        state.finale.status = FinaleStatus.ACTIVE
+        state.finale.round_number = 1
+        state.no_murder_final_transition.active = False
+        player = state.get_player("p0")
+        context = {
+            "player_id": "p0",
+            "player": player,
+            "game_state": state,
+            "active_finale_action": {
+                "kind": "decision",
+                "finale_round": 1,
+                "subround": "decision",
+                "eligible_voter_id": "p0",
+                "allowed_options": ["end", "banish"],
+            },
+        }
+        good = {"finale_round": 1, "decision": "end", "explanation": "I vote to end."}
+        # An agent-supplied context is never authority by itself.
+>       assert submit_finale_decision(good, context)["isError"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'isError'
+
+tests/test_gate_b6b_finale.py:336: KeyError
+=============================== warnings summary ===============================
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14: DeprecationWarning: 'audioop' is deprecated and slated for removal in Python 3.13
+    import audioop
+
+src/traitorsim/voice/hitl_server.py:56
+src/traitorsim/voice/hitl_server.py:56
+  /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/voice/hitl_server.py:56: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
+    from websockets import WebSocketServerProtocol
+
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_gate_b6b_finale.py::test_finale_mcp_forged_stale_duplicate_fail_closed
+1 failed, 4 warnings in 1.45s

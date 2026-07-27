@@ -38,7 +38,9 @@ def default_reports_dir() -> Path:
     return Path(__file__).resolve().parents[3] / "data" / "reports"
 
 
-def _player_projections(raw_players: Any) -> List[PlayerProjection]:
+def _player_projections(
+    raw_players: Any, revealed_ids: Optional[set[str]] = None
+) -> List[PlayerProjection]:
     """Normalize a report's players (dict keyed by id, or list) to projections.
 
     Report schemas have drifted across engine versions, so every field access
@@ -56,10 +58,16 @@ def _player_projections(raw_players: Any) -> List[PlayerProjection]:
     for seat, p in enumerate(entries):
         if not isinstance(p, dict):
             continue
-        role = p.get("role")
+        player_id = str(p.get("id", f"player_{seat:02d}"))
+        role = (
+            p.get("role")
+            if not bool(p.get("alive", True))
+            and (revealed_ids is None or player_id in revealed_ids)
+            else None
+        )
         projections.append(
             PlayerProjection(
-                id=str(p.get("id", f"player_{seat:02d}")),
+                id=player_id,
                 display_name=str(p.get("name", p.get("id", f"Player {seat + 1}"))),
                 alive=bool(p.get("alive", True)),
                 seat_index=seat,
@@ -72,13 +80,18 @@ def _player_projections(raw_players: Any) -> List[PlayerProjection]:
 def build_projection_from_state(game_state: Any, session_id: str) -> WorldProjection:
     """Project a live GameState (duck-typed; no core imports to avoid cycles)."""
     phase = normalize_phase(getattr(game_state, "phase", None))
+    revealed_ids = set(getattr(game_state, "publicly_revealed_role_ids", set()))
     players = [
         PlayerProjection(
             id=player.id,
             display_name=player.name,
             alive=bool(player.alive),
             seat_index=seat,
-            role_visible=getattr(getattr(player, "role", None), "value", None),
+            role_visible=(
+                None
+                if player.alive or player.id not in revealed_ids
+                else getattr(getattr(player, "role", None), "value", None)
+            ),
         )
         for seat, player in enumerate(getattr(game_state, "players", []))
     ]
@@ -105,10 +118,14 @@ def build_projection_from_report(
     else:
         # No explicit phase and no winner: fall back to the last event's phase.
         events = report.get("events") or []
-        last_phase = events[-1].get("phase") if events and isinstance(events[-1], dict) else None
+        last_phase = (
+            events[-1].get("phase") if events and isinstance(events[-1], dict) else None
+        )
         phase = normalize_phase(last_phase) if last_phase else ProjectionPhase.ENDED
 
-    players = _player_projections(report.get("players"))
+    raw_revealed = report.get("publicly_revealed_role_ids")
+    revealed_ids = set(raw_revealed) if isinstance(raw_revealed, list) else None
+    players = _player_projections(report.get("players"), revealed_ids)
     day = report.get("day") or report.get("total_days") or 1
     return WorldProjection(
         session_id=session_id,

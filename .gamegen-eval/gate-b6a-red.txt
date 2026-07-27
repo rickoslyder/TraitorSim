@@ -1,0 +1,31 @@
+
+==================================== ERRORS ====================================
+___________ ERROR collecting tests/test_gate_b6a_seer_transition.py ____________
+ImportError while importing test module '/home/hermes/projects/TraitorSim-mechanics-20260726-03/tests/test_gate_b6a_seer_transition.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+../../.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/importlib/__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_gate_b6a_seer_transition.py:14: in <module>
+    from src.traitorsim.core.game_state import (
+E   ImportError: cannot import name 'SeerDirectiveStatus' from 'src.traitorsim.core.game_state' (/home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/core/game_state.py)
+=============================== warnings summary ===============================
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14: DeprecationWarning: 'audioop' is deprecated and slated for removal in Python 3.13
+    import audioop
+
+src/traitorsim/voice/hitl_server.py:56
+src/traitorsim/voice/hitl_server.py:56
+  /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/voice/hitl_server.py:56: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
+    from websockets import WebSocketServerProtocol
+
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+ERROR tests/test_gate_b6a_seer_transition.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+4 warnings, 1 error in 1.53s

@@ -12,6 +12,7 @@ class GamePhase(Enum):
     SOCIAL = "social"
     ROUNDTABLE = "round_table"
     TURRET = "turret"
+    FINAL_FIREPIT = "final_firepit"
     ENDED = "game_ended"
 
 

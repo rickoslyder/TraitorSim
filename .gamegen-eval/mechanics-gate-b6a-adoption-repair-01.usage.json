@@ -1,0 +1,18 @@
+{
+  "estimated_cost_usd": 0.0,
+  "cost_status": "included",
+  "cost_source": "none",
+  "input_tokens": 143958,
+  "output_tokens": 20508,
+  "cache_read_tokens": 2638336,
+  "cache_write_tokens": 0,
+  "reasoning_tokens": 3929,
+  "total_tokens": 2802802,
+  "api_calls": 33,
+  "model": "gpt-5.6-sol",
+  "provider": "openai-codex",
+  "session_id": "20260727_093227_9496c1",
+  "completed": true,
+  "failed": false,
+  "service_tier": null
+}

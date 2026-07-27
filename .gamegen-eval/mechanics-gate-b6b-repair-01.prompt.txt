@@ -1,0 +1,45 @@
+You are the sole sequential source-writing owner for TraitorSim Gate B6b repair 01 in:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Pinned externally: openai-codex / gpt-5.6-sol / ultra / empty fallback. Finish well below 45 API calls. Do not invoke any nested model/provider/SDK. Never run test_parallel_reflection; broad pytest must use `-k 'not parallel_reflection'`. No network, dependencies, commit, push, deploy, service, production, canonical Dockerhost, frozen uk_s3.json, or frozen rulesets.py changes.
+
+Context
+- HEAD is accepted B5 d42620ece5834effe4ee333a1acce8bf028c0263.
+- Current uncommitted B6a+B6b candidate has completed:true exact receipts. B6b reported 319 offline and 26 backend tests.
+- Independent review found one acceptance blocker. Repair it without broad redesign and preserve B1-B6a behavior, finale semantics, and all evidence.
+- Capture fresh true repair RED evidence at `.gamegen-eval/gate-b6b-repair-01-red.txt`.
+
+Blocker: forged transient finale MCP authority
+`submit_finale_decision` and `cast_finale_banishment_vote` validate only an agent-supplied/context `active_finale_action` plus broad state phase/status/round. GameState has no matching host-side active-action authority. A caller can forge a context, widen ballot targets, fabricate a voter/subround, or act when no engine request is active. Existing tests do not prove this closed.
+
+Required repair
+1. Add one typed/strict host-side transient active finale action authority (on FinaleState or equivalent authoritative engine-owned GameState state). It must identify exact kind, day, finale round, subround, eligible voter, exact allowed options/targets, and a stable action ID. It is host-only and never appears in contestant/public finale projection, public events, or public histories.
+2. The engine sets that authority immediately before each individual agent request and injects an exactly matching context copy. It clears host and agent authority/result/invalid flags on every success, fallback, exception, and outer finale cleanup path. Only one action can be active at a time.
+3. Both MCP tools require exact equality with the host-side active authority, not merely plausible context fields. Reject when no host action is active.
+4. Independently derive and validate the action against authoritative state:
+   - decision: current active finale round, living voter, exact options `[end, banish]`, decision subround;
+   - initial ballot: living voter; exact targets are all other living finalists;
+   - runoff ballot: the initial round for this same finale round is already public; exact targets are its highest tied IDs; exact voters are living finalists outside that tie; tied finalists cannot vote;
+   - target must be a known living allowed contestant; wrong day/round/kind/subround/voter/order/set/dead target fails closed.
+5. A valid first submission can be consumed only once. Any duplicate or invalid call poisons/removes the advisory and cannot later be repaired within that action.
+6. Host export may carry transient authority only if necessary for audit, but stable post-action exports must show none. Public `get_game_state`, projections, event payloads, decision records, and ballot records must never expose it.
+7. Do not accept direct forged test contexts as valid. Update tests to install real authoritative action when testing success.
+
+Mandatory adversarial tests
+- forged context with no host action rejected;
+- context differs from host action by action ID/day/round/kind/subround/voter/allowed options/allowed targets rejected;
+- widened/reordered target set, tied runoff voter, outsider voter, dead target, stale published initial round rejected;
+- duplicate and invalid-first calls fail closed;
+- engine success, agent error, fallback, and exception all clear host and agent transient state;
+- public state/events/projections contain no active authority token;
+- existing finale runoff/publication/draw/winner tests remain green.
+
+Verification
+- focused B6b+B6a+MCP+B5;
+- full tests `-k 'not parallel_reflection'`;
+- backend explicit PYTHONPATH;
+- Black, Ruff, compileall, git diff --check;
+- secret scan fresh B6 artifacts; frozen files unchanged; no nested process.
+Do not commit.
+
+Final response concise: RED, exact authority repair, tests/counts, cleanup/privacy proof, preserved finale behavior, explicit exclusions.

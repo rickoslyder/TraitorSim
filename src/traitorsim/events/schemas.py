@@ -25,6 +25,12 @@ class EventType(str, Enum):
     BALLOT_ROUND_PUBLISHED = "ballot_round_published"
     VOTE_COMPLETED = "vote_completed"
     GAME_ENDED = "game_ended"
+    FINALE_STARTED = "finale_started"
+    FINALE_DECISION_ROUND_PUBLISHED = "finale_decision_round_published"
+    FINALE_BALLOT_ROUND_PUBLISHED = "finale_ballot_round_published"
+    FINALIST_BANISHED = "finalist_banished"
+    FINALE_ENDED = "finale_ended"
+    FINALE_UNRESOLVED = "finale_unresolved"
 
 
 class ProjectionPhase(str, Enum):
@@ -35,6 +41,7 @@ class ProjectionPhase(str, Enum):
     SOCIAL = "social"
     ROUND_TABLE = "round_table"
     TURRET = "turret"
+    FINAL_FIREPIT = "final_firepit"
     ENDED = "ended"
 
 
@@ -48,6 +55,7 @@ PHASE_LOCATION_MAP: Dict[str, str] = {
     ProjectionPhase.SOCIAL.value: "drawing_room",
     ProjectionPhase.ROUND_TABLE.value: "round_table",
     ProjectionPhase.TURRET.value: "traitors_turret",
+    ProjectionPhase.FINAL_FIREPIT.value: "round_table",
     ProjectionPhase.ENDED.value: "round_table",
 }
 
@@ -61,6 +69,7 @@ _RAW_PHASE_ALIASES: Dict[str, str] = {
     "round_table": ProjectionPhase.ROUND_TABLE.value,
     "roundtable": ProjectionPhase.ROUND_TABLE.value,
     "turret": ProjectionPhase.TURRET.value,
+    "final_firepit": ProjectionPhase.FINAL_FIREPIT.value,
     "game_ended": ProjectionPhase.ENDED.value,
     "ended": ProjectionPhase.ENDED.value,
 }

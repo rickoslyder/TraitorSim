@@ -539,7 +539,10 @@ class PlayerAgentSDK:
                 "make_public_roundtable_statement",
                 "cast_vote",
                 "choose_murder_victim",
+                "choose_seer_target",
                 "decide_recruitment",
+                "submit_finale_decision",
+                "cast_finale_banishment_vote",
                 "update_suspicion",
                 "get_player_info",
             ],
@@ -613,6 +616,44 @@ class PlayerAgentSDK:
             raise last_error
         return None
 
+    async def choose_seer_target_async(
+        self, directive_id: str, holder_id: str, allowed_target_ids: List[str]
+    ) -> Optional[str]:
+        """Submit one bounded private Seer target and erase all tool context."""
+        active = {
+            "directive_id": directive_id,
+            "day": self.game_state.day,
+            "holder_id": holder_id,
+            "allowed_target_ids": list(allowed_target_ids),
+        }
+        self.tool_context["active_seer_directive"] = active
+        self.tool_context.pop("seer_target_result", None)
+        self.tool_context.pop("seer_action_invalid", None)
+        prompt = (
+            "Use the private `choose_seer_target` tool exactly once. "
+            f"Directive: {directive_id}. Holder: {holder_id}. "
+            f"Exact eligible IDs: {json.dumps(allowed_target_ids)}. "
+            "Choose using only your existing contestant-safe knowledge."
+        )
+        try:
+            await self._query_with_fallback(prompt)
+            result = self.tool_context.get("seer_target_result")
+            if not isinstance(result, dict):
+                return None
+            if (
+                result.get("directive_id") != directive_id
+                or result.get("holder_id") != holder_id
+                or result.get("target_player_id") not in allowed_target_ids
+            ):
+                return None
+            return result["target_player_id"]
+        except Exception:
+            return None
+        finally:
+            self.tool_context.pop("active_seer_directive", None)
+            self.tool_context.pop("seer_target_result", None)
+            self.tool_context.pop("seer_action_invalid", None)
+
     async def decide_recruitment_async(
         self, mode: str, directive_id: str, night: int
     ) -> Optional[Dict[str, Any]]:
@@ -660,6 +701,43 @@ class PlayerAgentSDK:
             self.tool_context.pop("active_recruitment_offer", None)
             self.tool_context.pop("recruitment_offer", None)
             self.tool_context.pop("recruitment_decision_result", None)
+
+    async def decide_finale_end_banish_async(
+        self, finale_round: int, allowed_options: List[str]
+    ) -> Optional[Dict[str, Any]]:
+        """Submit one public finale decision through strict MCP authority."""
+        prompt = (
+            f"Final firepit round {finale_round}. Options are exactly {allowed_options}. "
+            "Call `submit_finale_decision` exactly once with the current round, your "
+            "decision, and a concise public explanation. Do not reveal role knowledge."
+        )
+        try:
+            await self._query_with_fallback(prompt)
+            result = self.tool_context.get("finale_action_result")
+            return dict(result) if isinstance(result, dict) else None
+        except Exception:
+            return None
+
+    async def cast_finale_banishment_vote_async(
+        self,
+        finale_round: int,
+        subround: str,
+        allowed_target_ids: List[str],
+        public_rounds: List[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        """Submit one private finale ballot whose explanation is later public."""
+        prompt = (
+            f"Final firepit round {finale_round}, {subround} ballot. Exact targets: "
+            f"{json.dumps(allowed_target_ids)}. Published role-free rounds: "
+            f"{json.dumps(public_rounds, ensure_ascii=True)}. Call "
+            "`cast_finale_banishment_vote` exactly once with a concise public explanation."
+        )
+        try:
+            await self._query_with_fallback(prompt)
+            result = self.tool_context.get("finale_action_result")
+            return dict(result) if isinstance(result, dict) else None
+        except Exception:
+            return None
 
     async def cast_vote_async(self) -> Optional[str]:
         """Make Round Table voting decision using MCP tools.

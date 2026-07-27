@@ -10,6 +10,7 @@ import asyncio
 import copy
 import hashlib
 import json
+import math
 import os
 import random
 from typing import Any, List, Dict, Optional, Set, Tuple
@@ -18,12 +19,21 @@ from collections import Counter
 from ..agents.player_agent_sdk import PlayerAgentSDK
 from ..agents.game_master_interactions import GameMasterInteractions
 from ..core.game_state import (
+    FinaleActionAuthority,
+    FinaleActionKind,
+    FinaleActionSubround,
+    FinaleState,
+    FinaleStatus,
     GameState,
+    NoMurderFinalTransition,
     Player,
     RecruitmentDirective,
     RecruitmentMode,
     RecruitmentStatus,
     Role,
+    SeerDirective,
+    SeerDirectiveStatus,
+    SeerHistoryRecord,
     ShieldGrantRequest,
     ShieldVisibility,
 )
@@ -102,12 +112,15 @@ class GameEngineAsync:
         event logging must not be able to change game outcomes."""
         if not self.event_bus:
             return
+        payload = dict(payload or {})
+        if payload.get("role_revealed") is False:
+            payload.pop("role", None)
         try:
             self.event_bus.emit(
                 event_type,
                 day=self.game_state.day,
                 phase=self.game_state.phase,
-                payload=payload or {},
+                payload=payload,
             )
             self.event_bus.write_snapshot(
                 build_projection_from_state(self.game_state, self.event_bus.session_id)
@@ -122,8 +135,23 @@ class GameEngineAsync:
 
         # Replace only roster-derived state while preserving this GameState instance
         # and its game history (the Game Master retains a reference to the state).
+        self._clear_seer_contexts()
+        self._clear_recruitment_contexts()
+        self._clear_roundtable_contexts()
+        self._clear_finale_contexts()
         self.game_state.players = []
         self.game_state.trust_matrix = None
+        self.game_state.seer_directives = []
+        self.game_state.seer_history = []
+        self.game_state.seer_private_knowledge = {}
+        self.game_state.recruitment_directives = []
+        self.game_state.recruitment_history = []
+        self.game_state.shield_grants = []
+        self.game_state.no_murder_final_transition = NoMurderFinalTransition()
+        self.game_state.finale = FinaleState()
+        self.game_state.publicly_revealed_role_ids = set()
+        self.game_state.seer_holder = None
+        self.game_state.shield_holder = None
         self.player_agents = {}
         self.memory_managers = {}
 
@@ -271,6 +299,7 @@ class GameEngineAsync:
         # (Traitors are selected before this point per show canon; first breakfast
         # to reveal a murder happens on Day 2).
         self.game_state.day = 1
+        winner: Optional[Role] = None
 
         if self.event_bus is None and getattr(self.config, "enable_event_log", True):
             session_override = os.environ.get("TRAITORSIM_SESSION_ID")
@@ -310,6 +339,9 @@ class GameEngineAsync:
 
             await self._run_roundtable_phase_async()
 
+            if self.game_state.no_murder_final_transition.active:
+                winner = await self._run_final_firepit_async()
+                break
             winner = self.game_state.check_win_condition()
             if winner:
                 break
@@ -324,14 +356,22 @@ class GameEngineAsync:
             self.game_state.day += 1
 
         # Finale
-        winner = self.game_state.check_win_condition()
+        winner = self.game_state.check_win_condition() or winner
         if not winner:
             self.logger.warning(f"Game reached max days ({self.config.max_days})")
-            winner = (
-                Role.FAITHFUL
-                if len(self.game_state.alive_traitors) == 0
-                else Role.TRAITOR
+            self.game_state.mark_finale_unresolved("max_days_without_valid_end")
+            self.game_state.phase = GamePhase.ENDED
+            self.game_state.add_event(
+                "FINALE_UNRESOLVED",
+                GamePhase.ENDED.value,
+                data={"winner": None, "reason": "max_days_without_valid_end"},
+                narrative="The simulation ended without a valid finale condition.",
             )
+            self._emit_event(
+                EventType.FINALE_UNRESOLVED,
+                {"winner": None, "reason": "max_days_without_valid_end"},
+            )
+            return "UNRESOLVED"
 
         survivors = [p.name for p in self.game_state.alive_players]
         finale = await self.gm.announce_finale_async(winner.value.upper(), survivors)
@@ -375,6 +415,11 @@ class GameEngineAsync:
 
     async def _run_mission_phase_async(self) -> None:
         """Mission phase: Execute mission challenge."""
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise RuntimeError("Missions are unavailable during the final firepit")
         self.game_state.phase = GamePhase.MISSION
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.MISSION.value})
         self.logger.info("\n--- Mission Phase ---")
@@ -393,12 +438,30 @@ class GameEngineAsync:
         self.logger.info(narrative)
 
         # Execute mission
+        mission_participant_ids = sorted(
+            player.id for player in self.game_state.alive_players
+        )
         result = mission.execute()
+        directive = self._current_seer_directive_for_mission()
+        candidate_selection = self._prepare_seer_candidate_from_mission(
+            directive,
+            getattr(result, "performance_scores", None),
+            mission_participant_ids,
+        )
+        earnings = getattr(result, "earnings", None)
+        if (
+            isinstance(earnings, bool)
+            or not isinstance(earnings, (int, float))
+            or not math.isfinite(earnings)
+            or earnings < 0
+        ):
+            raise ValueError("Mission earnings must be a finite non-negative number")
 
         # Missions explicitly request zero, one, or many grants. The engine only
         # validates/applies that boundary; it does not invent an acquisition rule.
         shield_requests = self._normalize_mission_shield_requests(result)
         shield_maximum = load_ruleset("uk_s3")["shields"]["holders"]["maximum"]
+        self._validate_mission_shield_requests(shield_requests, shield_maximum)
         self.game_state.apply_shield_grants(
             shield_requests,
             awarded_day=self.game_state.day,
@@ -407,7 +470,9 @@ class GameEngineAsync:
         )
 
         # Update prize pot
-        self.game_state.prize_pot += result.earnings
+        self.game_state.prize_pot += earnings
+        if directive is not None and candidate_selection is not None:
+            self._commit_seer_candidate(directive, candidate_selection)
 
         # GM announces results
         success_rate = sum(result.performance_scores.values()) / len(
@@ -418,13 +483,6 @@ class GameEngineAsync:
         )
         self.logger.info(result_narrative)
         self.logger.info(f"Prize pot: ${self.game_state.prize_pot:,.0f}")
-
-        # Award Seer power if available (UK/US style - top performer)
-        if (
-            self.config.enable_seer
-            and self.game_state.day >= self.config.seer_available_day
-        ):
-            await self._award_seer_power(result.performance_scores)
 
         # Agents reflect on mission
         events = [
@@ -460,125 +518,285 @@ class GameEngineAsync:
             ]
         return list(requests)
 
+    def _validate_mission_shield_requests(
+        self, requests: List[ShieldGrantRequest], maximum_holders: int
+    ) -> None:
+        """Validate Shield authority on an isolated state before mission commit."""
+        staged = copy.deepcopy(self.game_state)
+        staged.voice_emitter = None
+        staged.voice_emit_callback = None
+        staged.apply_shield_grants(
+            requests,
+            awarded_day=self.game_state.day,
+            maximum_holders=maximum_holders,
+            enabled=self.config.enable_shields,
+        )
+
     async def _run_social_phase_async(self) -> None:
         """Social phase: Agents reflect privately. Seer may use power."""
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise RuntimeError("Social phase is unavailable during the final firepit")
         self.game_state.phase = GamePhase.SOCIAL
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.SOCIAL.value})
         self.logger.info("\n--- Social Phase ---")
 
-        # Check if anyone has Seer power and wants to use it
-        for player in self.game_state.alive_players:
-            if getattr(player, "has_seer", False):
-                # Seer holder can use their power during social phase
-                await self._use_seer_power_async(player)
-
         events = ["Private reflection time"]
         await self._parallel_reflection_async(events)
 
-    async def _award_seer_power(self, performance_scores: Dict[str, float]) -> None:
-        """Award Seer power to top mission performer.
-
-        Seer power (UK Series 3+, US Season 3+) allows one player to
-        privately confirm another contestant's true role (Traitor or Faithful).
-
-        Args:
-            performance_scores: Dict mapping player_id -> performance (0.0-1.0)
-        """
-        # Only award if Seer is enabled and available
-        if not self.config.enable_seer:
-            return
-        if self.game_state.day < self.config.seer_available_day:
-            return
-        # Only award if no one currently has Seer
-        if getattr(self.game_state, "seer_holder", None):
-            return
-        if len(performance_scores) < 1:
-            return
-
-        # Top performer gets Seer
-        sorted_performers = sorted(
-            performance_scores.items(), key=lambda x: x[1], reverse=True
+    def schedule_seer_directive(self, *, day: int) -> SeerDirective:
+        """Strict host/director boundary for the one relevant mission."""
+        ruleset_enabled = load_ruleset("uk_s3")["seer"]["enabled"] is True
+        return self.game_state.schedule_seer_directive(
+            day=day, enabled=self.config.enable_seer and ruleset_enabled
         )
 
-        winner_id = sorted_performers[0][0]
-        winner = self.game_state.get_player(winner_id)
-        if not winner:
-            return
+    def _current_seer_directive_for_mission(self) -> Optional[SeerDirective]:
+        """Return only today's explicitly scheduled, still-pending directive."""
+        stale = [
+            directive
+            for directive in self.game_state.seer_directives
+            if directive.status is SeerDirectiveStatus.SCHEDULED
+            and directive.day < self.game_state.day
+        ]
+        if stale:
+            stale[0].status = SeerDirectiveStatus.REJECTED
+            stale[0].resolution_reason = "stale_directive_missed_mission"
+            raise ValueError("Stale Seer directive missed its relevant mission")
+        current = [
+            directive
+            for directive in self.game_state.seer_directives
+            if directive.day == self.game_state.day
+            and directive.status is SeerDirectiveStatus.SCHEDULED
+        ]
+        if len(current) > 1:
+            raise ValueError("Multiple current Seer directives are invalid")
+        return current[0] if current else None
 
-        winner.has_seer = True
-        self.game_state.seer_holder = winner.name
-
-        self.logger.info(f"👁️  {winner.name} won the SEER POWER!")
-        self.logger.info("   They can privately confirm one player's true role.")
-
-    async def _use_seer_power_async(self, seer_player: Player) -> None:
-        """Allow Seer holder to use their power.
-
-        The Seer chooses a target and learns their true role.
-
-        Args:
-            seer_player: Player with Seer power
-        """
-        self.logger.info(f"\n👁️  SEER POWER: {seer_player.name} uses their ability")
-
-        # Get target - use agent if available, otherwise pick highest suspicion
-        agent = self.player_agents.get(seer_player.id)
-        target_id = None
-
-        if agent:
-            # Use agent's suspicion to pick target
-            suspicions = (
-                agent.memory_manager.suspicion_levels if agent.memory_manager else {}
-            )
-            if suspicions:
-                # Pick player with highest suspicion that we're uncertain about (0.3-0.7 range)
-                uncertain = {
-                    pid: sus
-                    for pid, sus in suspicions.items()
-                    if 0.3 <= sus <= 0.7 and pid != seer_player.id
-                }
-                if uncertain:
-                    target_id = max(uncertain, key=uncertain.get)
-
-        # Fallback: random target
-        if not target_id:
-            valid_targets = [
-                p.id for p in self.game_state.alive_players if p.id != seer_player.id
-            ]
-            target_id = random.choice(valid_targets) if valid_targets else None
-
-        if not target_id:
-            self.logger.warning("Seer failed to choose target")
-            return
-
-        target_player = self.game_state.get_player(target_id)
-        if not target_player:
-            self.logger.error(f"Invalid Seer target: {target_id}")
-            return
-
-        # Reveal the truth to the Seer
-        true_role = target_player.role.value.upper()
-        self.logger.info(
-            f"👁️  {seer_player.name} learns: {target_player.name} is a {true_role}"
+    def _select_seer_candidate_from_mission(
+        self,
+        directive: SeerDirective,
+        performance_scores: object,
+        participant_ids: List[str],
+    ) -> None:
+        """Compatibility helper: validate and commit one candidate directly."""
+        selection = self._prepare_seer_candidate_from_mission(
+            directive, performance_scores, participant_ids
         )
+        if selection is None:
+            raise ValueError("A scheduled Seer directive is required")
+        self._commit_seer_candidate(directive, selection)
 
-        # Update agent's suspicion based on truth
-        if agent and agent.memory_manager:
-            new_suspicion = 1.0 if true_role == "TRAITOR" else 0.0
-            agent.memory_manager.update_suspicion(target_id, new_suspicion)
-            self.logger.info(
-                f"   Updated suspicion of {target_player.name} to {new_suspicion}"
+    def _prepare_seer_candidate_from_mission(
+        self,
+        directive: Optional[SeerDirective],
+        performance_scores: object,
+        participant_ids: List[str],
+    ) -> Optional[Tuple[str, List[str]]]:
+        """Validate scores and prepare candidate fields without mutating authority."""
+        authoritative = sorted(player.id for player in self.game_state.alive_players)
+        expected = sorted(participant_ids)
+        if expected != authoritative or not expected:
+            raise ValueError("Mission participants are stale or empty")
+        if not isinstance(performance_scores, dict) or not performance_scores:
+            raise ValueError("Mission scores must be a non-empty mapping")
+        if not set(performance_scores).issubset(set(expected)):
+            raise ValueError("Mission scores contain a non-participant")
+        for player_id, score in performance_scores.items():
+            if (
+                not isinstance(player_id, str)
+                or isinstance(score, bool)
+                or not isinstance(score, (int, float))
+                or not math.isfinite(score)
+            ):
+                raise ValueError("Mission scores must be finite non-boolean numbers")
+        if directive is None:
+            return None
+        if set(performance_scores) != set(expected):
+            raise ValueError(
+                "Relevant mission scores must exactly cover living participants"
             )
+        if (
+            directive not in self.game_state.seer_directives
+            or directive.day != self.game_state.day
+            or directive.status is not SeerDirectiveStatus.SCHEDULED
+            or self.game_state.phase is not GamePhase.MISSION
+        ):
+            raise ValueError("Seer directive is stale or in the wrong phase")
+        highest = max(performance_scores.values())
+        tied = sorted(
+            player_id
+            for player_id, score in performance_scores.items()
+            if score == highest
+        )
+        return tied[0], tied
 
-        # Consume the Seer power (one-time use)
-        seer_player.has_seer = False
+    @staticmethod
+    def _commit_seer_candidate(
+        directive: SeerDirective, selection: Tuple[str, List[str]]
+    ) -> None:
+        """Commit prepared fields only at the accepted mission-result boundary."""
+        candidate_id, tied = selection
+        directive.candidate_id = candidate_id
+        directive.tied_highest_ids = tied
+        directive.tie_policy = "highest_score_then_stable_player_id"
+        directive.selection_reason = "highest_individual_performance_score"
+        directive.status = SeerDirectiveStatus.CANDIDATE_SELECTED
+
+    def _clear_seer_contexts(self) -> None:
+        for player in self.game_state.players:
+            player.has_seer = False
         self.game_state.seer_holder = None
+        for agent in self.player_agents.values():
+            for key in (
+                "active_seer_directive",
+                "seer_target_result",
+                "seer_action_invalid",
+            ):
+                agent.tool_context.pop(key, None)
 
-        # Public announcement (vague - both can fabricate)
-        self.logger.info(
-            f"   {seer_player.name} and {target_player.name} had a private meeting..."
+    def _seer_fallback_target(self, holder_id: str, allowed: List[str]) -> str:
+        return min(
+            allowed,
+            key=lambda target_id: (
+                -(
+                    self.game_state.trust_matrix.get_suspicion(holder_id, target_id)
+                    if self.game_state.trust_matrix is not None
+                    else 0.5
+                ),
+                target_id,
+            ),
         )
-        self.logger.info("   What was revealed? Only they know for sure.")
+
+    async def _complete_seer_post_banishment_async(
+        self, banished_player_id: str
+    ) -> None:
+        """Vest/use at most once, then enter the no-murder final transition."""
+        if self.game_state.phase is not GamePhase.ROUNDTABLE:
+            self._clear_seer_contexts()
+            raise ValueError("Seer vesting requires the post-banishment Round Table")
+        directives = [
+            directive
+            for directive in self.game_state.seer_directives
+            if directive.day == self.game_state.day
+            and directive.status is SeerDirectiveStatus.CANDIDATE_SELECTED
+        ]
+        if not directives:
+            self._clear_seer_contexts()
+            return
+        if len(directives) != 1:
+            self._clear_seer_contexts()
+            raise ValueError("Exactly one selected Seer directive is required")
+        directive = directives[0]
+        candidate = self.game_state.get_player(directive.candidate_id or "")
+        if candidate is None:
+            directive.status = SeerDirectiveStatus.REJECTED
+            directive.resolution_reason = "candidate_missing_at_vesting"
+            self._clear_seer_contexts()
+            raise ValueError("Seer candidate is missing")
+
+        original_directive = copy.deepcopy(directive)
+        reveal_appended = False
+        try:
+            self.game_state.validate_no_murder_final_transition_roster(
+                reason="seer_post_banishment_complete"
+            )
+            if not candidate.alive or candidate.id == banished_player_id:
+                directive.status = SeerDirectiveStatus.NO_VEST
+                directive.resolution_reason = "candidate_banished_no_vest"
+            else:
+                allowed = sorted(
+                    player.id
+                    for player in self.game_state.alive_players
+                    if player.id != candidate.id
+                )
+                if not allowed:
+                    directive.status = SeerDirectiveStatus.REJECTED
+                    directive.resolution_reason = "no_eligible_seer_target"
+                    raise ValueError("No eligible Seer target")
+                candidate.has_seer = True
+                self.game_state.seer_holder = candidate.name
+                active = {
+                    "directive_id": directive.directive_id,
+                    "day": directive.day,
+                    "holder_id": candidate.id,
+                    "allowed_target_ids": allowed,
+                }
+                agent = self.player_agents.get(candidate.id)
+                submitted: Optional[str] = None
+                if agent is not None:
+                    agent.tool_context["active_seer_directive"] = dict(active)
+                    try:
+                        submitted = await agent.choose_seer_target_async(
+                            directive.directive_id, candidate.id, allowed
+                        )
+                    except Exception:
+                        submitted = None
+                if submitted in allowed:
+                    target_id = submitted
+                    directive.selection_reason = "submitted_seer_action"
+                else:
+                    target_id = self._seer_fallback_target(candidate.id, allowed)
+                    directive.selection_reason = (
+                        "fallback_suspicion_then_stable_player_id"
+                    )
+                target = self.game_state.get_player(target_id)
+                if target is None or not target.alive or target.id == candidate.id:
+                    raise RuntimeError("Validated Seer target became stale")
+                reveal = {
+                    "directive_id": directive.directive_id,
+                    "target_player_id": target.id,
+                    "role": target.role.value,
+                }
+                self.game_state.seer_private_knowledge.setdefault(
+                    candidate.id, []
+                ).append(reveal)
+                reveal_appended = True
+                directive.selected_target_id = target.id
+                directive.private_reveal_result = target.role.value
+                directive.resolution_reason = "private_truthful_reveal_completed"
+                directive.status = SeerDirectiveStatus.RESOLVED
+            self.game_state.activate_no_murder_final_transition(
+                reason="seer_post_banishment_complete"
+            )
+            self.game_state.add_event(
+                "SEER_PRIVATE_INTERACTION_COMPLETE",
+                "round_table",
+                data={"transition": "no_murder_final_sequence"},
+                narrative="The private Seer interaction and final transition occurred.",
+            )
+            self.game_state.seer_history.append(
+                SeerHistoryRecord.from_directive(directive)
+            )
+        except Exception:
+            # Before transition activation, a failed private interaction is not a
+            # completed use. Restore candidate authority and erase any reveal.
+            if not self.game_state.no_murder_final_transition.active:
+                directive.status = original_directive.status
+                directive.candidate_id = original_directive.candidate_id
+                directive.tied_highest_ids = list(original_directive.tied_highest_ids)
+                directive.tie_policy = original_directive.tie_policy
+                directive.selected_target_id = original_directive.selected_target_id
+                directive.private_reveal_result = (
+                    original_directive.private_reveal_result
+                )
+                directive.resolution_reason = original_directive.resolution_reason
+                directive.selection_reason = original_directive.selection_reason
+                if reveal_appended:
+                    reveals = self.game_state.seer_private_knowledge.get(
+                        candidate.id, []
+                    )
+                    if reveals:
+                        reveals.pop()
+                    if not reveals:
+                        self.game_state.seer_private_knowledge.pop(candidate.id, None)
+            raise
+        finally:
+            candidate.has_seer = False
+            self.game_state.seer_holder = None
+            self._clear_seer_contexts()
 
     async def _run_roundtable_phase_async(self) -> None:
         """Run Round Table mechanics and always clear ephemeral agent context."""
@@ -589,6 +807,13 @@ class GameEngineAsync:
 
     async def _run_roundtable_phase_body_async(self) -> None:
         """Round Table phase: shared deliberation, private ballots, and reveal."""
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise RuntimeError(
+                "Ordinary Round Table is unavailable during the final firepit"
+            )
         self.game_state.phase = GamePhase.ROUNDTABLE
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.ROUNDTABLE.value})
         self.logger.info("\n--- Round Table Phase ---")
@@ -626,11 +851,10 @@ class GameEngineAsync:
         # Banish player
         banished_player.alive = False
         self.game_state.banished_players.append(banished_player.name)
+        self.game_state.publicly_revealed_role_ids.add(banished_player.id)
 
-        # Determine if we should reveal role (2025 rule: no reveal in endgame)
-        alive_count = len(list(self.game_state.alive_players))
-        is_endgame = alive_count <= self.config.final_player_count
-        should_reveal_role = self.config.endgame_reveal_roles or not is_endgame
+        # Frozen UK S3 authority: ordinary Round Tables always reveal the role.
+        should_reveal_role = True
 
         # GM announces banishment
         final_vote_counts = Counter(final_votes.values())
@@ -691,6 +915,11 @@ class GameEngineAsync:
                 "role_revealed": should_reveal_role,
             },
         )
+
+        await self._complete_seer_post_banishment_async(banished_player.id)
+        if self.game_state.no_murder_final_transition.active:
+            self._clear_roundtable_contexts()
+            return
 
         # Agents reflect
         events = [
@@ -896,6 +1125,13 @@ class GameEngineAsync:
 
     async def _resolve_night_async(self) -> None:
         """Authoritative exclusive switch between ordinary murder and recruitment."""
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise RuntimeError(
+                "Ordinary night is unavailable at the final-firepit boundary"
+            )
         pending = [
             directive
             for directive in self.game_state.recruitment_directives
@@ -924,6 +1160,17 @@ class GameEngineAsync:
         self, directive: RecruitmentDirective
     ) -> None:
         """Validate and resolve one private offer without partial state mutation."""
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            if isinstance(directive, RecruitmentDirective):
+                directive.status = RecruitmentStatus.REJECTED
+                directive.resolution = {
+                    "status": "cancelled_no_murder_final_transition"
+                }
+            self._clear_recruitment_contexts()
+            raise ValueError("Recruitment cannot resolve after the final transition")
         if not isinstance(directive, RecruitmentDirective):
             self._clear_recruitment_contexts()
             raise ValueError("Malformed recruitment directive")
@@ -1103,6 +1350,7 @@ class GameEngineAsync:
             return
         target.alive = False
         self.game_state.murdered_players.append(target.name)
+        self.game_state.publicly_revealed_role_ids.add(target.id)
         self.game_state.last_murder_victim = target.name
         history["night_path"] = "ultimatum_decline_target_murdered"
         self._emit_event(
@@ -1112,6 +1360,11 @@ class GameEngineAsync:
 
     async def _run_turret_phase_async(self) -> None:
         """Enter the Turret and resolve exactly one authoritative night path."""
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise RuntimeError("Turret is unavailable at the final-firepit boundary")
         self.game_state.phase = GamePhase.TURRET
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.TURRET.value})
         self.logger.info("\n--- Turret Phase ---")
@@ -1123,6 +1376,11 @@ class GameEngineAsync:
 
     async def _run_ordinary_murder_async(self) -> None:
         """Unchanged B2a collaborative murder authority, reusable after acceptance."""
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise RuntimeError("Ordinary murder is unavailable after final transition")
 
         alive_traitor_players = sorted(
             self.game_state.alive_traitors,
@@ -1306,6 +1564,7 @@ class GameEngineAsync:
 
         victim.alive = False
         self.game_state.murdered_players.append(victim.name)
+        self.game_state.publicly_revealed_role_ids.add(victim.id)
         self.game_state.last_murder_victim = victim.name
 
         self._emit_event(
@@ -1804,6 +2063,417 @@ class GameEngineAsync:
             and (allowed_targets is None or p.id in allowed_targets)
         ]
         return random.choice(valid_targets) if valid_targets else player_id
+
+    def _clear_finale_contexts(self) -> None:
+        """Erase every ephemeral finale action/publication key on every path."""
+        self.game_state.finale.active_action_authority = None
+        for agent in self.player_agents.values():
+            for key in (
+                "active_finale_action",
+                "finale_action_result",
+                "finale_action_invalid",
+                "public_finale_rounds",
+            ):
+                agent.tool_context.pop(key, None)
+
+    def _set_finale_action_authority(
+        self,
+        *,
+        kind: FinaleActionKind,
+        round_number: int,
+        subround: FinaleActionSubround,
+        voter_id: str,
+        allowed_options: tuple[str, ...] = (),
+        allowed_target_ids: tuple[str, ...] = (),
+    ) -> FinaleActionAuthority:
+        """Install the sole host capability for the immediately following request."""
+        finale = self.game_state.finale
+        if finale.active_action_authority is not None:
+            raise RuntimeError("A finale action is already active")
+        authority = FinaleActionAuthority(
+            action_id=FinaleActionAuthority.stable_id(
+                self.game_state.day, round_number, kind, subround, voter_id
+            ),
+            kind=kind,
+            day=self.game_state.day,
+            finale_round=round_number,
+            subround=subround,
+            eligible_voter_id=voter_id,
+            allowed_options=allowed_options,
+            allowed_target_ids=allowed_target_ids,
+        )
+        finale.active_action_authority = authority
+        return authority
+
+    def _finale_fallback_target(self, voter_id: str, allowed: List[str]) -> str:
+        """Highest current suspicion, then stable ID; never role-conditioned."""
+        return min(
+            allowed,
+            key=lambda target_id: (
+                -(
+                    self.game_state.trust_matrix.get_suspicion(voter_id, target_id)
+                    if self.game_state.trust_matrix is not None
+                    else 0.5
+                ),
+                target_id,
+            ),
+        )
+
+    @staticmethod
+    def _valid_finale_explanation(value: Any) -> bool:
+        return (
+            isinstance(value, str) and bool(value.strip()) and len(value.strip()) <= 500
+        )
+
+    async def _request_finale_decision(
+        self, player: Player, round_number: int
+    ) -> Dict[str, Any]:
+        fallback = {
+            "decision": "banish",
+            "explanation": "No valid decision was submitted; the deterministic fallback is banish.",
+        }
+        agent = self.player_agents.get(player.id)
+        candidate: Any = None
+        try:
+            if agent is None or agent.player is not player:
+                raise ValueError("missing or mismatched finale agent")
+            agent.tool_context.pop("finale_action_result", None)
+            agent.tool_context.pop("finale_action_invalid", None)
+            authority = self._set_finale_action_authority(
+                kind=FinaleActionKind.DECISION,
+                round_number=round_number,
+                subround=FinaleActionSubround.DECISION,
+                voter_id=player.id,
+                allowed_options=("end", "banish"),
+            )
+            agent.tool_context["active_finale_action"] = authority.to_context_dict()
+            candidate = await agent.decide_finale_end_banish_async(
+                round_number, ["end", "banish"]
+            )
+            if candidate is None:
+                candidate = agent.tool_context.get("finale_action_result")
+            if (
+                not isinstance(candidate, dict)
+                or candidate.get("decision") not in {"end", "banish"}
+                or not self._valid_finale_explanation(candidate.get("explanation"))
+                or agent.tool_context.get("finale_action_invalid") is True
+            ):
+                candidate = fallback
+        except Exception:
+            candidate = fallback
+        finally:
+            self.game_state.finale.active_action_authority = None
+            if agent is not None:
+                agent.tool_context.pop("active_finale_action", None)
+                agent.tool_context.pop("finale_action_result", None)
+                agent.tool_context.pop("finale_action_invalid", None)
+        return {
+            "voter_id": player.id,
+            "voter_name": player.name,
+            "decision": candidate["decision"],
+            "explanation": candidate["explanation"].strip(),
+        }
+
+    async def _collect_finale_ballot(
+        self,
+        round_number: int,
+        subround: str,
+        voter_ids: List[str],
+        target_ids: List[str],
+    ) -> Dict[str, Any]:
+        """Collect, validate, and construct one public role-free ballot record."""
+        ballots: List[Dict[str, Any]] = []
+        published = copy.deepcopy(self.game_state.finale.banishment_rounds)
+        for voter_id in sorted(voter_ids):
+            player = self.game_state.get_player(voter_id)
+            allowed = sorted(target for target in target_ids if target != voter_id)
+            if player is None or not player.alive or not allowed:
+                continue
+            fallback_target = self._finale_fallback_target(voter_id, allowed)
+            fallback = {
+                "target_player_id": fallback_target,
+                "explanation": (
+                    "No valid ballot was submitted; the deterministic suspicion-then-ID "
+                    "fallback selected this contestant."
+                ),
+            }
+            agent = self.player_agents.get(voter_id)
+            candidate: Any = None
+            try:
+                if agent is None or agent.player is not player:
+                    raise ValueError("missing or mismatched finale agent")
+                agent.tool_context["public_finale_rounds"] = copy.deepcopy(published)
+                agent.tool_context.pop("finale_action_result", None)
+                agent.tool_context.pop("finale_action_invalid", None)
+                authority = self._set_finale_action_authority(
+                    kind=FinaleActionKind.BANISHMENT,
+                    round_number=round_number,
+                    subround=FinaleActionSubround(subround),
+                    voter_id=voter_id,
+                    allowed_target_ids=tuple(allowed),
+                )
+                agent.tool_context["active_finale_action"] = authority.to_context_dict()
+                candidate = await agent.cast_finale_banishment_vote_async(
+                    round_number, subround, allowed, copy.deepcopy(published)
+                )
+                if candidate is None:
+                    candidate = agent.tool_context.get("finale_action_result")
+                if (
+                    not isinstance(candidate, dict)
+                    or candidate.get("target_player_id") not in allowed
+                    or not self._valid_finale_explanation(candidate.get("explanation"))
+                    or agent.tool_context.get("finale_action_invalid") is True
+                ):
+                    candidate = fallback
+            except Exception:
+                candidate = fallback
+            finally:
+                self.game_state.finale.active_action_authority = None
+                if agent is not None:
+                    for key in (
+                        "active_finale_action",
+                        "finale_action_result",
+                        "finale_action_invalid",
+                        "public_finale_rounds",
+                    ):
+                        agent.tool_context.pop(key, None)
+            target = self.game_state.get_player(candidate["target_player_id"])
+            ballots.append(
+                {
+                    "sequence_index": len(ballots) + 1,
+                    "voter_id": voter_id,
+                    "voter_name": player.name,
+                    "target_id": candidate["target_player_id"],
+                    "target_name": (
+                        target.name if target else candidate["target_player_id"]
+                    ),
+                    "explanation": candidate["explanation"].strip(),
+                }
+            )
+        tally = Counter(ballot["target_id"] for ballot in ballots)
+        highest = max(tally.values()) if tally else 0
+        leaders = sorted(target for target, count in tally.items() if count == highest)
+        return {
+            "day": self.game_state.day,
+            "finale_round": round_number,
+            "subround": subround,
+            "stable_round_id": f"finale-day-{self.game_state.day}-round-{round_number}-{subround}",
+            "eligible_voter_ids": sorted(voter_ids),
+            "eligible_target_ids": sorted(target_ids),
+            "ballots": ballots,
+            "tally": {target: tally[target] for target in sorted(tally)},
+            "highest_tied_ids": leaders,
+            "draw": None,
+        }
+
+    def _publish_finale_ballot(self, record: Dict[str, Any]) -> None:
+        """Publish sequential ballots before runoff request or liveness mutation."""
+        self.game_state.finale.banishment_rounds.append(record)
+        self.game_state.add_event(
+            "FINALE_BALLOT_ROUND_PUBLISHED",
+            GamePhase.FINAL_FIREPIT.value,
+            data={"ballot_round": copy.deepcopy(record)},
+            narrative="A final-firepit banishment ballot was published.",
+        )
+        self._emit_event(
+            EventType.FINALE_BALLOT_ROUND_PUBLISHED,
+            {"ballot_round": copy.deepcopy(record)},
+        )
+
+    def _finale_draw(
+        self,
+        round_number: int,
+        initial: Dict[str, Any],
+        runoff: Dict[str, Any],
+        candidates: List[str],
+    ) -> Dict[str, Any]:
+        ordered = sorted(candidates)
+        canonical = json.dumps(
+            {
+                "day": self.game_state.day,
+                "finale_round": round_number,
+                "subround": "runoff",
+                "candidate_order": ordered,
+                "initial_ballots": [
+                    [item["voter_id"], item["target_id"]] for item in initial["ballots"]
+                ],
+                "runoff_ballots": [
+                    [item["voter_id"], item["target_id"]] for item in runoff["ballots"]
+                ],
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        index = int(digest, 16) % len(ordered)
+        return {
+            "algorithm": "sha256",
+            "canonical_input": canonical,
+            "digest": digest,
+            "candidate_order": ordered,
+            "index": index,
+            "selected_id": ordered[index],
+        }
+
+    def _terminate_finale(self, condition: str) -> Role:
+        if condition not in {"unanimous_end", "minimum_roster_reached"}:
+            raise ValueError("Invalid authoritative finale terminal condition")
+        finale = self.game_state.finale
+        finale.status = FinaleStatus.ENDED
+        finale.terminal_condition = condition
+        finale.unresolved_reason = None
+        finale.winner = (
+            Role.TRAITOR if self.game_state.alive_traitors else Role.FAITHFUL
+        )
+        self.game_state.no_murder_final_transition.winner = finale.winner.value
+        self.game_state.add_event(
+            "FINALE_ENDED",
+            GamePhase.FINAL_FIREPIT.value,
+            data={"terminal_condition": condition, "winner": finale.winner.value},
+            narrative="The final firepit ended under an authoritative condition.",
+        )
+        self._emit_event(
+            EventType.FINALE_ENDED,
+            {"terminal_condition": condition, "winner": finale.winner.value},
+        )
+        return finale.winner
+
+    async def _run_final_firepit_async(self) -> Role:
+        """Consume B6a and deterministically resolve the complete UK S3 finale."""
+        state = self.game_state
+        transition = state.no_murder_final_transition
+        finale_contract = load_ruleset("uk_s3")["finale"]
+        minimum_roster = finale_contract["minimum_roster"]
+        target_roster = finale_contract["target_roster"]
+        if state.finale.status is not FinaleStatus.NOT_STARTED:
+            raise ValueError("Final-firepit transition was already consumed")
+        roster = sorted(player.id for player in state.alive_players)
+        if (
+            not transition.active
+            or state.phase is not GamePhase.FINAL_FIREPIT
+            or not isinstance(transition.entry_day, int)
+            or transition.entry_day != state.day
+            or transition.surviving_roster_ids != roster
+            or transition.observed_roster_ids != roster
+            or transition.target_roster != target_roster
+            or transition.target_match != (len(roster) == target_roster)
+            or not isinstance(transition.transition_reason, str)
+            or not transition.transition_reason
+            or transition.winner is not None
+            or not minimum_roster <= len(roster) <= target_roster
+        ):
+            raise ValueError("A valid active B6a final transition is required")
+
+        state.finale = FinaleState(
+            status=FinaleStatus.ACTIVE,
+            entry_day=state.day,
+            initial_roster_ids=roster,
+        )
+        transition.active = False
+        state.add_event(
+            "FINALE_STARTED",
+            GamePhase.FINAL_FIREPIT.value,
+            data={"entry_day": state.day, "initial_roster_ids": roster},
+            narrative="The final firepit began.",
+        )
+        self._emit_event(
+            EventType.FINALE_STARTED,
+            {"entry_day": state.day, "initial_roster_ids": roster},
+        )
+        try:
+            while state.finale.status is FinaleStatus.ACTIVE:
+                living = sorted(state.alive_players, key=lambda player: player.id)
+                if len(living) == minimum_roster:
+                    return self._terminate_finale("minimum_roster_reached")
+                if len(living) < minimum_roster or len(living) > target_roster:
+                    raise ValueError(
+                        "Finale living roster escaped authoritative bounds"
+                    )
+
+                state.finale.round_number += 1
+                number = state.finale.round_number
+                decisions = [
+                    await self._request_finale_decision(player, number)
+                    for player in living
+                ]
+                decision_record = {
+                    "day": state.day,
+                    "finale_round": number,
+                    "stable_round_id": f"finale-day-{state.day}-round-{number}-decision",
+                    "eligible_voter_ids": [player.id for player in living],
+                    "allowed_options": ["end", "banish"],
+                    "decisions": decisions,
+                }
+                state.finale.decision_rounds.append(decision_record)
+                state.add_event(
+                    "FINALE_DECISION_ROUND_PUBLISHED",
+                    GamePhase.FINAL_FIREPIT.value,
+                    data={"decision_round": copy.deepcopy(decision_record)},
+                    narrative="The final-firepit End/Banish decisions were published.",
+                )
+                self._emit_event(
+                    EventType.FINALE_DECISION_ROUND_PUBLISHED,
+                    {"decision_round": copy.deepcopy(decision_record)},
+                )
+                if all(item["decision"] == "end" for item in decisions):
+                    return self._terminate_finale("unanimous_end")
+
+                living_ids = [player.id for player in living]
+                initial = await self._collect_finale_ballot(
+                    number, "initial", living_ids, living_ids
+                )
+                if not initial["highest_tied_ids"]:
+                    raise ValueError("Finale initial ballot produced no leader")
+                self._publish_finale_ballot(initial)
+                leaders = initial["highest_tied_ids"]
+                if len(leaders) == 1:
+                    banished_id = leaders[0]
+                else:
+                    runoff_voters = sorted(set(living_ids).difference(leaders))
+                    runoff = await self._collect_finale_ballot(
+                        number, "runoff", runoff_voters, leaders
+                    )
+                    runoff_leaders = runoff["highest_tied_ids"] or list(leaders)
+                    if len(runoff_leaders) == 1:
+                        banished_id = runoff_leaders[0]
+                    else:
+                        draw = self._finale_draw(
+                            number, initial, runoff, runoff_leaders
+                        )
+                        runoff["draw"] = draw
+                        banished_id = draw["selected_id"]
+                    self._publish_finale_ballot(runoff)
+
+                banished = state.get_player(banished_id)
+                if banished is None or not banished.alive:
+                    raise ValueError("Finale selected an ineligible banishment")
+                # Mutation occurs only after every applicable public ballot record.
+                banished.alive = False
+                state.banished_players.append(banished.name)
+                state.finale.banished_player_ids.append(banished.id)
+                state.finale.banished_true_roles[banished.id] = banished.role.value
+                state.add_event(
+                    "FINALIST_BANISHED",
+                    GamePhase.FINAL_FIREPIT.value,
+                    target=banished.id,
+                    data={
+                        "player_id": banished.id,
+                        "player_name": banished.name,
+                        "role_revealed": False,
+                    },
+                    narrative=f"{banished.name} was banished without a role reveal.",
+                )
+                self._emit_event(
+                    EventType.FINALIST_BANISHED,
+                    {
+                        "player_id": banished.id,
+                        "player_name": banished.name,
+                        "role_revealed": False,
+                    },
+                )
+            raise ValueError("Finale exited without a valid terminal condition")
+        finally:
+            self._clear_finale_contexts()
 
     # Synchronous wrapper
     def run_game(self) -> str:

@@ -23,6 +23,42 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
     """
 
     @tool(
+        "submit_finale_decision",
+        "Vote publicly to end or banish at the final firepit",
+        {
+            "finale_round": {"type": "integer"},
+            "decision": {"type": "string", "enum": ["end", "banish"]},
+            "explanation": {"type": "string", "minLength": 1, "maxLength": 500},
+        },
+    )
+    async def submit_finale_decision_sdk(args: Dict[str, Any]) -> Dict[str, Any]:
+        return game_tools.submit_finale_decision(args, context)
+
+    @tool(
+        "cast_finale_banishment_vote",
+        "Cast the active private final-firepit banishment ballot",
+        {
+            "finale_round": {"type": "integer"},
+            "subround": {"type": "string", "enum": ["initial", "runoff"]},
+            "target_player_id": {"type": "string"},
+            "explanation": {"type": "string", "minLength": 1, "maxLength": 500},
+        },
+    )
+    async def cast_finale_banishment_vote_sdk(args: Dict[str, Any]) -> Dict[str, Any]:
+        return game_tools.cast_finale_banishment_vote(args, context)
+
+    @tool(
+        "choose_seer_target",
+        "Privately select the eligible target for the active Seer use",
+        {
+            "directive_id": {"type": "string"},
+            "target_player_id": {"type": "string"},
+        },
+    )
+    async def choose_seer_target_sdk(args: Dict[str, Any]) -> Dict[str, Any]:
+        return game_tools.choose_seer_target(args, context)
+
+    @tool(
         "decide_recruitment",
         "Privately accept or decline the active recruitment offer",
         {
@@ -158,6 +194,9 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
 
     # Return list of tools
     return [
+        submit_finale_decision_sdk,
+        cast_finale_banishment_vote_sdk,
+        choose_seer_target_sdk,
         decide_recruitment_sdk,
         make_public_roundtable_statement_sdk,
         get_game_state_sdk,

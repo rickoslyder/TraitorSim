@@ -1,0 +1,58 @@
+You are the fresh sole source owner for TraitorSim Gate B6a adoption/repair 01 in:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Pinned external route: openai-codex / gpt-5.6-sol / ultra / empty fallback. Finish WELL BELOW 60 API calls. Prioritize code, focused tests, full verification, then a concise report. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, SDK/provider queries, or any model. Never run tests/test_integration_async.py::test_parallel_reflection; every broad pytest command must use `-k 'not parallel_reflection'`. No network, dependencies, commit, push, deploy, services, production, or canonical Dockerhost mutation.
+
+Provenance condition
+- HEAD is accepted B5 commit d42620ece5834effe4ee333a1acce8bf028c0263.
+- A large uncommitted B6a candidate exists from a rejected run whose receipt had completed:false after exactly 90 calls. That run has ZERO acceptance credit.
+- You must inspect `git diff` and the focused B6a test module, take ownership of the ENTIRE current source/test diff, and modify/rewrite anything needed. Your completed:true receipt must cover the final candidate. Do not merely report that prior code looks plausible.
+- Keep the failed run's prompt/usage/attestation/output as disqualified evidence. Write fresh RED evidence for your repairs to `.gamegen-eval/gate-b6a-adoption-red.txt`.
+- Frozen uk_s3.json and rulesets.py must remain unchanged.
+
+Authority to preserve/adopt
+- explicit director-scheduled relevant Seer mission; no calendar auto-award;
+- exact living participant finite score validation, highest score, stable-ID tie;
+- candidate only at mission completion; vest only after relevant ordinary banishment if alive;
+- one private truthful target-role reveal only to Seer/host;
+- candidate banished means no vest but transition still occurs;
+- no-murder final transition at roster 2-4, >4 premature;
+- transition cancels recruitment, expires current Shields, blocks murder/Turret, infers no winner;
+- ordinary Round Tables reveal roles; public false-reveal events omit hidden role;
+- all four touched missions are role-neutral under uk_s3;
+- reset/export/context cleanup and accepted B1-B5 mechanics remain intact.
+
+Mandatory repair 1: forged Seer MCP authority
+Current `choose_seer_target` can be made to accept by forging `active_seer_directive`, `has_seer`, and `seer_holder` even when no matching authoritative directive exists in GameState. Fix fail-closed:
+- locate exactly one directive in `game_state.seer_directives` matching the supplied/active ID;
+- require correct current day, status CANDIDATE_SELECTED, candidate_id == authoritative caller, no selected target/private result, living candidate, active vested compatibility state, Round Table post-banishment phase, and active context fields exactly matching authoritative directive/candidate/day;
+- require exact allowed targets derived from current authoritative living roster excluding holder; the context list must equal that set/order, not widen it;
+- duplicate or invalid first/second calls invalidate the advisory and cannot be accepted by the engine;
+- tests must prove a forged context with no directive, wrong status/day/candidate/allowed set, or preexisting result is rejected. Replace any existing test that treats forged no-directive state as valid.
+
+Mandatory repair 2: mission candidate atomicity
+Current engine mutates the Seer directive immediately after `mission.execute()` before the remaining mission output/shield/prize boundary is known valid. Fix this:
+- validate and prepare Seer candidate data without mutating directive;
+- validate all touched mission-result fields needed by the authoritative engine, including nonempty finite performance scores and finite nonnegative numeric earnings (non-boolean), before mutation;
+- validate/normalize Shield requests before committing candidate. Do not leave candidate selected if Shield application or authoritative mission-result validation fails;
+- commit candidate only at the point the mechanical mission result is accepted/applied. A malformed Shield grant, malformed earnings, or malformed/empty score map must leave the directive SCHEDULED with candidate/tie fields empty and prize/shield authority unchanged;
+- tests must prove this atomicity.
+
+Mandatory repair 3: integration/cleanup gaps
+- Add at least one true ordinary Round Table integration test proving the candidate is vested/resolved only after banishment and transition activates before any Turret/night call.
+- Add/reset tests proving a second initialize clears all Seer directive/history/private/transition/mirror/context state without duplicate players.
+- Ensure public transition event/projection is role-free and never leaks holder/target/result; host export remains complete.
+- If a failure occurs after temporary vesting, clear all temporary flags/contexts and do not append a misleading completed history record.
+- Ensure future scheduled directives are allowed only before their day's mission and missed directives fail closed.
+
+Verification
+Use `/home/hermes/.hermes/hermes-agent/venv/bin/python` explicitly.
+1. Focused B6a/mission/MCP tests.
+2. Full `tests` suite with `-k 'not parallel_reflection'`.
+3. Backend tests with explicit correct PYTHONPATH.
+4. Black, Ruff, compileall, git diff --check.
+5. Secret scan fresh artifacts.
+6. Verify frozen files unchanged and no nested model process.
+Do not commit.
+
+Final report must be concise: takeover confirmation, repair RED evidence, changed files, focused/full/backend counts, exact authority/atomicity fixes, remaining B6b boundary, and explicit confirmation completed without nested provider or parallel_reflection.

@@ -8,6 +8,11 @@ import json
 from typing import Dict, Any
 
 from ..core.enums import GamePhase
+from ..core.game_state import (
+    FinaleActionAuthority,
+    FinaleActionKind,
+    FinaleActionSubround,
+)
 
 MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH = 500
 MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH = 500
@@ -18,6 +23,287 @@ def _tool_error(message: str) -> Dict[str, Any]:
         "content": [{"type": "text", "text": f"Error: {message}"}],
         "isError": True,
     }
+
+
+def _finale_reject(context: Dict[str, Any], message: str) -> Dict[str, Any]:
+    """Poison and consume any host/advisory capability on a failed call."""
+    if isinstance(context, dict):
+        state = context.get("game_state")
+        finale = getattr(state, "finale", None)
+        if finale is not None:
+            finale.active_action_authority = None
+        context.pop("active_finale_action", None)
+        context.pop("finale_action_result", None)
+        context["finale_action_invalid"] = True
+    return _tool_error(message)
+
+
+def _validate_finale_caller(context: Dict[str, Any], kind: FinaleActionKind) -> Any:
+    """Match the host capability, then independently derive its legal shape."""
+    if not isinstance(context, dict):
+        return None
+    state = context.get("game_state")
+    player = context.get("player")
+    advisory = context.get("active_finale_action")
+    finale = getattr(state, "finale", None)
+    authority = getattr(finale, "active_action_authority", None)
+    if (
+        state is None
+        or player is None
+        or not isinstance(advisory, dict)
+        or not isinstance(authority, FinaleActionAuthority)
+        or advisory != authority.to_context_dict()
+        or "finale_action_result" in context
+        or context.get("finale_action_invalid") is True
+    ):
+        return None
+    roster_ids = getattr(finale, "initial_roster_ids", None)
+    if (
+        not isinstance(roster_ids, list)
+        or roster_ids != sorted(set(roster_ids))
+        or not roster_ids
+    ):
+        return None
+    all_living_ids = sorted(item.id for item in state.alive_players)
+    living_ids = sorted(item for item in all_living_ids if item in roster_ids)
+    if living_ids != all_living_ids:
+        return None
+    if (
+        getattr(state.phase, "value", state.phase) != "final_firepit"
+        or getattr(getattr(finale, "status", None), "value", None) != "active"
+        or authority.day != state.day
+        or authority.finale_round != getattr(finale, "round_number", None)
+        or authority.kind is not kind
+        or context.get("player_id") != player.id
+        or authority.eligible_voter_id != player.id
+        or state.get_player(player.id) is not player
+        or not player.alive
+        or authority.action_id
+        != FinaleActionAuthority.stable_id(
+            authority.day,
+            authority.finale_round,
+            authority.kind,
+            authority.subround,
+            authority.eligible_voter_id,
+        )
+    ):
+        return None
+    if kind is FinaleActionKind.DECISION:
+        if (
+            authority.subround is not FinaleActionSubround.DECISION
+            or authority.allowed_options != ("end", "banish")
+            or authority.allowed_target_ids
+        ):
+            return None
+    elif authority.subround is FinaleActionSubround.INITIAL:
+        expected_targets = tuple(item for item in living_ids if item != player.id)
+        if (
+            authority.allowed_options
+            or authority.allowed_target_ids != expected_targets
+        ):
+            return None
+    elif authority.subround is FinaleActionSubround.RUNOFF:
+        initial_rounds = [
+            record
+            for record in finale.banishment_rounds
+            if isinstance(record, dict)
+            and record.get("day") == state.day
+            and record.get("finale_round") == finale.round_number
+            and record.get("subround") == "initial"
+        ]
+        if len(initial_rounds) != 1:
+            return None
+        leaders = initial_rounds[0].get("highest_tied_ids")
+        if (
+            not isinstance(leaders, list)
+            or len(leaders) < 2
+            or leaders != sorted(set(leaders))
+            or any(item not in living_ids for item in leaders)
+        ):
+            return None
+        expected_voters = sorted(set(living_ids).difference(leaders))
+        if (
+            player.id not in expected_voters
+            or authority.allowed_options
+            or authority.allowed_target_ids != tuple(leaders)
+        ):
+            return None
+    else:
+        return None
+    return authority
+
+
+def submit_finale_decision(
+    args: Dict[str, Any], context: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Record exactly one End/Banish action matching current finale authority."""
+    active = _validate_finale_caller(context, FinaleActionKind.DECISION)
+    if active is None or not isinstance(args, dict):
+        return _finale_reject(context, "No matching active finale decision")
+    if args.get("finale_round") != active.finale_round:
+        return _finale_reject(context, "Finale round is stale or forged")
+    decision = args.get("decision")
+    if active.allowed_options != ("end", "banish") or decision not in {
+        "end",
+        "banish",
+    }:
+        return _finale_reject(context, "Decision must be exactly end or banish")
+    explanation = args.get("explanation")
+    if (
+        not isinstance(explanation, str)
+        or not explanation.strip()
+        or len(explanation.strip()) > 500
+    ):
+        return _finale_reject(context, "Public explanation must be 1-500 characters")
+    if (
+        "finale_action_result" in context
+        or context.get("finale_action_invalid") is True
+    ):
+        return _finale_reject(context, "Finale action is duplicate or invalidated")
+    context["finale_action_result"] = {
+        "finale_round": args["finale_round"],
+        "decision": decision,
+        "explanation": explanation.strip(),
+    }
+    context.pop("active_finale_action", None)
+    context["game_state"].finale.active_action_authority = None
+    return {"content": [{"type": "text", "text": "Finale decision recorded."}]}
+
+
+def cast_finale_banishment_vote(
+    args: Dict[str, Any], context: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Record one strictly scoped private final-firepit ballot."""
+    active = _validate_finale_caller(context, FinaleActionKind.BANISHMENT)
+    if active is None or not isinstance(args, dict):
+        return _finale_reject(context, "No matching active finale ballot")
+    if (args.get("finale_round"), args.get("subround")) != (
+        active.finale_round,
+        active.subround.value,
+    ):
+        return _finale_reject(context, "Finale ballot round is stale or forged")
+    allowed = active.allowed_target_ids
+    target = args.get("target_player_id")
+    state_target = context["game_state"].get_player(target)
+    if (
+        target not in allowed
+        or target == context.get("player_id")
+        or state_target is None
+        or not state_target.alive
+    ):
+        return _finale_reject(context, "Finale ballot target is not eligible")
+    explanation = args.get("explanation")
+    if (
+        not isinstance(explanation, str)
+        or not explanation.strip()
+        or len(explanation.strip()) > 500
+    ):
+        return _finale_reject(context, "Public explanation must be 1-500 characters")
+    if (
+        "finale_action_result" in context
+        or context.get("finale_action_invalid") is True
+    ):
+        return _finale_reject(context, "Finale action is duplicate or invalidated")
+    context["finale_action_result"] = {
+        "finale_round": args["finale_round"],
+        "subround": args["subround"],
+        "target_player_id": target,
+        "explanation": explanation.strip(),
+    }
+    context.pop("active_finale_action", None)
+    context["game_state"].finale.active_action_authority = None
+    return {"content": [{"type": "text", "text": "Finale ballot recorded."}]}
+
+
+def choose_seer_target(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    """Record one target advisory only when it exactly matches host authority."""
+
+    def reject(message: str) -> Dict[str, Any]:
+        # Any invalid/repeated call during an interaction poisons the advisory.
+        # A later valid-looking call cannot repair it.
+        if isinstance(context, dict) and isinstance(
+            context.get("active_seer_directive"), dict
+        ):
+            context.pop("seer_target_result", None)
+            context["seer_action_invalid"] = True
+        return _tool_error(message)
+
+    if not isinstance(args, dict) or not isinstance(context, dict):
+        return _tool_error("Malformed Seer action")
+    state = context.get("game_state")
+    player = context.get("player")
+    caller_id = context.get("player_id")
+    active = context.get("active_seer_directive")
+    if state is None or player is None or not isinstance(active, dict):
+        return _tool_error("No active Seer interaction")
+    if getattr(state.phase, "value", state.phase) != "round_table":
+        return reject("Seer interaction is not at the post-banishment boundary")
+
+    directive_id = args.get("directive_id")
+    if directive_id != active.get("directive_id"):
+        return reject("Seer directive ID is stale or incorrect")
+    matching = [
+        directive
+        for directive in getattr(state, "seer_directives", [])
+        if getattr(directive, "directive_id", None) == directive_id
+    ]
+    if len(matching) != 1:
+        return reject("Exactly one authoritative Seer directive is required")
+    directive = matching[0]
+    holder_id = directive.candidate_id
+    status = getattr(getattr(directive, "status", None), "value", None)
+    if (
+        directive.day != state.day
+        or status != "candidate_selected"
+        or not isinstance(holder_id, str)
+        or directive.selected_target_id is not None
+        or directive.private_reveal_result is not None
+    ):
+        return reject("Authoritative Seer directive is not eligible")
+
+    expected_allowed = sorted(
+        candidate.id for candidate in state.alive_players if candidate.id != holder_id
+    )
+    expected_active = {
+        "directive_id": directive.directive_id,
+        "day": directive.day,
+        "holder_id": holder_id,
+        "allowed_target_ids": expected_allowed,
+    }
+    if active != expected_active:
+        return reject("Active Seer context does not match host authority")
+    if (
+        caller_id != holder_id
+        or player.id != caller_id
+        or state.get_player(caller_id) is not player
+        or not player.alive
+        or not player.has_seer
+        or state.seer_holder != player.name
+    ):
+        return reject("Only the vested authoritative holder may act")
+    allowed = active.get("allowed_target_ids")
+    if allowed != expected_allowed or not allowed:
+        return reject("Seer target authority is malformed")
+
+    target_id = args.get("target_player_id")
+    target = state.get_player(target_id) if isinstance(target_id, str) else None
+    if (
+        target is None
+        or not target.alive
+        or target_id == caller_id
+        or target_id not in allowed
+    ):
+        return reject("Seer target must be another eligible living contestant")
+    if "seer_target_result" in context:
+        return reject("Seer action has already been submitted")
+    if context.get("seer_action_invalid") is True:
+        return reject("Seer action was invalidated")
+    context["seer_target_result"] = {
+        "directive_id": directive.directive_id,
+        "holder_id": holder_id,
+        "target_player_id": target_id,
+    }
+    return {"content": [{"type": "text", "text": "Private Seer target recorded."}]}
 
 
 def decide_recruitment(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
@@ -199,6 +485,22 @@ def get_game_state(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, A
         ),
         "public_shield_grants": game_state.public_shield_grants(),
         "published_ballot_rounds": game_state.ballot_round_history,
+        "finale": {
+            "status": game_state.finale.status.value,
+            "entry_day": game_state.finale.entry_day,
+            "initial_roster_ids": list(game_state.finale.initial_roster_ids),
+            "round_number": game_state.finale.round_number,
+            "decision_rounds": game_state.finale.decision_rounds,
+            "banishment_rounds": game_state.finale.banishment_rounds,
+            "banished_player_ids": game_state.finale.banished_player_ids,
+            "terminal_condition": game_state.finale.terminal_condition,
+            "winner": (
+                game_state.finale.winner.value
+                if game_state.finale.winner is not None
+                else None
+            ),
+            "unresolved_reason": game_state.finale.unresolved_reason,
+        },
         "private_knowledge": game_state.private_knowledge_for(
             context.get("player_id", "")
         ),
@@ -586,17 +888,58 @@ def get_player_info(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, 
         },
     }
 
-    # Only show role if banished/murdered
-    if not player.alive:
+    # Dead roles are visible only through explicit public reveal authority.
+    if not player.alive and player.id in game_state.publicly_revealed_role_ids:
         info["role"] = player.role.value
-    else:
+    elif player.alive:
         info["role"] = "Unknown (alive)"
+    else:
+        info["role"] = "Unknown"
 
     return {"content": [{"type": "text", "text": json.dumps(info, indent=2)}]}
 
 
 # Tool metadata for SDK registration
 TOOL_DEFINITIONS = {
+    "submit_finale_decision": {
+        "function": submit_finale_decision,
+        "description": "Submit the active final-firepit End/Banish decision",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "finale_round": {"type": "integer"},
+                "decision": {"type": "string", "enum": ["end", "banish"]},
+                "explanation": {"type": "string", "minLength": 1, "maxLength": 500},
+            },
+            "required": ["finale_round", "decision", "explanation"],
+        },
+    },
+    "cast_finale_banishment_vote": {
+        "function": cast_finale_banishment_vote,
+        "description": "Submit the active final-firepit banishment ballot",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "finale_round": {"type": "integer"},
+                "subround": {"type": "string", "enum": ["initial", "runoff"]},
+                "target_player_id": {"type": "string"},
+                "explanation": {"type": "string", "minLength": 1, "maxLength": 500},
+            },
+            "required": ["finale_round", "subround", "target_player_id", "explanation"],
+        },
+    },
+    "choose_seer_target": {
+        "function": choose_seer_target,
+        "description": "Privately select the eligible target for the active Seer use",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "directive_id": {"type": "string"},
+                "target_player_id": {"type": "string"},
+            },
+            "required": ["directive_id", "target_player_id"],
+        },
+    },
     "decide_recruitment": {
         "function": decide_recruitment,
         "description": "Privately accept or decline the active recruitment offer",

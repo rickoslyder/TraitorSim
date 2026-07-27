@@ -52,6 +52,256 @@ class RecruitmentStatus(str, Enum):
     REJECTED = "rejected"
 
 
+class SeerDirectiveStatus(str, Enum):
+    """Authoritative lifecycle of the director-triggered Seer mission."""
+
+    SCHEDULED = "scheduled"
+    CANDIDATE_SELECTED = "candidate_selected"
+    RESOLVED = "resolved"
+    NO_VEST = "no_vest"
+    REJECTED = "rejected"
+
+
+class FinaleStatus(str, Enum):
+    """Closed lifecycle for the authoritative final-firepit resolver."""
+
+    NOT_STARTED = "not_started"
+    ACTIVE = "active"
+    ENDED = "ended"
+    UNRESOLVED = "unresolved"
+
+
+class FinaleActionKind(str, Enum):
+    """Closed kinds for one host-authorized finale interaction."""
+
+    DECISION = "decision"
+    BANISHMENT = "banishment"
+
+
+class FinaleActionSubround(str, Enum):
+    """Closed subrounds for one host-authorized finale interaction."""
+
+    DECISION = "decision"
+    INITIAL = "initial"
+    RUNOFF = "runoff"
+
+
+@dataclass(frozen=True)
+class FinaleActionAuthority:
+    """Strict host-only capability for exactly one finale agent request."""
+
+    action_id: str
+    kind: FinaleActionKind
+    day: int
+    finale_round: int
+    subround: FinaleActionSubround
+    eligible_voter_id: str
+    allowed_options: tuple[str, ...] = ()
+    allowed_target_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.action_id, str)
+            or not self.action_id
+            or type(self.day) is not int
+            or self.day < 1
+            or type(self.finale_round) is not int
+            or self.finale_round < 1
+            or not isinstance(self.kind, FinaleActionKind)
+            or not isinstance(self.subround, FinaleActionSubround)
+            or not isinstance(self.eligible_voter_id, str)
+            or not self.eligible_voter_id
+            or type(self.allowed_options) is not tuple
+            or type(self.allowed_target_ids) is not tuple
+            or not all(
+                isinstance(value, str) and value for value in self.allowed_options
+            )
+            or not all(
+                isinstance(value, str) and value for value in self.allowed_target_ids
+            )
+        ):
+            raise ValueError("Malformed finale action authority")
+        if self.kind is FinaleActionKind.DECISION:
+            valid_shape = (
+                self.subround is FinaleActionSubround.DECISION
+                and self.allowed_options == ("end", "banish")
+                and not self.allowed_target_ids
+            )
+        else:
+            valid_shape = (
+                self.subround
+                in {FinaleActionSubround.INITIAL, FinaleActionSubround.RUNOFF}
+                and not self.allowed_options
+                and bool(self.allowed_target_ids)
+            )
+        if not valid_shape:
+            raise ValueError("Finale action kind and ballot shape do not match")
+
+    @staticmethod
+    def stable_id(
+        day: int,
+        finale_round: int,
+        kind: FinaleActionKind,
+        subround: FinaleActionSubround,
+        voter_id: str,
+    ) -> str:
+        """Return the deterministic identity of one sequential finale request."""
+        return (
+            f"finale-action-day-{day}-round-{finale_round}-"
+            f"{kind.value}-{subround.value}-voter-{voter_id}"
+        )
+
+    def to_context_dict(self) -> Dict[str, Any]:
+        """Create the exact advisory copy injected into one agent context."""
+        return {
+            "action_id": self.action_id,
+            "kind": self.kind.value,
+            "day": self.day,
+            "finale_round": self.finale_round,
+            "subround": self.subround.value,
+            "eligible_voter_id": self.eligible_voter_id,
+            "allowed_options": list(self.allowed_options),
+            "allowed_target_ids": list(self.allowed_target_ids),
+        }
+
+
+@dataclass
+class FinaleState:
+    """JSON-safe UK S3 finale authority; public records remain role-free."""
+
+    status: FinaleStatus = FinaleStatus.NOT_STARTED
+    entry_day: Optional[int] = None
+    initial_roster_ids: List[str] = field(default_factory=list)
+    round_number: int = 0
+    decision_rounds: List[Dict[str, Any]] = field(default_factory=list)
+    banishment_rounds: List[Dict[str, Any]] = field(default_factory=list)
+    banished_player_ids: List[str] = field(default_factory=list)
+    banished_true_roles: Dict[str, str] = field(default_factory=dict)
+    terminal_condition: Optional[str] = None
+    winner: Optional[Role] = None
+    unresolved_reason: Optional[str] = None
+    # Deliberately omitted from to_dict(): this is an ephemeral host capability.
+    active_action_authority: Optional[FinaleActionAuthority] = field(
+        default=None, repr=False, compare=False
+    )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "status": self.status.value,
+            "entry_day": self.entry_day,
+            "initial_roster_ids": list(self.initial_roster_ids),
+            "round_number": self.round_number,
+            "decision_rounds": list(self.decision_rounds),
+            "banishment_rounds": list(self.banishment_rounds),
+            "banished_player_ids": list(self.banished_player_ids),
+            "banished_true_roles": dict(self.banished_true_roles),
+            "terminal_condition": self.terminal_condition,
+            "winner": self.winner.value if self.winner is not None else None,
+            "unresolved_reason": self.unresolved_reason,
+        }
+
+
+@dataclass
+class SeerDirective:
+    """Host-only authority for candidate selection, vesting, and one reveal."""
+
+    directive_id: str
+    day: int
+    status: SeerDirectiveStatus = SeerDirectiveStatus.SCHEDULED
+    candidate_id: Optional[str] = None
+    tied_highest_ids: List[str] = field(default_factory=list)
+    tie_policy: Optional[str] = None
+    selected_target_id: Optional[str] = None
+    private_reveal_result: Optional[str] = None
+    resolution_reason: Optional[str] = None
+    selection_reason: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "directive_id": self.directive_id,
+            "day": self.day,
+            "status": self.status.value,
+            "candidate_id": self.candidate_id,
+            "tied_highest_ids": list(self.tied_highest_ids),
+            "tie_policy": self.tie_policy,
+            "selected_target_id": self.selected_target_id,
+            "private_reveal_result": self.private_reveal_result,
+            "resolution_reason": self.resolution_reason,
+            "selection_reason": self.selection_reason,
+        }
+
+
+@dataclass(frozen=True)
+class SeerHistoryRecord:
+    """Immutable host-only snapshot of one completed directive."""
+
+    directive_id: str
+    day: int
+    status: SeerDirectiveStatus
+    candidate_id: Optional[str]
+    tied_highest_ids: List[str]
+    tie_policy: Optional[str]
+    selected_target_id: Optional[str]
+    private_reveal_result: Optional[str]
+    resolution_reason: Optional[str]
+    selection_reason: Optional[str]
+
+    @classmethod
+    def from_directive(cls, directive: SeerDirective) -> "SeerHistoryRecord":
+        return cls(
+            directive_id=directive.directive_id,
+            day=directive.day,
+            status=directive.status,
+            candidate_id=directive.candidate_id,
+            tied_highest_ids=list(directive.tied_highest_ids),
+            tie_policy=directive.tie_policy,
+            selected_target_id=directive.selected_target_id,
+            private_reveal_result=directive.private_reveal_result,
+            resolution_reason=directive.resolution_reason,
+            selection_reason=directive.selection_reason,
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "directive_id": self.directive_id,
+            "day": self.day,
+            "status": self.status.value,
+            "candidate_id": self.candidate_id,
+            "tied_highest_ids": list(self.tied_highest_ids),
+            "tie_policy": self.tie_policy,
+            "selected_target_id": self.selected_target_id,
+            "private_reveal_result": self.private_reveal_result,
+            "resolution_reason": self.resolution_reason,
+            "selection_reason": self.selection_reason,
+        }
+
+
+@dataclass
+class NoMurderFinalTransition:
+    """Typed B6a boundary consumed by the B6b final-firepit loop."""
+
+    active: bool = False
+    entry_day: Optional[int] = None
+    surviving_roster_ids: List[str] = field(default_factory=list)
+    observed_roster_ids: List[str] = field(default_factory=list)
+    target_roster: int = 4
+    target_match: Optional[bool] = None
+    transition_reason: Optional[str] = None
+    winner: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "active": self.active,
+            "entry_day": self.entry_day,
+            "surviving_roster_ids": list(self.surviving_roster_ids),
+            "observed_roster_ids": list(self.observed_roster_ids),
+            "target_roster": self.target_roster,
+            "target_match": self.target_match,
+            "transition_reason": self.transition_reason,
+            "winner": self.winner,
+        }
+
+
 @dataclass
 class RecruitmentDirective:
     """Typed host directive. It is never part of contestant projections."""
@@ -235,6 +485,16 @@ class GameState:
     # Director directives and complete outcomes are host-only authority.
     recruitment_directives: List[RecruitmentDirective] = field(default_factory=list)
     recruitment_history: List[Dict[str, Any]] = field(default_factory=list)
+    seer_directives: List[SeerDirective] = field(default_factory=list)
+    seer_history: List[SeerHistoryRecord] = field(default_factory=list)
+    seer_private_knowledge: Dict[str, List[Dict[str, Any]]] = field(
+        default_factory=dict
+    )
+    no_murder_final_transition: NoMurderFinalTransition = field(
+        default_factory=NoMurderFinalTransition
+    )
+    finale: FinaleState = field(default_factory=FinaleState)
+    publicly_revealed_role_ids: set[str] = field(default_factory=set)
     # Host-ground-truth evidence. This is deliberately not a public projection.
     murder_decision_history: List[Dict[str, Any]] = field(default_factory=list)
     # Complete per-grant history. Compatibility fields are synchronized mirrors
@@ -308,14 +568,25 @@ class GameState:
         Check if game has ended and who won.
         Returns Role.FAITHFUL, Role.TRAITOR, or None
         """
-        traitor_count = len(self.alive_traitors)
-        faithful_count = len(self.alive_faithful)
+        if self.finale.status is FinaleStatus.ENDED:
+            return self.finale.winner
+        return None
 
-        if traitor_count == 0:
-            return Role.FAITHFUL  # Faithful win
-        elif traitor_count >= faithful_count:
-            return Role.TRAITOR  # Traitors win (majority)
-        return None  # Game continues
+    def reset_finale(self) -> None:
+        """Clear all finale authority and the consumed B6a boundary."""
+        self.finale = FinaleState()
+        self.no_murder_final_transition = NoMurderFinalTransition()
+
+    def mark_finale_unresolved(self, reason: str) -> None:
+        """Record a bounded stop without inferring either winner."""
+        if not isinstance(reason, str) or not reason:
+            raise ValueError("An unresolved finale reason is required")
+        if self.finale.status is FinaleStatus.ENDED:
+            raise ValueError("An ended finale cannot become unresolved")
+        self.finale.status = FinaleStatus.UNRESOLVED
+        self.finale.terminal_condition = None
+        self.finale.winner = None
+        self.finale.unresolved_reason = reason
 
     def get_player(self, player_id: str) -> Optional[Player]:
         """Get player by ID."""
@@ -340,6 +611,11 @@ class GameState:
         enabled: bool,
     ) -> RecruitmentDirective:
         """Validate then atomically queue exactly one host directive for a night."""
+        if (
+            self.no_murder_final_transition.active
+            or self.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise ValueError("Recruitment is unavailable after the final transition")
         if not enabled:
             raise ValueError("Recruitment is disabled")
         if not isinstance(night, int) or isinstance(night, bool) or night < self.day:
@@ -374,6 +650,65 @@ class GameState:
             key=lambda item: (item.night, item.directive_id)
         )
         return directive
+
+    def schedule_seer_directive(self, *, day: int, enabled: bool) -> SeerDirective:
+        """Validate then atomically schedule the sole relevant Seer mission."""
+        if not enabled:
+            raise ValueError("Seer is disabled")
+        if (
+            self.no_murder_final_transition.active
+            or self.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise ValueError("Seer cannot be scheduled after the final transition")
+        if not isinstance(day, int) or isinstance(day, bool) or day < self.day:
+            raise ValueError("Seer day must be a current or future integer day")
+        if day == self.day and self.phase not in {
+            GamePhase.INIT,
+            GamePhase.BREAKFAST,
+        }:
+            raise ValueError("Seer directive must precede that day's mission")
+        if self.seer_directives:
+            raise ValueError("A Seer directive already exists")
+        directive = SeerDirective(directive_id=f"seer-day-{day:03d}", day=day)
+        self.seer_directives.append(directive)
+        return directive
+
+    def activate_no_murder_final_transition(self, *, reason: str) -> None:
+        """Enter the explicit final-firepit boundary without inferring a winner."""
+        if self.no_murder_final_transition.active:
+            raise ValueError("No-murder final transition is already active")
+        roster = self.validate_no_murder_final_transition_roster(reason=reason)
+
+        transition = self.no_murder_final_transition
+        for directive in self.recruitment_directives:
+            if directive.status is RecruitmentStatus.PENDING:
+                directive.status = RecruitmentStatus.REJECTED
+                directive.resolution = {
+                    "status": "cancelled_no_murder_final_transition",
+                    "reason": reason,
+                }
+        self.resolve_shields_for_murder_cycle(
+            self.day, None, no_attempt_reason="no_murder_final_transition"
+        )
+        self.last_murder_victim = None
+        transition.active = True
+        transition.entry_day = self.day
+        transition.surviving_roster_ids = roster
+        self.phase = GamePhase.FINAL_FIREPIT
+
+    def validate_no_murder_final_transition_roster(self, *, reason: str) -> List[str]:
+        """Record and validate finale-entry roster before any private interaction."""
+        roster = sorted(player.id for player in self.alive_players)
+        transition = self.no_murder_final_transition
+        transition.observed_roster_ids = roster
+        transition.target_match = len(roster) == transition.target_roster
+        transition.transition_reason = reason
+        transition.winner = None
+        if len(roster) > transition.target_roster:
+            raise ValueError("Finale entry is premature above the target roster")
+        if len(roster) < 2:
+            raise ValueError("Finale entry roster is below the recoverable minimum")
+        return roster
 
     def _validate_recruitment_participants(
         self, mode: RecruitmentMode, target_player_id: str
@@ -432,6 +767,11 @@ class GameState:
         enabled: bool = True,
     ) -> List[ShieldGrant]:
         """Validate then atomically append a deterministic Shield grant batch."""
+        if (
+            self.no_murder_final_transition.active
+            or self.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise ValueError("Shield grants are unavailable during the final firepit")
         if not enabled:
             self._synchronize_shield_mirrors()
             return []
@@ -637,6 +977,10 @@ class GameState:
                 for player in sorted(self.alive_traitors, key=lambda player: player.id)
                 if player.id != viewer.id
             ]
+        if viewer.id in self.seer_private_knowledge:
+            knowledge["seer_reveals"] = [
+                dict(reveal) for reveal in self.seer_private_knowledge[viewer.id]
+            ]
         return knowledge
 
     def add_event(
@@ -662,20 +1006,23 @@ class GameState:
             data: Additional structured data for the event
             narrative: Human-readable description
         """
+        safe_data = dict(data or {})
+        if safe_data.get("role_revealed") is False:
+            safe_data.pop("role", None)
         event = {
             "day": self.day,
             "phase": phase,
             "type": event_type,
             "actor": actor,
             "target": target,
-            "data": data or {},
+            "data": safe_data,
             "narrative": narrative,
         }
         self.events.append(event)
 
         # Emit voice event if configured and event type is voice-enabled
         if self.voice_emitter and event_type in self.VOICE_ENABLED_EVENTS and narrative:
-            self._queue_voice_event(event_type, phase, narrative, data or {})
+            self._queue_voice_event(event_type, phase, narrative, safe_data)
 
     def _queue_voice_event(
         self,
@@ -820,6 +1167,7 @@ class GameState:
                     "alive": p.alive,
                     "has_shield": p.has_shield,
                     "has_dagger": p.has_dagger,
+                    "has_seer": p.has_seer,
                     "was_recruited": p.was_recruited,
                     # Archetype and persona data
                     "archetype_id": p.archetype_id,
@@ -858,6 +1206,14 @@ class GameState:
                 )
             ],
             "recruitment_history": self.recruitment_history,
+            "seer_directives": [
+                directive.to_dict() for directive in self.seer_directives
+            ],
+            "seer_history": [record.to_dict() for record in self.seer_history],
+            "seer_private_knowledge": self.seer_private_knowledge,
+            "no_murder_final_transition": self.no_murder_final_transition.to_dict(),
+            "finale": self.finale.to_dict(),
+            "publicly_revealed_role_ids": sorted(self.publicly_revealed_role_ids),
             "vote_history": self.vote_history,
             "ballot_round_history": self.ballot_round_history,
             "roundtable_statement_history": self.roundtable_statement_history,

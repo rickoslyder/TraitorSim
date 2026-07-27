@@ -1,0 +1,232 @@
+Implemented Gate B6a in `/home/hermes/projects/TraitorSim-mechanics-20260726-03`.
+
+Repository state
+- Accepted base HEAD confirmed: `d42620ece5834effe4ee333a1acce8bf028c0263`
+- No commit, push, deploy, dependency change, network access, service restart, Dockerhost mutation, or production access performed.
+- Frozen authority files are unchanged:
+  - `src/traitorsim/rulesets/uk_s3.json`
+    - SHA-256: `a77b5ab466065902c042616d0cc0efe096f5f8df1031d53c9fca78ce803b6f8d`
+  - `src/traitorsim/core/rulesets.py`
+    - SHA-256: `32c431177edcd9ce357f76e073f06b4d6d41d9002f8374e19b22312dc21ff5d5`
+
+RED evidence
+- Added focused test module:
+  - `tests/test_gate_b6a_seer_transition.py`
+- Captured initial failing run:
+  - `.gamegen-eval/gate-b6a-red.txt`
+- Initial failure:
+  - Collection failed because `SeerDirectiveStatus` did not yet exist.
+  - `1 error`, proving the test module was RED before implementation.
+- Explicit interpreter used:
+  - `/home/hermes/.hermes/hermes-agent/venv/bin/python`
+
+Implemented mechanics
+
+1. Director-triggered Seer authority
+- Added strict `GameState.schedule_seer_directive(day=..., enabled=...)`.
+- Removed calendar-driven Seer awards from the authoritative async engine.
+- Prevented the legacy containerized engine from awarding Seer based on `seer_available_day`.
+- Scheduling validates:
+  - Feature enabled by config and frozen ruleset.
+  - Valid non-boolean positive integer day.
+  - Current day only.
+  - Pre-mission phase.
+  - No completed mission or later transition.
+  - No duplicate, pending, current, or historical directive.
+- Invalid scheduling fails before mutation.
+- Stable directive IDs are deterministic from day.
+- Added typed states:
+  - `SeerDirectiveStatus`
+  - `SeerDirective`
+  - `SeerHistoryRecord`
+  - `NoMurderFinalTransition`
+
+2. Relevant mission candidate selection
+- Only the explicitly scheduled mission consumes the directive.
+- `MissionResult.performance_scores` is validated fail-closed:
+  - Exact authoritative living mission participants.
+  - No missing, unknown, or dead IDs.
+  - Nonempty score set.
+  - Numeric values only.
+  - Boolean values rejected.
+  - NaN and infinity rejected.
+- Candidate selection uses only the highest individual performance score.
+- Equal highest scores use stable player-ID ordering.
+- The complete tied-highest set and tie policy are retained.
+- Mission completion selects the candidate only:
+  - No immediate vesting.
+  - No `has_seer`.
+  - No role reveal.
+- Unscheduled missions do not select or award a Seer.
+
+3. Post-banishment vesting and reveal
+- Vesting occurs only after the relevant ordinary Round Table banishment.
+- Candidate banished/dead:
+  - Status becomes no-vest.
+  - Resolution is `candidate_banished_no_vest`.
+  - No target and no role reveal.
+  - Final transition still activates.
+- Candidate survives:
+  - Exactly one temporary use is vested.
+  - One private target interaction runs before night/Turret actions.
+- Eligible targets are other authoritative living contestants.
+- Wrong holder, self, dead, unknown, stale, duplicate, wrong phase, wrong directive, and second-use calls fail closed.
+- Missing or invalid agent action falls back deterministically:
+  - Highest current suspicion score.
+  - Stable player ID as tie-break.
+  - No random fallback and no provider-private text.
+- Target role comes directly from authoritative `Player.role`.
+- Result is written only to:
+  - Host-only Seer history.
+  - Holder’s Seer-private derived knowledge.
+- Compatibility mirrors and ephemeral contexts are cleared on completion and error:
+  - `Player.has_seer`
+  - `GameState.seer_holder`
+  - Agent Seer directive/holder/allowed-target/selection contexts.
+- Public event reports only that the private Seer transition occurred; it excludes holder, target, role, and private result.
+
+4. MCP and SDK support
+- Added `choose_seer_target` MCP action.
+- Added SDK tool exposure.
+- Added `PlayerAgentSDK.choose_seer_target_async`.
+- Engine injects:
+  - Directive ID.
+  - Holder authority.
+  - Exact allowed target IDs.
+- Target prompts contain only eligible IDs and existing contestant-safe knowledge.
+
+5. No-murder final transition
+- Added explicit `GamePhase.FINAL_FIREPIT`.
+- Transition records:
+  - Entry day.
+  - Surviving roster IDs.
+  - Observed roster IDs.
+  - Frozen target roster size.
+  - Target-match boolean.
+  - Transition reason.
+- No winner is inferred:
+  - Transition winner remains `None`.
+  - Normal win checking returns no result while the transition is active.
+- Roster handling:
+  - More than four survivors fails closed as premature.
+  - Two through four survivors are retained for recovery/edge handling.
+- On transition:
+  - Current-cycle Shields expire with `no_murder_final_transition`.
+  - Compatibility Shield holder is cleared.
+  - Pending recruitment directives are rejected/cancelled with a transition reason.
+  - New recruitment scheduling is rejected.
+  - Recruitment resolution is rejected.
+  - Ordinary murder resolution is rejected.
+  - No Turret proposal, victim, or murder event is emitted.
+- Attempting to continue an ordinary cycle after transition raises instead of silently running night actions or inferring parity.
+
+6. Ordinary Round Table compatibility
+- Removed the old low-roster reveal heuristic from the authoritative ordinary Round Table path.
+- Ordinary Round Tables always reveal the banished role under frozen UK S3 authority.
+- B6b final-firepit hidden-role handling is not implemented here.
+- Public event sanitization now strips `role` whenever `role_revealed` is false.
+
+7. Initialization/reset behavior
+- Reset clears:
+  - Seer directives.
+  - Typed Seer history.
+  - Seer-private knowledge.
+  - Compatibility Seer mirrors.
+  - Recruitment directives/history.
+  - Shield grants and compatibility holder.
+  - Final-transition state.
+  - Ephemeral Seer, recruitment, and Round Table tool contexts.
+- Existing `GameState` identity remains stable for Game Master references.
+- Players are replaced rather than duplicated.
+
+Mission behavior removed
+
+| Mission | Removed role-conditioned behavior |
+|---|---|
+| `laser_heist.py` | Traitor sabotage probability, sabotage penalties/detection, role-conditioned narrative, role-conditioned trust effects |
+| `crossbow.py` | Traitor teammate avoidance and hidden-role coordination detection |
+| `funeral.py` | Traitor deception and poor-memory adjustment |
+| `cabin_creepies.py` | Role-conditioned performance/objective branches |
+
+All four mission files now use role-neutral personality, stats, and simulation randomness only. Source scan found no `Role`, `traitor`, or `sabotage` branches in these mission files. Controlled tests cover otherwise-identical Faithful and Traitor execution paths.
+
+State and visibility
+
+| State/data | Host export | Seer holder private view | Other contestant view | Public event/projection |
+|---|---:|---:|---:|---:|
+| Pending directive ID/day/status | Yes | No | No | No |
+| Candidate ID and tied-highest set | Yes | No before vesting | No | No |
+| Allowed target IDs during active use | Engine/tool context | Yes | No | No |
+| Selected target ID | Yes | Yes | No | No |
+| Truthful target role | Yes | Yes | No | No |
+| Resolution reason | Yes | Only permitted derived knowledge | No | No |
+| Seer transition occurred | Yes | Yes | Yes | Yes, role-free |
+| Final-transition roster/status | Yes | Safe status only | Safe status only | Safe roster/status |
+| Living contestant roles | Yes | Only specifically revealed target | No | No |
+
+Directive lifecycle
+
+| Point | Status/result |
+|---|---|
+| Scheduled before relevant mission | `scheduled` |
+| Relevant mission validates scores and selects candidate | `candidate_selected` |
+| Candidate banished/dead | `no_vest`, `candidate_banished_no_vest` |
+| Candidate survives and reveal completes | `resolved`, `private_truthful_reveal_completed` |
+| Malformed or invalid authority | Rejected without partial mutation |
+| Post-banishment completion | `FINAL_FIREPIT` transition active |
+
+Changed source/test files
+- `src/traitorsim/agents/player_agent_sdk.py`
+- `src/traitorsim/core/config.py`
+- `src/traitorsim/core/enums.py`
+- `src/traitorsim/core/game_engine_async.py`
+- `src/traitorsim/core/game_engine_containerized.py`
+- `src/traitorsim/core/game_state.py`
+- `src/traitorsim/events/projection.py`
+- `src/traitorsim/events/schemas.py`
+- `src/traitorsim/mcp/game_tools.py`
+- `src/traitorsim/mcp/sdk_tools.py`
+- `src/traitorsim/missions/cabin_creepies.py`
+- `src/traitorsim/missions/crossbow.py`
+- `src/traitorsim/missions/funeral.py`
+- `src/traitorsim/missions/laser_heist.py`
+- `tests/test_gate_b2b_roundtable.py`
+- `tests/test_mcp_tools.py`
+- `tests/test_gate_b6a_seer_transition.py`
+
+Artifacts
+- `.gamegen-eval/gate-b6a-red.txt`
+- `.gamegen-eval/mechanics-gate-b6a.prompt.txt`
+
+Green results
+- Focused Gate B6a:
+  - `34 passed`
+- Gate B6a + mission + MCP grouping:
+  - `90 passed`
+- Complete offline `tests` suite:
+  - `292 passed, 1 deselected`
+  - The deselected test is the explicitly excluded `parallel_reflection`.
+- Backend suite with explicit `PYTHONPATH`:
+  - `26 passed`
+- Final test total across independently reported suites is not additive because the focused suites overlap the full suite.
+
+Quality gates
+- Black:
+  - All primary modified B6a files and tests passed `black --check`.
+  - Modified regions in the legacy containerized engine passed Black without reformatting unrelated legacy code.
+- Ruff:
+  - Passed, including the complete modified legacy containerized engine.
+- `compileall`:
+  - Passed for `src`, `tests`, and `traitorsim-ui/backend`.
+- `git diff --check`:
+  - Passed.
+- Secret scan:
+  - Zero findings in modified/new artifacts.
+- Frozen-file diff and checksum verification:
+  - Passed.
+- Working tree remains uncommitted as required.
+
+Process confirmation
+- No nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, SDK/provider query, or other model process was launched.
+- `tests/test_integration_async.py::test_parallel_reflection` was not launched.
+- Every broad pytest run used `-k 'not parallel_reflection'`.

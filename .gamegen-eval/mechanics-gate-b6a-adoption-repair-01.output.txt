@@ -1,0 +1,41 @@
+Takeover complete. I inspected and took ownership of the entire uncommitted B6a source/test candidate on accepted B5 HEAD d42620ece5834effe4ee333a1acce8bf028c0263. The rejected 90-call run’s prompt, usage, attestation, and output remain preserved as disqualified evidence.
+
+Repair RED evidence:
+- Fresh evidence: `.gamegen-eval/gate-b6a-adoption-red.txt`
+- It records the forged no-directive test failing once MCP authority became fail-closed.
+
+Repairs completed:
+- Seer MCP authority now requires exactly one matching authoritative `GameState.seer_directives` entry, current day, `CANDIDATE_SELECTED`, authoritative living candidate, unused result, exact vested mirrors, Round Table phase, and an exact ordered living-target list.
+- Invalid or duplicate calls poison and erase the advisory; later calls cannot repair it.
+- Mission results are prepared without directive mutation. Scores, nonnegative finite earnings, and normalized Shield requests are validated before Shield/prize/candidate commit.
+- Malformed earnings, empty/malformed scores, or malformed Shields leave the directive `SCHEDULED`, candidate/tie fields empty, and prize/Shield authority unchanged.
+- Added real ordinary Round Table integration proving banishment precedes vesting and final transition precedes any Turret/night path.
+- Reinitialization now clears Seer directives/history/private knowledge, transition, mirrors, and contexts without duplicate players.
+- Post-vesting failures clean temporary authority/private state and append no false completion history.
+- Public transition evidence is role/result/holder/target-free; host export retains complete private authority.
+- Future directives wait for their mission; missed directives reject fail-closed.
+- Four touched missions remain role-neutral.
+
+Changed implementation areas:
+- Async/containerized engines, game state/config/enums
+- Player SDK and MCP tools
+- Event schemas/projections
+- Laser Heist, Crossbow, Funeral, and Cabin Creepies missions
+- B6a, MCP, Round Table, and initialization tests
+- Fresh adoption RED evidence
+
+Verification:
+- Focused B6a/mission/MCP: 137 passed
+- Full `tests`: 305 passed, 1 deselected (`parallel_reflection`)
+- Backend with explicit `PYTHONPATH`: 26 passed
+- Changed-file Black and Ruff: passed
+- `compileall`: passed
+- `git diff --check`: passed
+- Secret scan: 25 files scanned, 0 findings
+- Frozen `src/traitorsim/rulesets/uk_s3.json` and `src/traitorsim/core/rulesets.py`: unchanged
+- Nested model processes: 0
+- No commit, network, dependency, service, deployment, or production mutation performed
+
+Remaining B6b boundary: the transition deliberately stops at `FINAL_FIREPIT`; the finale resolver remains Gate B6b and Turret/night execution is blocked until it exists.
+
+Completed without invoking any nested provider/model and without running `test_parallel_reflection`.

@@ -71,9 +71,10 @@ class GameConfig:
     # SEER POWER (UK Series 3+, US Season 3+)
     # ===========================================
     # Allows one player to confirm another's true role (Traitor/Faithful)
-    # Won through mission performance, typically late-game
+    # The authoritative engine requires an explicit director directive.
     enable_seer: bool = True  # UK/US use Seer instead of Dagger
-    seer_available_day: int = 8  # Day when Seer power becomes available
+    # Deprecated compatibility input; GameEngineAsync deliberately ignores it.
+    seer_available_day: int = 8
     # "mission_winner" = Top mission performer wins Seer
     # "auction" = Players bid prize money for Seer
     seer_acquisition: str = "mission_winner"

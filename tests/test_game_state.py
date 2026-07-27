@@ -1,7 +1,7 @@
 """Tests for game state data structures."""
 
 import pytest
-from src.traitorsim.core.game_state import GameState, Player, Role, TrustMatrix
+from src.traitorsim.core.game_state import Role, TrustMatrix
 
 
 def test_player_creation(sample_player):
@@ -61,25 +61,25 @@ def test_game_state_role_filtering(game_state):
     assert len(game_state.alive_traitors) == 2
 
 
-def test_win_condition_faithful_victory(game_state):
-    """Test win condition: Faithful victory."""
+def test_zero_traitors_is_not_a_pre_finale_victory(game_state):
+    """UK S3 winner authority is deferred until a valid finale end."""
     # Kill all traitors
     for player in game_state.players[:3]:
         player.alive = False
 
     winner = game_state.check_win_condition()
-    assert winner == Role.FAITHFUL
+    assert winner is None
 
 
-def test_win_condition_traitor_victory(game_state):
-    """Test win condition: Traitor majority."""
+def test_arithmetic_traitor_majority_is_not_terminal(game_state):
+    """Arithmetic parity/majority cannot infer a UK S3 winner."""
     # Kill enough faithful to give traitors majority
     for player in game_state.players[3:10]:  # Kill 7 faithful
         player.alive = False
 
     # 3 traitors, 0 faithful
     winner = game_state.check_win_condition()
-    assert winner == Role.TRAITOR
+    assert winner is None
 
 
 def test_win_condition_ongoing(game_state):
