@@ -2,6 +2,7 @@
 
 import pytest
 from src.traitorsim.core.game_state import GameState, Player, Role, TrustMatrix
+from src.traitorsim.core.enums import GamePhase
 from src.traitorsim.core.config import GameConfig
 from src.traitorsim.mcp.game_tools import (
     get_game_state,
@@ -59,12 +60,19 @@ def mock_game_state():
 @pytest.fixture
 def tool_context(mock_game_state):
     """Create tool context for testing."""
-    return {
+    context = {
         "player_id": "player_00",
         "player": mock_game_state.players[0],
         "game_state": mock_game_state,
         "memory_manager": None,  # Add if needed for specific tests
+        "active_ballot_round": {
+            "round_id": "ordinary",
+            "eligible": True,
+            "allowed_target_ids": [f"player_{i:02d}" for i in range(1, 5)],
+        },
     }
+    mock_game_state.phase = GamePhase.ROUNDTABLE
+    return context
 
 
 def test_get_game_state_success(tool_context):
@@ -79,7 +87,7 @@ def test_get_game_state_success(tool_context):
     state_info = json.loads(result["content"][0]["text"])
 
     assert state_info["day"] == 3
-    assert state_info["phase"] == "social"
+    assert state_info["phase"] == "round_table"
     assert len(state_info["alive_players"]) == 5
     assert state_info["prize_pot"] == 15000.0
     assert state_info["last_murder_victim"] == "Player4"

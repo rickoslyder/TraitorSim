@@ -1,0 +1,91 @@
+{
+  "gate": "mechanics_gate_b5",
+  "scope": "uk_s3 ordinary ballot ties, constrained public runoff rounds, and deterministic replayable second-deadlock draw",
+  "status": "accepted_after_repair_01_and_independent_verification",
+  "accepted_at_utc": "2026-07-27T08:59:45Z",
+  "base_commit": "946dc5cbd9bc96d74ba0f767a1d68fdbc8a1f5c8",
+  "routes": [
+    {
+      "slice": "implementation",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-sol",
+      "reasoning_effort": "ultra",
+      "fallback_chain": [],
+      "completed": true,
+      "failed": false,
+      "prompt_sha256": "49e7c70019bf3bcabfa08ccd172abd6be344591ab35ef78f2a6bcff7fa31536a",
+      "usage_sha256": "55dc91d66195f809466298eb93a1b476795e401cc6496f660756465557ce275f",
+      "attestation_sha256": "fa7124a2f4ab71445e0625498c75d5a01d701e2c7e1f509504b02c985db79653",
+      "output_sha256": "15f1e01dbfbd10fe2600f9521470978999d93fce9642cd04eeeb5e504e26e49e"
+    },
+    {
+      "slice": "repair_01_publish_initial_round_before_runoff",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-sol",
+      "reasoning_effort": "ultra",
+      "fallback_chain": [],
+      "completed": true,
+      "failed": false,
+      "prompt_sha256": "28ce1dcaa69db6e804f1d123ced3251b3c125b92a97934efb447d7c9c8c238a9",
+      "usage_sha256": "427c175dbba72015ce90dc275ad8d6863948feae54da2fdae3aad3e4cbe1da01",
+      "attestation_sha256": "893a6f9633b1aee383c585d211762dd893d43e1c509dac8c2c04126261366629",
+      "output_sha256": "01a0d42c0058b46f5333834bb59cfe5dc12b7a0bcb8434cafb6f47a4e240e1af"
+    }
+  ],
+  "tdd": {
+    "implementation_red": "8 failed before B5 collection/history/draw implementation",
+    "repair_red": "2 failed, 9 deselected before publish-before-runoff repair",
+    "red_artifact_sha256": "61a8a3eff3a5caffe759f60a800d3f1456d48b55e9f2c1441b6e9b60a007b591"
+  },
+  "verification": {
+    "independent_gate_chain": "126 passed",
+    "independent_full_offline_engine": "258 passed, 1 deselected",
+    "excluded": "tests/test_integration_async.py::test_parallel_reflection",
+    "backend": "26 passed",
+    "black": "8 touched Python files unchanged",
+    "ruff": "all checks passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "installed_wheel": "B5_INSTALLED_WHEEL_BALLOT_PUBLICATION_OK",
+    "secret_scan": "zero common credential-pattern matches",
+    "uk_s3_and_ruleset_loader_unchanged": true,
+    "production_untouched": true,
+    "canonical_dockerhost_checkout_untouched": true
+  },
+  "mechanics": {
+    "ordinary_voters": "all authoritative living contestants exactly once",
+    "ordinary_targets": "every other living contestant per voter",
+    "weight": "one under uk_s3; legacy Dagger flags ignored",
+    "initial_tie": "highest-tally contestants only",
+    "runoff_voters": "living non-tied contestants only",
+    "runoff_targets": "living initial-highest-tied contestants only",
+    "publication_order": "ordinary record and public sequential reveal before runoff request; runoff record and reveal before banishment mutation",
+    "missing_or_invalid_agent": "deterministic eligible fallback ballot and public fallback explanation",
+    "second_deadlock": "SHA-256 canonical-input modulo-index draw among runoff leaders only",
+    "draw_evidence": "algorithm, digest, sorted candidate order, selected index, and selected ID retained",
+    "zero_runoff_voters": "recorded deterministic draw among initial tied targets",
+    "legacy_vote_history": "final effective ballot mapping compatibility view",
+    "authoritative_history": "role-free GameState.ballot_round_history with both public rounds",
+    "public_event": "ballot_round_published emitted exactly once per recorded round",
+    "public_state": "get_game_state exposes published role-free ballot rounds",
+    "privacy": "no living roles, prompts, providers, teammate data, or private failure text in ballot publication"
+  },
+  "files": {
+    "src/traitorsim/agents/player_agent_sdk.py": "31f08e554d78b409964052b77baf341760e6f3a49443cea53329522937576a84",
+    "src/traitorsim/core/game_engine_async.py": "bb5def16e746987ab36d1551c33780b3105ca19e616d748f35b12dccbfb0f331",
+    "src/traitorsim/core/game_state.py": "5a01992eced160630232c086ad64103492b18ff1e02645933d024e0cbc9d4ef0",
+    "src/traitorsim/events/schemas.py": "57ac2f3edf8e669ddb1e12030bca27fb5a665b7c6099474c02de377a7de53fd1",
+    "src/traitorsim/mcp/game_tools.py": "8e3c66f478ecef45c9ab3e2a4abc81df3c46b3f352216818a9b5694b00030d38",
+    "tests/test_gate_b5_ties.py": "36b06a7c37e25351d4540185269845ff588f9a5071e96b24fc2290a7513a0edb",
+    "tests/test_gate_b2b_roundtable.py": "2dff39c296a88ef91101daa8947d0971451a52789d573c13eb5b5234676bc40f",
+    "tests/test_mcp_tools.py": "29e41ee7c5f08cec85e4b174b6602d4c666efb41c41ec84b10a3630f66cc541b"
+  },
+  "deferred": [
+    "Seer candidate and vesting timing integrated with final transition",
+    "final-firepit End/Banish loop and minimum-roster automatic termination",
+    "winner determination and arithmetic-parity removal",
+    "complete projection/knowledge boundaries",
+    "unsupported mission sabotage removal",
+    "Gate C bridge and TraitorSim3D Pass 10"
+  ]
+}

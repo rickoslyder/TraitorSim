@@ -1,0 +1,48 @@
+You are the sole sequential source-writing owner for TraitorSim mechanics Gate B5 repair 01 in:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Use the already pinned external openai-codex / gpt-5.6-sol / ultra route. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, any SDK/provider query, or another model. Do not run tests/test_integration_async.py::test_parallel_reflection. Every broad pytest command must include `-k 'not parallel_reflection'`. No network, credentials, dependencies, commit, push, deploy, service restart, production access, or Dockerhost canonical checkout change.
+
+Base
+- Git HEAD remains accepted B4 commit 946dc5cbd9bc96d74ba0f767a1d68fdbc8a1f5c8.
+- The uncommitted B5 candidate and exact-route artifacts already exist.
+- Frozen uk_s3.json and rulesets.py must remain unchanged.
+
+Acceptance blocker to repair
+The B5 candidate records both ordinary and runoff ballot rounds, but it does not actually publish/log the initial tied ballot round before requesting runoff votes. It only logs both rounds after the final banishment has already been resolved. Therefore runoff voters do not receive the shared public initial ballots/explanations, contrary to the frozen sequence: private written initial ballot -> public sequential reveal/explanation -> constrained runoff ballot -> public sequential runoff reveal/explanation -> banishment resolution.
+
+Repair requirements
+1. Add focused RED tests that prove the initial ballot round is publicly published before any runoff agent is called.
+2. Introduce one authoritative role-free ballot-round publication step. It must:
+   - occur immediately after a ballot round is recorded;
+   - log/reveal each authoritative ballot and matching explanation in stable voter order;
+   - expose the published role-free round to every living contestant through an engine-owned public ballot context before any next round;
+   - emit/retain a role-free public event or public state record at publication time, not only inside the final VOTE_COMPLETED aggregate;
+   - never include living roles, provider/private failure text, prompts, teammate data, or hidden role knowledge.
+3. For a tie:
+   - record and publish the ordinary round first;
+   - only then request runoff ballots;
+   - runoff agents' prompt/context must contain the exact published ordinary ballots, tallies, and explanations;
+   - tied contestants remain non-voters in the runoff;
+   - record and publish the runoff round before applying the final banishment mutation.
+4. For no tie:
+   - record and publish the ordinary round before applying the banishment mutation.
+5. Remove or prevent duplicate post-banishment ballot logging/publication. Each round is published exactly once.
+6. Add the role-free published ballot rounds to the contestant-safe get_game_state view or equivalent shared public context. Unknown/public viewers may see these role-free rounds; no living role fields.
+7. Clear all ephemeral/public ballot context keys from agents at the end of Round Table or on error. Historical public records stay in GameState.
+8. Preserve B5 deterministic SHA-256 tie draw, voter/target constraints, unit weights, both histories, B2b deliberation, and all accepted mechanics.
+9. Handle any empty per-voter target set fail-closed without indexing an empty list, if that case is reachable during the touched collector path.
+
+Mandatory tests
+- A sequencing spy asserts the ordinary publication is complete before first runoff cast_vote_async call.
+- Each runoff agent receives exactly the role-free ordinary round in context/prompt data.
+- Tied agents still receive no runoff request.
+- Ordinary and runoff publications each occur exactly once and before liveness mutation of the banished contestant.
+- No-tie ordinary publication occurs exactly once before liveness mutation.
+- Public state/event serialization contains ballots/tallies/public explanations but no roles or private/provider strings.
+- Context cleanup succeeds on success/fallback/error.
+- Focused B5/B2b/MCP tests and full offline tests stay green with parallel_reflection excluded.
+
+Use `/home/hermes/.hermes/hermes-agent/venv/bin/python` explicitly for pytest, Black, Ruff, compileall. Run git diff --check and verify frozen files unchanged. Do not commit.
+
+Final report: RED evidence, exact changed files, GREEN counts, precise publication order, event/context shape, privacy checks, and confirmation no nested provider process or parallel_reflection was launched.

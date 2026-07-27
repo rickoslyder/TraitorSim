@@ -7,6 +7,8 @@ replacing fragile regex-based extraction with reliable tool calls.
 import json
 from typing import Dict, Any
 
+from ..core.enums import GamePhase
+
 MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH = 500
 MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH = 500
 
@@ -196,6 +198,7 @@ def get_game_state(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, A
             game_state.banished_players[-3:] if game_state.banished_players else []
         ),
         "public_shield_grants": game_state.public_shield_grants(),
+        "published_ballot_rounds": game_state.ballot_round_history,
         "private_knowledge": game_state.private_knowledge_for(
             context.get("player_id", "")
         ),
@@ -258,7 +261,7 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         Tool result confirming vote or error
     """
     target_id = args.get("target_player_id")
-    reasoning = args.get("reasoning", "No reasoning provided")
+    reasoning = args.get("reasoning")
 
     player_id = context.get("player_id")
     game_state = context.get("game_state")
@@ -287,10 +290,47 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
             "isError": True,
         }
 
-    # Validate target
-    valid_targets = [p.id for p in game_state.alive_players if p.id != player_id]
+    caller = game_state.get_player(player_id)
+    context_player = context.get("player")
+    ballot = context.get("active_ballot_round")
+    if (
+        caller is None
+        or context_player is not caller
+        or not caller.alive
+        or game_state.phase != GamePhase.ROUNDTABLE
+    ):
+        return _tool_error("Vote caller is not an authoritative eligible contestant")
+    if not isinstance(ballot, dict):
+        return _tool_error("No authoritative ballot round is active")
+    round_id = ballot.get("round_id")
+    if round_id not in {"ordinary", "runoff"}:
+        return _tool_error("Active ballot round ID is invalid")
+    if ballot.get("eligible") is not True:
+        return _tool_error("Caller is not eligible in the active ballot round")
+    allowed = ballot.get("allowed_target_ids")
+    if not isinstance(allowed, list) or not all(
+        isinstance(pid, str) for pid in allowed
+    ):
+        return _tool_error("Active ballot target authority is malformed")
+    if "vote_result" in context:
+        # A second action invalidates the advisory so the engine supplies exactly
+        # one deterministic fallback ballot for this otherwise eligible voter.
+        context.pop("vote_result", None)
+        context["ballot_action_invalid"] = True
+        return _tool_error("A ballot has already been submitted in this round")
+    if context.get("ballot_action_invalid") is True:
+        return _tool_error("The ballot action was invalidated for this round")
 
-    if target_id not in valid_targets:
+    # The engine-injected set is authoritative; alive/self checks remain explicit.
+    valid_targets = sorted(set(allowed))
+    target = game_state.get_player(target_id) if isinstance(target_id, str) else None
+
+    if (
+        target is None
+        or not target.alive
+        or target_id == player_id
+        or target_id not in valid_targets
+    ):
         return {
             "content": [
                 {
@@ -302,7 +342,11 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     # Store vote in context (will be collected by game engine)
-    context["vote_result"] = {"target": target_id, "reasoning": reasoning}
+    context["vote_result"] = {
+        "target": target_id,
+        "reasoning": reasoning,
+        "round_id": round_id,
+    }
 
     target_player = game_state.get_player(target_id)
     target_name = target_player.name if target_player else target_id

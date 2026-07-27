@@ -173,7 +173,7 @@ async def test_ballots_wait_for_deliberation_and_receive_complete_transcript_and
         order.append("deliberation-complete")
         return result
 
-    async def no_votes(_allowed_targets=None):
+    async def no_votes(_allowed_targets=None, **_kwargs):
         order.append("ballots")
         assert len(state.roundtable_statement_history) == 5
         for agent in agents:
@@ -395,14 +395,11 @@ async def test_fallback_vote_reason_is_explicit_role_neutral_and_revote_replaces
     assert [
         (entry["voter_id"], entry["target_id"])
         for entry in state.vote_explanation_history
-    ] == [
-        ("p01", "p03"),
-        ("p02", "p03"),
-        ("p03", "p01"),
-    ]
-    assert state.vote_explanation_history[0]["explanation"] == "changed after debate"
+    ] == [("p02", "p03")]
+    assert state.vote_explanation_history[0]["explanation"] == "final reason two"
     assert all(entry["is_revote"] is True for entry in state.vote_explanation_history)
     assert "initial target" not in json.dumps(state.vote_explanation_history)
+    assert len(agents[0].vote_calls) == len(agents[2].vote_calls) == 1
 
 
 @pytest.mark.asyncio
@@ -438,9 +435,21 @@ async def test_agent_statement_and_vote_prompts_use_public_context_then_clear_ep
     assert "public_roundtable_transcript" not in agent.tool_context
 
     agent.tool_context["public_roundtable_transcript"] = transcript
+    published_rounds = [
+        {
+            "round_type": "ordinary",
+            "ballots": [{"voter_id": "p02", "target_id": "p01"}],
+            "tally": {"p01": 1},
+            "public_explanations": [
+                {"voter_id": "p02", "explanation": "Shared ballot reason"}
+            ],
+        }
+    ]
+    agent.tool_context["public_ballot_rounds"] = published_rounds
     agent._emit_confessional = AsyncMock()
     assert await agent.cast_vote_async() == "p02"
     assert "Shared words" in prompts[1]
+    assert json.dumps(published_rounds, ensure_ascii=True) in prompts[1]
 
 
 def test_host_export_json_serializes_public_histories_without_hidden_structured_fields():

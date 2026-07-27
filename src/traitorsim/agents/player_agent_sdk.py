@@ -673,7 +673,19 @@ class PlayerAgentSDK:
 
         public_transcript = self.tool_context.get("public_roundtable_transcript", [])
         public_transcript_text = json.dumps(public_transcript, ensure_ascii=True)
+        ballot_context = self.tool_context.get("active_ballot_round", {})
+        round_id = ballot_context.get("round_id", "missing")
+        allowed_ids = ballot_context.get("allowed_target_ids", [])
+        public_ballot_rounds_text = json.dumps(
+            self.tool_context.get("public_ballot_rounds", []), ensure_ascii=True
+        )
         prompt = f"""It's Round Table voting time. You must vote to banish someone.
+
+**Authoritative ballot round**: {round_id}
+**Exact allowed target IDs**: {json.dumps(allowed_ids, ensure_ascii=True)}
+
+**Authoritative published ballot rounds**:
+{public_ballot_rounds_text}
 
 **Authoritative public Round Table transcript**:
 {public_transcript_text}
@@ -698,6 +710,7 @@ Think strategically based on your role and personality. You MUST call the cast_v
             vote_result = self.tool_context.get("vote_result")
 
             if vote_result:
+                self._last_vote_advisory = dict(vote_result)
                 target = vote_result["target"]
                 reasoning = vote_result.get("reasoning", "No reasoning provided")
 
@@ -722,6 +735,10 @@ Think strategically based on your role and personality. You MUST call the cast_v
 
             traceback.print_exc()
             return self._emergency_fallback_vote()
+        finally:
+            self.tool_context.pop("vote_result", None)
+            self.tool_context.pop("active_ballot_round", None)
+            self.tool_context.pop("ballot_action_invalid", None)
 
     async def make_public_roundtable_statement_async(
         self,

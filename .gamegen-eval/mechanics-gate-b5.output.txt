@@ -1,0 +1,136 @@
+Gate B5 is complete in:
+
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Base and scope
+- HEAD remains 946dc5cbd9bc96d74ba0f767a1d68fdbc8a1f5c8.
+- No commit was created.
+- src/traitorsim/rulesets/uk_s3.json is unchanged.
+- src/traitorsim/core/rulesets.py is unchanged.
+- Frozen murder, Shield, recruitment, role-knowledge, and deployment topology were not modified.
+- Production and the Dockerhost canonical checkout were untouched.
+
+Implemented mechanics
+- Ordinary ballots enumerate every authoritative living contestant, including contestants without an agent.
+- Each ordinary voter can target every other living contestant.
+- Unit-weight UK S3 tallies ignore legacy Dagger flags.
+- Initial ties contain only contestants at the authoritative maximum tally.
+- Runoff targets are exactly the living initial-highest-tied contestants.
+- Runoff voters are exactly the living non-tied contestants; tied contestants are neither called nor allowed to forge MCP votes.
+- Missing, failing, malformed, duplicate, self-targeting, or otherwise invalid actions receive deterministic eligible fallback ballots and public fallback explanations.
+- A unique runoff leader is banished.
+- A second deadlock draws only among the runoff leaders.
+- Zero-voter runoffs draw among the initial tied targets without indexing an empty Counter.
+- Liveness is unchanged until a valid final banished ID has been resolved.
+- Legacy vote_history remains a deterministic compatibility view containing the final effective ballot mapping.
+
+Explicit eligibility examples
+- Four-contestant ordinary round:
+  - voters: [p01, p02, p03, p04]
+  - global eligible target IDs: [p01, p02, p03, p04]
+  - each voter’s injected target set excludes that voter’s own ID.
+- Initial tie between p01 and p02:
+  - runoff voters: [p03, p04]
+  - runoff targets: [p01, p02]
+  - p01 and p02 receive no runoff request.
+- Three-way initial tie:
+  - initial targets: [a, b, c]
+  - runoff voters: [v1, v2, v3, v4]
+  - runoff targets: [a, b, c]
+  - after runoff c fell below, the recorded draw candidates were only [a, b].
+
+Deterministic draw evidence
+- Algorithm: sha256-modulo-index-v1
+- Ruleset identity included: uk_s3 / 1.0.0
+- Canonical inputs include day, sorted initial ballots, sorted runoff ballots, and sorted still-tied IDs.
+- Replayed example:
+  - digest: 52726920dde6d536d3c470f2b434b9ed3f03730cb18fbd35229668613f443eff
+  - candidate order: [a, b]
+  - selected index: 1
+  - selected ID: b
+- Separate engine instances and JSON round trips produced identical evidence.
+- Reassigning authoritative runoff ballots while retaining the same tally changed the digest.
+- Tie resolution uses neither module-level random.choice nor Python hash().
+
+MCP/SDK boundary
+- cast_vote now fails closed for:
+  - wrong phase;
+  - unknown, dead, or mismatched caller;
+  - missing or malformed active ballot round;
+  - ineligible runoff caller;
+  - dead, self, unknown, or out-of-set target;
+  - empty or oversized public reasoning;
+  - duplicate ballot action.
+- Engine-owned active ballot context contains:
+  - ordinary or runoff round ID;
+  - stable round ID;
+  - exact sorted allowed target IDs;
+  - authoritative eligibility.
+- PlayerAgentSDK prompts include the active round and exact target IDs.
+- vote_result, active_ballot_round, duplicate-invalid markers, and captured advisory state are cleared on success, fallback, validation failure, and exception.
+
+Public and host history
+- Added GameState.ballot_round_history.
+- Each record includes:
+  - day;
+  - stable round ID;
+  - ordinary/runoff type;
+  - eligible voters and targets;
+  - sorted voter/target ballots;
+  - sorted unit-weight tally;
+  - stable sequential public explanations;
+  - initial tied IDs;
+  - runoff still-tied IDs;
+  - final resolution and draw evidence where applicable.
+- Tie rounds retain both:
+  - roundtable-day-4-ordinary
+  - roundtable-day-4-runoff
+- Ordinary and runoff explanations remain separate and match their authoritative ballots.
+- VOTE_COMPLETED events now carry role-free ballot rounds, sequential explanations, and resolution evidence.
+- Public ballot records contain no living role fields, provider errors, prompts, or private failure text.
+- Narrative logging explicitly states that tied contestants do not vote in the runoff and identifies a recorded deterministic random draw when used.
+
+TDD evidence
+- RED retained at:
+  /home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-b5-red.txt
+- Initial RED result: 8 failed.
+- Failures covered the missing round-aware collector, missing authoritative history, empty-runoff crash, uncontrolled tie resolution, and insufficient MCP authority checks.
+
+GREEN verification
+- Focused B5/B2b/MCP chain:
+  - 42 passed
+  - 4 pre-existing deprecation warnings
+- Full tests/ suite:
+  - 252 passed
+  - 1 deselected
+  - 4 pre-existing deprecation warnings
+- Every pytest invocation included:
+  -k 'not parallel_reflection'
+- Black check: passed on all touched Python files.
+- Ruff: passed on all touched Python files.
+- compileall: passed for src and tests.
+- git diff --check: passed.
+- Frozen-input diff: zero bytes.
+- Secret scan of source diff, new B5 tests, RED artifact, and retained prompt artifact: zero high-confidence key/token/private-key matches.
+
+Changed files
+- src/traitorsim/agents/player_agent_sdk.py
+- src/traitorsim/core/game_engine_async.py
+- src/traitorsim/core/game_state.py
+- src/traitorsim/mcp/game_tools.py
+- tests/test_gate_b5_ties.py
+- tests/test_gate_b2b_roundtable.py
+- tests/test_mcp_tools.py
+- .gamegen-eval/gate-b5-red.txt
+
+The pre-existing untracked .gamegen-eval/mechanics-gate-b5.prompt.txt was not modified.
+
+Remaining limitations/endgame work
+- The tie ladder is deliberately UK S3-specific and is not presented as a universal franchise rule.
+- Seer mechanics remain unimplemented.
+- Finale/end-game voting remains unimplemented.
+- Winner determination remains unimplemented.
+- General Gate C projections, mission sabotage removal, UI, and 3D work remain out of scope.
+- Containerized and alternate engines were not activated as authorities.
+
+No dependencies were installed, no network or credentials were used, no services were restarted, no production operation occurred, and no nested provider/model process was launched. The forbidden parallel_reflection test was never launched.

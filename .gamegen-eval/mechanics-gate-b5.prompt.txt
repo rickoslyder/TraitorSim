@@ -1,0 +1,120 @@
+You are the sole sequential source-writing owner for TraitorSim mechanics Gate B5 in this exact working tree:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Your route is pinned externally to openai-codex / gpt-5.6-sol / ultra with an empty fallback chain. Work directly in the tree. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, any SDK/provider query, or any other model process. Do not commit, push, deploy, install dependencies, use credentials, access production, restart services, modify the Dockerhost canonical checkout, or use the network. Do not run tests/test_integration_async.py::test_parallel_reflection under any circumstances; every broad pytest command must include `-k 'not parallel_reflection'`.
+
+Accepted base and frozen inputs
+- HEAD must be 946dc5cbd9bc96d74ba0f767a1d68fdbc8a1f5c8.
+- Gate A, B1, B2a, B2b, B3, and B4 are accepted and frozen.
+- The authoritative engine is src/traitorsim/core/game_engine_async.py.
+- Frozen contract: src/traitorsim/rulesets/uk_s3.json and src/traitorsim/core/rulesets.py.
+- Do not modify uk_s3.json, Gate A scenarios, accepted deployment topology, murder, Shield, recruitment, or role-knowledge mechanics except for narrow ballot integration.
+
+Gate B5 scope only
+Repair ordinary Round Table tie detection, runoff voter/target eligibility, public ballot-round explanations, and second-deadlock resolution under frozen uk_s3. Do not implement Seer, finale, winner determination, general Gate C projections, mission sabotage removal, UI, or 3D work.
+
+TDD is mandatory
+1. Add focused failing tests before implementation and retain the RED result.
+2. Implement the smallest coherent tie/revote vertical slice.
+3. Run focused GREEN and full deterministic offline tests with parallel_reflection explicitly excluded.
+
+Frozen uk_s3 tie contract
+- Ordinary ballot: private written choice, then public sequential reveal with explanation.
+- Initial tie set: alive contestants with the highest authoritative tally only.
+- Runoff targets: highest-tied contestants only.
+- Runoff voters: alive non-tied contestants only. Tied contestants do not cast a runoff ballot.
+- If exactly one runoff target has the highest runoff tally, that target is banished.
+- If the runoff remains deadlocked, resolve among contestants still tied after the runoff using a random draw.
+- This selected tie ladder has medium confidence and is versioned uk_s3, not universal.
+- Dagger is disabled/absent in uk_s3. Do not apply legacy has_dagger double weights to uk_s3 ordinary or runoff tallies.
+
+Deterministic random-draw requirement
+The second-deadlock outcome must preserve a random-draw semantic while remaining offline deterministic and replayable:
+- Never call uncontrolled module-level random.choice/random.random and never use Python hash().
+- Derive a stable SHA-256 seed/digest from canonical authoritative inputs: ruleset ID/version, day, sorted initial ballots, sorted runoff ballots, and sorted still-tied IDs.
+- Use a local seeded PRNG or a digest-to-index mapping to choose uniformly by index from sorted still-tied IDs.
+- Record algorithm/version, digest, candidate order, selected index, and selected ID in host tie history/event evidence so replay can reproduce it exactly.
+- Same authoritative inputs must always produce the same result across processes and Python hash seeds. A changed ballot must be capable of changing the digest/draw.
+
+Authoritative ballot collection
+- Refactor collection to enumerate authoritative alive players, not merely entries present in player_agents.
+- Ordinary voters: every alive contestant exactly once.
+- Ordinary target set for each voter: every other alive contestant.
+- Runoff voters: every alive contestant whose ID is not in the initial highest-tied set, exactly once.
+- Runoff target set: exactly the initial highest-tied set intersected with alive contestants.
+- Missing agent, exception, malformed choice, duplicate action, out-of-set target, dead caller/target, self-vote, or empty/oversized reasoning receives one deterministic eligible fallback ballot and public fallback explanation. It must not silently remove a voter.
+- If the runoff has zero eligible voters, treat all initial tied targets as still tied and perform the deterministic random draw rather than indexing an empty Counter.
+- Do not mutate roles, Shields, recruitment, or contestant liveness until one valid banished ID has been resolved.
+
+MCP/SDK boundary
+- Strengthen cast_vote so it fails closed unless caller matches authoritative player state, caller is alive, phase is Round Table, target is alive, and target is in the engine-injected allowed target set for the active ballot round.
+- Add engine-owned ephemeral ballot context containing a deterministic ballot round ID (`ordinary` or `runoff`), allowed target IDs, and eligibility. Contestants cannot expand it.
+- During a runoff, tied contestants must not receive a vote request and cannot forge one through MCP.
+- PlayerAgentSDK.cast_vote_async must tell the agent the active round and exact allowed IDs, and must always clear vote_result/ballot context in success/error/fallback paths after the engine has captured the advisory result. Avoid changing the accepted public deliberation behavior.
+- Update SDK wrapper schemas/tool metadata only as required; cast_vote arguments remain target plus bounded public reasoning.
+
+Public and host histories
+- Add a deterministic, JSON-safe `ballot_round_history` or equivalent authoritative record separate from legacy vote_history.
+- For each Round Table, retain:
+  - day and stable round ID;
+  - round type ordinary/runoff;
+  - eligible voter IDs and eligible target IDs;
+  - sorted ballots;
+  - unit-weight tally;
+  - stable public explanations matching exactly those ballots;
+  - initial tied IDs, runoff still-tied IDs, and final resolution metadata as relevant.
+- In a tie, preserve and publish both initial and runoff rounds; do not overwrite initial explanations with runoff explanations.
+- Legacy vote_history may remain a compatibility view, but document whether it stores final effective ballots. It is not the only authority.
+- Public vote events must expose role-free ballot rounds, deterministic resolution evidence, and sequential explanations. They must not expose living roles, private agent prompts, provider errors, or private reasoning beyond the submitted public ballot explanation.
+- Keep stable voter ordering by player ID and stable target ordering by player ID.
+
+Round Table integration
+- A no-tie result records one ordinary round and banishes its unique highest target.
+- A tie records ordinary round first, then the constrained runoff round, then exactly one final banishment.
+- Final public explanation entries must use the ballot round they belong to and include stable sequence indexes. Preserve B2b’s guarantee that explanations correspond to authoritative ballots.
+- Public/log narrative must accurately say tied candidates did not vote in the runoff and whether a deterministic recorded random draw resolved the deadlock.
+- Clear all ephemeral ballot round keys from every agent on success, fallback, validation error, and exception.
+
+Mandatory tests
+Add tests/test_gate_b5_ties.py and narrowly update existing ballot/MCP tests. Cover at least:
+1. no-tie ordinary ballot records one round, unit weights, all alive voters, and matching explanations;
+2. initial highest tie set excludes lower-tally contestants;
+3. runoff targets are exactly highest-tied contestants;
+4. runoff voters are exactly alive non-tied contestants; tied agents are never called and forged tied-voter MCP calls fail;
+5. ordinary and runoff MCP calls reject wrong phase, dead/unknown/mismatched caller, dead/self/out-of-set target, missing active round, malformed round ID, empty/oversized reasoning, and duplicate vote;
+6. missing agents and invalid/erroring agents still yield exactly one deterministic ballot for each eligible voter;
+7. runoff resolves a unique highest tally correctly;
+8. second deadlock draws only among still-tied runoff leaders, not all initial candidates when one fell below;
+9. zero eligible runoff voters performs a recorded deterministic draw without crash;
+10. identical input ballots produce identical digest/index/winner in separate engine instances and JSON round trips;
+11. different authoritative ballot input changes the digest (winner need not always differ);
+12. no module-level random choice or Python hash affects tie resolution;
+13. both initial and runoff explanations survive in correct stable public order and match their ballots;
+14. role fields and provider/private text do not leak in public ballot/tie events;
+15. legacy vote_history compatibility is explicit and deterministic;
+16. Dagger flags do not change uk_s3 tally weights or winner;
+17. all ephemeral ballot context clears on success/fallback/error;
+18. B2b public deliberation, B4 recruitment, B3 Shields, B2a murder, MCP, and integration tests remain green.
+
+Expected source surfaces
+- src/traitorsim/core/game_state.py
+- src/traitorsim/core/game_engine_async.py
+- src/traitorsim/agents/player_agent_sdk.py
+- src/traitorsim/mcp/game_tools.py
+- tests/test_gate_b5_ties.py
+- narrowly related existing MCP/B2b/voting tests
+Do not activate game_engine_containerized.py, arena, or agent_service.py as alternate authorities.
+
+Verification before stopping
+Use `/home/hermes/.hermes/hermes-agent/venv/bin/python` explicitly.
+- focused B5/B2b/MCP chain with `-k 'not parallel_reflection'`
+- full `tests/` suite with `-k 'not parallel_reflection'`
+- Black check on touched Python
+- Ruff on touched Python
+- compileall
+- git diff --check
+- verify uk_s3.json and rulesets.py unchanged
+- scan retained artifacts/source diff for common secret patterns
+- report changed files and exact limitations
+
+Do not commit. Final output must include RED evidence, changed files, GREEN counts, explicit initial/runoff voter/target sets, deterministic draw evidence, public history evidence, remaining endgame work, and confirmation that production was untouched and no nested provider/model process or parallel_reflection test was launched.

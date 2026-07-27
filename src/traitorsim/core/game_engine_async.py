@@ -7,6 +7,9 @@ This engine orchestrates the complete game loop using:
 """
 
 import asyncio
+import copy
+import hashlib
+import json
 import os
 import random
 from typing import Any, List, Dict, Optional, Set, Tuple
@@ -86,6 +89,8 @@ class GameEngineAsync:
         # Player agents (created after game state init)
         self.player_agents: Dict[str, PlayerAgentSDK] = {}
         self._latest_vote_explanations: Dict[str, str] = {}
+        self._pending_ballot_rounds: Dict[str, Dict[str, Any]] = {}
+        self._published_ballot_round_ids: Set[str] = set()
 
         # Memory managers
         self.memory_managers: Dict[str, MemoryManager] = {}
@@ -596,18 +601,10 @@ class GameEngineAsync:
                 ]
 
         # Private ballots begin only after both public passes are complete.
-        initial_votes = await self._collect_votes_parallel_async()
+        initial_votes = await self._collect_votes_parallel_async(round_type="ordinary")
 
-        # Tally votes (accounting for Dagger double-vote)
-        vote_counts = Counter()
-        for voter_id, target_id in initial_votes.items():
-            voter = self.game_state.get_player(voter_id)
-            # Dagger gives double vote weight
-            vote_weight = 2 if (voter and getattr(voter, "has_dagger", False)) else 1
-            vote_counts[target_id] += vote_weight
-
-            if voter and getattr(voter, "has_dagger", False):
-                self.logger.info(f"🗡️  {voter.name} used the DAGGER for double vote!")
+        # UK S3 has no Dagger: every authoritative ordinary ballot has unit weight.
+        vote_counts = Counter(initial_votes.values())
 
         if not vote_counts:
             self.logger.warning("No votes were cast. Skipping banishment.")
@@ -629,11 +626,6 @@ class GameEngineAsync:
         # Banish player
         banished_player.alive = False
         self.game_state.banished_players.append(banished_player.name)
-
-        # Consume all Daggers after use
-        for player in self.game_state.players:
-            if getattr(player, "has_dagger", False):
-                player.has_dagger = False
 
         # Determine if we should reveal role (2025 rule: no reveal in endgame)
         alive_count = len(list(self.game_state.alive_players))
@@ -666,10 +658,17 @@ class GameEngineAsync:
 
         # Record votes in history (for countback tie-breaking)
         self.game_state.vote_history.append(final_votes.copy())
-        public_vote_explanations = self._record_public_vote_explanations(
-            final_votes,
-            is_revote=tie_info.get("revote_triggered", False),
-        )
+        public_vote_explanations = [
+            dict(entry)
+            for record in self.game_state.ballot_round_history
+            if record["day"] == self.game_state.day
+            for entry in record["public_explanations"]
+        ]
+        public_ballot_rounds = [
+            dict(record)
+            for record in self.game_state.ballot_round_history
+            if record["day"] == self.game_state.day
+        ]
 
         self._emit_event(
             EventType.VOTE_COMPLETED,
@@ -678,6 +677,8 @@ class GameEngineAsync:
                 "vote_counts": dict(final_vote_counts),
                 "revote_triggered": tie_info.get("revote_triggered", False),
                 "random_resolution": tie_info.get("random_resolution", False),
+                "resolution": tie_info,
+                "ballot_rounds": public_ballot_rounds,
                 "public_vote_explanations": public_vote_explanations,
             },
         )
@@ -691,20 +692,6 @@ class GameEngineAsync:
             },
         )
 
-        # Public, sequential ballot reveal in stable voter order.
-        explanations_by_voter = {
-            entry["voter_id"]: entry["explanation"]
-            for entry in public_vote_explanations
-        }
-        for voter_id, target_id in sorted(final_votes.items()):
-            voter = self.game_state.get_player(voter_id)
-            target = self.game_state.get_player(target_id)
-            if voter and target:
-                self.logger.info(
-                    f"  {voter.name} voted for {target.name}: "
-                    f"{explanations_by_voter[voter_id]}"
-                )
-
         # Agents reflect
         events = [
             f"{banished_player.name} was banished",
@@ -712,7 +699,7 @@ class GameEngineAsync:
         ]
         if tie_info.get("random_resolution"):
             events.append(
-                f"Tie between {', '.join(tie_info['tied_names'])} resolved randomly after revote"
+                "The runoff deadlock was resolved by the recorded deterministic random draw"
             )
         elif tie_info.get("revote_triggered"):
             events.append("Revote among tied players decided the banishment")
@@ -880,6 +867,14 @@ class GameEngineAsync:
             agent.tool_context.pop("public_roundtable_transcript", None)
             agent.tool_context.pop("required_response_statement_ids", None)
             agent.tool_context.pop("roundtable_statement_result", None)
+            agent.tool_context.pop("active_ballot_round", None)
+            agent.tool_context.pop("public_ballot_rounds", None)
+            agent.tool_context.pop("vote_result", None)
+            agent.tool_context.pop("ballot_action_invalid", None)
+            if hasattr(agent, "_last_vote_advisory"):
+                delattr(agent, "_last_vote_advisory")
+        self._pending_ballot_rounds.clear()
+        self._latest_vote_explanations.clear()
 
     def schedule_recruitment_directive(
         self, *, night: int, mode: object, target_player_id: str
@@ -1356,70 +1351,232 @@ class GameEngineAsync:
         return [p.id for p in sorted_faithful[:num_candidates]]
 
     async def _collect_votes_parallel_async(
-        self, allowed_targets: Optional[Set[str]] = None
+        self,
+        allowed_targets: Optional[Set[str]] = None,
+        *,
+        round_type: Optional[str] = None,
+        eligible_voter_ids: Optional[Set[str]] = None,
     ) -> Dict[str, str]:
-        """Collect private ballots while retaining bounded public explanations."""
-        alive_agents = sorted(
-            (
-                (pid, agent)
-                for pid, agent in self.player_agents.items()
-                if agent.player.alive
-            ),
-            key=lambda item: item[0],
+        """Collect exactly one ballot per authoritative eligible living voter."""
+        if round_type is None:
+            round_type = "runoff" if allowed_targets is not None else "ordinary"
+        if round_type not in {"ordinary", "runoff"}:
+            raise ValueError("ballot round_type must be ordinary or runoff")
+        alive_ids = sorted(player.id for player in self.game_state.alive_players)
+        target_ids = (
+            alive_ids
+            if allowed_targets is None
+            else sorted(set(alive_ids).intersection(allowed_targets))
         )
+        if eligible_voter_ids is None:
+            voter_ids = (
+                alive_ids
+                if round_type == "ordinary"
+                else sorted(set(alive_ids).difference(target_ids))
+            )
+        else:
+            voter_ids = sorted(set(alive_ids).intersection(eligible_voter_ids))
         fallback_explanation = (
             "No valid ballot explanation was provided; this fallback vote records "
             "a public choice from the eligible contestants."
         )
 
         async def vote_with_fallback(
-            player_id: str, agent: PlayerAgentSDK
-        ) -> Tuple[str, str, str]:
+            player_id: str,
+        ) -> Optional[Tuple[str, str, str]]:
+            agent = self.player_agents.get(player_id)
+            per_voter_targets = sorted(
+                target_id for target_id in target_ids if target_id != player_id
+            )
+            ballot_context = {
+                "round_id": round_type,
+                "stable_round_id": (
+                    f"roundtable-day-{self.game_state.day}-{round_type}"
+                ),
+                "eligible": True,
+                "allowed_target_ids": per_voter_targets,
+            }
             try:
+                if not per_voter_targets:
+                    self.logger.warning(
+                        f"No authoritative targets exist for eligible voter {player_id}; "
+                        "omitting the ballot fail-closed."
+                    )
+                    return None
+                if agent is None or agent.player is not self.game_state.get_player(
+                    player_id
+                ):
+                    raise ValueError("missing or mismatched ballot agent")
+                agent.tool_context.pop("vote_result", None)
+                agent.tool_context.pop("ballot_action_invalid", None)
+                agent.tool_context["active_ballot_round"] = ballot_context
                 target = await agent.cast_vote_async()
-                ordinary_targets = {
-                    player.id
-                    for player in self.game_state.alive_players
-                    if player.id != player_id
-                }
-                eligible_targets = (
-                    ordinary_targets
-                    if allowed_targets is None
-                    else ordinary_targets.intersection(allowed_targets)
-                )
-                if target in eligible_targets:
+                vote_result = getattr(agent, "_last_vote_advisory", None)
+                if not isinstance(vote_result, dict):
                     vote_result = agent.tool_context.get("vote_result", {})
+                if (
+                    target in per_voter_targets
+                    and agent.tool_context.get("ballot_action_invalid") is not True
+                ):
                     reasoning = vote_result.get("reasoning")
                     if (
                         vote_result.get("target") == target
+                        and vote_result.get("round_id", round_type) == round_type
                         and isinstance(reasoning, str)
                         and reasoning.strip()
+                        and len(reasoning.strip()) <= 500
                     ):
                         return player_id, target, reasoning.strip()[:500]
-                    return player_id, target, fallback_explanation
+                    self.logger.info(
+                        f"{player_id} did not supply a valid public explanation; "
+                        "using a deterministic fallback ballot."
+                    )
                 if target:
                     self.logger.info(
                         f"{agent.player.name} selected outside tied candidates; "
                         "using an eligible fallback ballot."
                     )
             except Exception:
-                self.logger.error(
-                    f"Could not obtain a valid ballot from {agent.player.name}; "
+                self.logger.info(
+                    f"Could not obtain a valid ballot for {player_id}; "
                     "using an eligible fallback ballot."
                 )
-            return (
-                player_id,
-                self._emergency_vote(player_id, allowed_targets),
-                fallback_explanation,
-            )
+            finally:
+                if agent is not None:
+                    agent.tool_context.pop("vote_result", None)
+                    agent.tool_context.pop("active_ballot_round", None)
+                    agent.tool_context.pop("ballot_action_invalid", None)
+                    if hasattr(agent, "_last_vote_advisory"):
+                        delattr(agent, "_last_vote_advisory")
+            if not per_voter_targets:
+                return None
+            return player_id, per_voter_targets[0], fallback_explanation
 
         vote_results = await asyncio.gather(
-            *(vote_with_fallback(pid, agent) for pid, agent in alive_agents)
+            *(vote_with_fallback(player_id) for player_id in voter_ids)
         )
+        valid_vote_results = [result for result in vote_results if result is not None]
         self._latest_vote_explanations = {
-            player_id: explanation for player_id, _target, explanation in vote_results
+            player_id: explanation
+            for player_id, _target, explanation in valid_vote_results
         }
-        return {player_id: target for player_id, target, _explanation in vote_results}
+        votes = {
+            player_id: target for player_id, target, _explanation in valid_vote_results
+        }
+        self._pending_ballot_rounds[round_type] = {
+            "round_type": round_type,
+            "eligible_voter_ids": voter_ids,
+            "eligible_target_ids": target_ids,
+            "votes": votes.copy(),
+            "explanations": self._latest_vote_explanations.copy(),
+        }
+        return votes
+
+    def _record_ballot_round(
+        self,
+        round_type: str,
+        votes: Dict[str, str],
+        *,
+        initial_tied_ids: List[str],
+        runoff_still_tied_ids: Optional[List[str]] = None,
+        resolution: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Append one deterministic, JSON-safe, role-free ballot authority record."""
+        pending = self._pending_ballot_rounds.get(round_type, {})
+        alive_ids = sorted(player.id for player in self.game_state.alive_players)
+        voter_ids = list(pending.get("eligible_voter_ids", sorted(votes)))
+        target_ids = list(pending.get("eligible_target_ids", alive_ids))
+        explanations = pending.get("explanations", self._latest_vote_explanations)
+        tally = Counter(votes.values())
+        public_entries: List[Dict[str, Any]] = []
+        fallback = (
+            "No valid ballot explanation was provided; this fallback vote records "
+            "a public choice from the eligible contestants."
+        )
+        for sequence, (voter_id, target_id) in enumerate(sorted(votes.items()), 1):
+            voter = self.game_state.get_player(voter_id)
+            target = self.game_state.get_player(target_id)
+            public_entries.append(
+                {
+                    "day": self.game_state.day,
+                    "stable_round_id": (
+                        f"roundtable-day-{self.game_state.day}-{round_type}"
+                    ),
+                    "round_id": round_type,
+                    "round_type": round_type,
+                    "sequence_index": sequence,
+                    "voter_id": voter_id,
+                    "voter_name": voter.name if voter else voter_id,
+                    "target_id": target_id,
+                    "target_name": target.name if target else target_id,
+                    "explanation": str(explanations.get(voter_id, fallback))[:500],
+                    "is_revote": round_type == "runoff",
+                }
+            )
+        record = {
+            "day": self.game_state.day,
+            "stable_round_id": f"roundtable-day-{self.game_state.day}-{round_type}",
+            "round_id": round_type,
+            "round_type": round_type,
+            "eligible_voter_ids": voter_ids,
+            "eligible_target_ids": target_ids,
+            "ballots": [
+                {"voter_id": voter, "target_id": target}
+                for voter, target in sorted(votes.items())
+            ],
+            "tally": {target: tally[target] for target in sorted(tally)},
+            "public_explanations": public_entries,
+            "initial_tied_ids": sorted(initial_tied_ids),
+            "runoff_still_tied_ids": sorted(runoff_still_tied_ids or []),
+            "resolution": dict(resolution or {}),
+        }
+        self.game_state.ballot_round_history.append(record)
+        self.game_state.vote_explanation_history.extend(public_entries)
+        return record
+
+    def _publish_ballot_round(self, record: Dict[str, Any]) -> None:
+        """Reveal one recorded role-free ballot round exactly once."""
+        stable_round_id = record.get("stable_round_id")
+        if not isinstance(stable_round_id, str):
+            raise ValueError("recorded ballot round has no stable ID")
+        matching_records = [
+            item
+            for item in self.game_state.ballot_round_history
+            if item.get("stable_round_id") == stable_round_id
+        ]
+        if len(matching_records) != 1 or matching_records[0] is not record:
+            raise ValueError(
+                "ballot round must be uniquely recorded before publication"
+            )
+        if stable_round_id in self._published_ballot_round_ids:
+            raise ValueError(f"ballot round already published: {stable_round_id}")
+
+        published = copy.deepcopy(record)
+        self._published_ballot_round_ids.add(stable_round_id)
+        if published["round_type"] == "runoff":
+            self.logger.info("Tied contestants did not vote in the runoff.")
+        for entry in published["public_explanations"]:
+            self.logger.info(
+                f"  [{published['round_type']} #{entry['sequence_index']}] "
+                f"{entry['voter_name']} voted for {entry['target_name']}: "
+                f"{entry['explanation']}"
+            )
+
+        current_public_rounds = [
+            copy.deepcopy(item)
+            for item in self.game_state.ballot_round_history
+            if item["day"] == self.game_state.day
+            and item["stable_round_id"] in self._published_ballot_round_ids
+        ]
+        for agent in self.player_agents.values():
+            if agent.player.alive:
+                agent.tool_context["public_ballot_rounds"] = copy.deepcopy(
+                    current_public_rounds
+                )
+        self._emit_event(
+            EventType.BALLOT_ROUND_PUBLISHED,
+            {"ballot_round": published},
+        )
 
     def _record_public_vote_explanations(
         self, final_votes: Dict[str, str], is_revote: bool
@@ -1469,22 +1626,33 @@ class GameEngineAsync:
         Returns:
             Tuple of (banished_id, final_votes, tie_info_dict)
         """
-        top_votes = vote_counts.most_common()
-        highest_count = top_votes[0][1]
-        tied_ids = [
+        if not vote_counts:
+            raise ValueError("ordinary ballot must contain an authoritative tally")
+        highest_count = max(vote_counts.values())
+        tied_ids = sorted(
             player_id
             for player_id, count in vote_counts.items()
             if count == highest_count
-        ]
+        )
 
         tie_info: Dict = {
             "revote_triggered": False,
             "random_resolution": False,
             "tied_names": [],
+            "initial_tied_ids": tied_ids,
+            "runoff_still_tied_ids": [],
         }
 
         # No tie - return winner directly
         if len(tied_ids) == 1:
+            tie_info["resolution_type"] = "unique_ordinary_leader"
+            ordinary_record = self._record_ballot_round(
+                "ordinary",
+                initial_votes,
+                initial_tied_ids=tied_ids,
+                resolution=tie_info,
+            )
+            self._publish_ballot_round(ordinary_record)
             return tied_ids[0], initial_votes, tie_info
 
         # TIE DETECTED - Initiate revote among tied players
@@ -1501,25 +1669,41 @@ class GameEngineAsync:
 
         self.logger.info(
             f"⚖️  Tie detected: {', '.join(tied_names)} with {highest_count} votes each. "
-            "Initiating revote among tied players."
+            "Initiating a runoff restricted to those targets; tied contestants "
+            "will not cast runoff ballots."
         )
 
-        # Revote - only votes for tied players count
-        revote = await self._collect_votes_parallel_async(set(tied_ids))
-        revote_counts = Counter(revote.values())
+        ordinary_record = self._record_ballot_round(
+            "ordinary",
+            initial_votes,
+            initial_tied_ids=tied_ids,
+            resolution=tie_info,
+        )
+        self._publish_ballot_round(ordinary_record)
 
-        top_revotes = revote_counts.most_common()
-        highest_revote = top_revotes[0][1]
-        still_tied_ids = [
-            player_id
-            for player_id, count in revote_counts.items()
-            if count == highest_revote
-        ]
+        # Only alive non-tied contestants vote, only for initial tied targets.
+        revote = await self._collect_votes_parallel_async(
+            set(tied_ids), round_type="runoff"
+        )
+        revote_counts = Counter(revote.values())
+        if revote_counts:
+            highest_revote = max(revote_counts.values())
+            still_tied_ids = sorted(
+                player_id
+                for player_id, count in revote_counts.items()
+                if count == highest_revote
+            )
+        else:
+            still_tied_ids = tied_ids.copy()
+        tie_info["runoff_still_tied_ids"] = still_tied_ids
 
         # Check if tie persists after revote
         if len(still_tied_ids) > 1:
             tie_info["random_resolution"] = True
-            banished_id = random.choice(still_tied_ids)
+            draw = self._deterministic_tie_draw(initial_votes, revote, still_tied_ids)
+            tie_info["draw"] = draw
+            tie_info["resolution_type"] = "deterministic_recorded_random_draw"
+            banished_id = draw["selected_id"]
             still_tied_names = [
                 (
                     self.game_state.get_player(pid).name
@@ -1536,12 +1720,52 @@ class GameEngineAsync:
             )
             self.logger.info(
                 f"⚖️  Tie persisted after revote between {', '.join(still_tied_names)}. "
-                f"Selecting {banished_name} at random per fallback rules."
+                f"The recorded deterministic random draw selected {banished_name}."
             )
         else:
-            banished_id = top_revotes[0][0]
+            banished_id = still_tied_ids[0]
+            tie_info["resolution_type"] = "unique_runoff_leader"
+
+        runoff_record = self._record_ballot_round(
+            "runoff",
+            revote,
+            initial_tied_ids=tied_ids,
+            runoff_still_tied_ids=still_tied_ids,
+            resolution=tie_info,
+        )
+        self._publish_ballot_round(runoff_record)
 
         return banished_id, revote, tie_info
+
+    def _deterministic_tie_draw(
+        self,
+        initial_votes: Dict[str, str],
+        runoff_votes: Dict[str, str],
+        still_tied_ids: List[str],
+    ) -> Dict[str, Any]:
+        """Resolve a true second deadlock with reproducible SHA-256 evidence."""
+        identity = load_ruleset("uk_s3")["identity"]
+        candidates = sorted(still_tied_ids)
+        canonical = {
+            "ruleset_id": identity["id"],
+            "ruleset_version": identity["version"],
+            "day": self.game_state.day,
+            "initial_ballots": sorted(initial_votes.items()),
+            "runoff_ballots": sorted(runoff_votes.items()),
+            "still_tied_ids": candidates,
+        }
+        encoded = json.dumps(
+            canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
+        selected_index = int(digest, 16) % len(candidates)
+        return {
+            "algorithm": "sha256-modulo-index-v1",
+            "digest": digest,
+            "candidate_order": candidates,
+            "selected_index": selected_index,
+            "selected_id": candidates[selected_index],
+        }
 
     async def _parallel_reflection_async(self, events: List[str]) -> None:
         """Have all alive agents reflect on events in parallel.

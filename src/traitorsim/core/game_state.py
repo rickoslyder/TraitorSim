@@ -223,8 +223,10 @@ class GameState:
     murdered_players: List[str] = field(default_factory=list)
     banished_players: List[str] = field(default_factory=list)
     vote_history: List[Dict] = field(default_factory=list)
-    # Public, role-free Round Table records.  Kept separate from vote_history so
-    # legacy countback code continues to receive plain voter -> target mappings.
+    # Legacy compatibility view: one final effective voter -> target mapping per
+    # Round Table.  The complete authoritative ordinary/runoff evidence is below.
+    ballot_round_history: List[Dict[str, Any]] = field(default_factory=list)
+    # Public, role-free Round Table records.
     roundtable_statement_history: List[Dict[str, Any]] = field(default_factory=list)
     vote_explanation_history: List[Dict[str, Any]] = field(default_factory=list)
     recruited_players: List[str] = field(
@@ -857,6 +859,7 @@ class GameState:
             ],
             "recruitment_history": self.recruitment_history,
             "vote_history": self.vote_history,
+            "ballot_round_history": self.ballot_round_history,
             "roundtable_statement_history": self.roundtable_statement_history,
             "vote_explanation_history": self.vote_explanation_history,
             "murder_decision_history": self.murder_decision_history,

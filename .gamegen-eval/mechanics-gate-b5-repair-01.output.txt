@@ -1,0 +1,137 @@
+Gate B5 repair 01 is complete. No commit was created.
+
+RED evidence
+
+Initial focused RED run:
+
+- Command:
+  `/home/hermes/.hermes/hermes-agent/venv/bin/python -m pytest -q tests/test_gate_b5_ties.py -k 'ordinary_publication_is_complete or public_game_state_exposes'`
+- Result: 2 failed, 9 deselected.
+- Failures proved:
+  - The first runoff call occurred before any `ballot_round_published` event or shared publication context.
+  - `get_game_state` lacked `published_ballot_rounds`.
+
+Publication order
+
+Tie path now executes:
+
+1. Collect private ordinary ballots.
+2. Record the authoritative ordinary round in both ballot histories.
+3. Publish the ordinary round:
+   - log each ballot and explanation in sorted voter-ID order;
+   - place the exact role-free published round in every living agent’s `public_ballot_rounds`;
+   - emit `ballot_round_published`.
+4. Request runoff ballots only from living non-tied contestants.
+5. Runoff prompts/context include the exact published ordinary round.
+6. Record the runoff round.
+7. Publish the runoff round once, while the eventual banished contestant is still alive.
+8. Select the unique runoff leader or preserve the deterministic SHA-256 deadlock draw.
+9. Apply `alive = False` and append the banishment.
+10. Emit the final `vote_completed` aggregate and banishment event.
+
+No-tie path now executes:
+
+1. Collect private ordinary ballots.
+2. Record the ordinary round.
+3. Publish it exactly once while all contestants remain alive.
+4. Apply the banishment mutation.
+5. Emit final aggregate events.
+
+The former post-banishment ballot logging loop was removed.
+
+Public record and context shape
+
+Each published round contains:
+
+- `day`
+- `stable_round_id`
+- `round_id`
+- `round_type`
+- `eligible_voter_ids`
+- `eligible_target_ids`
+- `ballots`: ordered `{voter_id, target_id}` entries
+- `tally`
+- `public_explanations`: ordered voter/target names and IDs, explanation, sequence index, revote marker
+- `initial_tied_ids`
+- `runoff_still_tied_ids`
+- role-free `resolution`
+
+Publication event:
+
+- Type: `ballot_round_published`
+- Payload: `{"ballot_round": <role-free round>}`
+
+Shared agent context:
+
+- `public_ballot_rounds`
+- During the runoff, this is exactly the already-published ordinary round.
+- After runoff publication, it contains ordinary then runoff in publication order.
+
+Contestant/public state:
+
+- `get_game_state` now exposes `published_ballot_rounds`.
+- Unknown viewers receive the public rounds and empty private knowledge.
+- Historical records remain in `GameState.ballot_round_history`.
+- Ephemeral ballot/transcript/action keys are removed at Round Table completion or on exceptions.
+
+Privacy and safety checks
+
+Tests verify serialized public state/events contain ballots, tallies, and explanations without:
+
+- living-role fields;
+- teammate data;
+- prompts;
+- provider/private failure strings;
+- hidden structured role knowledge.
+
+Provider failures produce deterministic role-neutral fallback ballots. An empty per-voter target set now returns no ballot fail-closed and never indexes an empty list.
+
+Repair-specific files edited
+
+- `src/traitorsim/agents/player_agent_sdk.py`
+- `src/traitorsim/core/game_engine_async.py`
+- `src/traitorsim/events/schemas.py`
+- `src/traitorsim/mcp/game_tools.py`
+- `tests/test_gate_b2b_roundtable.py`
+- `tests/test_gate_b5_ties.py`
+
+The existing uncommitted B5 candidate also still includes its earlier changes in:
+
+- `src/traitorsim/core/game_state.py`
+- `tests/test_mcp_tools.py`
+
+GREEN results
+
+Focused B5/B2b/MCP:
+
+- 48 passed
+- Command included `-k 'not parallel_reflection'`
+
+Main offline suite:
+
+- 258 passed
+- 1 deselected (`parallel_reflection`)
+- Command included `-k 'not parallel_reflection'`
+
+Backend offline suite:
+
+- 26 passed
+- Command included `-k 'not parallel_reflection'`
+
+Quality checks:
+
+- Black: 8 files unchanged under `--check`
+- Ruff: all checks passed
+- `compileall`: passed
+- `git diff --check`: passed
+
+An initial all-tree pytest invocation encountered two collection errors because backend `app` imports require a backend-aware `PYTHONPATH`. The main and backend suites were then run separately with the correct roots, producing the green counts above.
+
+Repository invariants
+
+- HEAD remains `946dc5cbd9bc96d74ba0f767a1d68fdbc8a1f5c8`.
+- `src/traitorsim/rulesets/uk_s3.json` is unchanged.
+- `src/traitorsim/core/rulesets.py` is unchanged.
+- No commit, network call, dependency operation, deployment, service restart, Dockerhost change, or production access occurred.
+- No nested Hermes/model/provider process was invoked.
+- `tests/test_integration_async.py::test_parallel_reflection` was not launched; every broad pytest command explicitly excluded `parallel_reflection`.

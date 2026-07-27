@@ -1,0 +1,276 @@
+FFFFFFFF                                                                 [100%]
+=================================== FAILURES ===================================
+_______ test_no_tie_records_one_unit_weight_round_for_every_alive_player _______
+
+state = GameState(day=4, phase=<GamePhase.ROUNDTABLE: 'round_table'>, prize_pot=0.0, players=[Player(id='p04', name='Dee', rol...BANISHMENT', 'GAME_END', 'PHASE_CHANGE', 'SHIELD_AWARDED', 'MISSION_COMPLETE', 'DAGGER_USED', 'MURDER', 'RECRUITMENT'})
+
+    @pytest.mark.asyncio
+    async def test_no_tie_records_one_unit_weight_round_for_every_alive_player(state):
+        agents = [
+            BallotAgent(state.get_player("p01"), [("p02", "reason 1")]),
+            BallotAgent(state.get_player("p02"), [("p01", "reason 2")]),
+            BallotAgent(state.get_player("p03"), [("p02", "reason 3")]),
+            BallotAgent(state.get_player("p04"), [("p02", "reason 4")]),
+        ]
+        engine = engine_for(state, agents)
+>       votes = await engine._collect_votes_parallel_async(round_type="ordinary")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: GameEngineAsync._collect_votes_parallel_async() got an unexpected keyword argument 'round_type'
+
+tests/test_gate_b5_ties.py:100: TypeError
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+_____ test_highest_tie_constrains_runoff_voters_targets_and_ignores_dagger _____
+
+state = GameState(day=4, phase=<GamePhase.ROUNDTABLE: 'round_table'>, prize_pot=0.0, players=[Player(id='p04', name='Dee', rol...BANISHMENT', 'GAME_END', 'PHASE_CHANGE', 'SHIELD_AWARDED', 'MISSION_COMPLETE', 'DAGGER_USED', 'MURDER', 'RECRUITMENT'})
+
+    @pytest.mark.asyncio
+    async def test_highest_tie_constrains_runoff_voters_targets_and_ignores_dagger(state):
+        state.get_player("p04").has_dagger = True
+        agents = {
+            "p01": BallotAgent(state.get_player("p01"), [("p02", "o1")]),
+            "p02": BallotAgent(state.get_player("p02"), [("p01", "o2")]),
+            "p03": BallotAgent(
+                state.get_player("p03"), [("p01", "o3"), ("p02", "runoff 3")]
+            ),
+            "p04": BallotAgent(
+                state.get_player("p04"), [("p02", "o4"), ("p01", "runoff 4")]
+            ),
+        }
+        engine = engine_for(state, agents.values())
+>       votes = await engine._collect_votes_parallel_async(round_type="ordinary")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: GameEngineAsync._collect_votes_parallel_async() got an unexpected keyword argument 'round_type'
+
+tests/test_gate_b5_ties.py:140: TypeError
+------------------------------ Captured log setup ------------------------------
+DEBUG    asyncio:selector_events.py:54 Using selector: EpollSelector
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+__ test_authoritative_roster_missing_error_and_invalid_agents_receive_ballots __
+
+state = GameState(day=4, phase=<GamePhase.ROUNDTABLE: 'round_table'>, prize_pot=0.0, players=[Player(id='p04', name='Dee', rol...BANISHMENT', 'GAME_END', 'PHASE_CHANGE', 'SHIELD_AWARDED', 'MISSION_COMPLETE', 'DAGGER_USED', 'MURDER', 'RECRUITMENT'})
+
+    @pytest.mark.asyncio
+    async def test_authoritative_roster_missing_error_and_invalid_agents_receive_ballots(state):
+        agents = [
+            BallotAgent(state.get_player("p01"), raises=True),
+            BallotAgent(state.get_player("p02"), [("outside", "provider-private text")]),
+            BallotAgent(state.get_player("p03"), [("p03", "self private text")]),
+            # p04 deliberately has no agent
+        ]
+        engine = engine_for(state, agents)
+>       votes = await engine._collect_votes_parallel_async(round_type="ordinary")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: GameEngineAsync._collect_votes_parallel_async() got an unexpected keyword argument 'round_type'
+
+tests/test_gate_b5_ties.py:166: TypeError
+------------------------------ Captured log setup ------------------------------
+DEBUG    asyncio:selector_events.py:54 Using selector: EpollSelector
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+___________ test_unique_runoff_leader_and_both_public_rounds_survive ___________
+
+state = GameState(day=4, phase=<GamePhase.ROUNDTABLE: 'round_table'>, prize_pot=0.0, players=[Player(id='p04', name='Dee', rol...BANISHMENT', 'GAME_END', 'PHASE_CHANGE', 'SHIELD_AWARDED', 'MISSION_COMPLETE', 'DAGGER_USED', 'MURDER', 'RECRUITMENT'})
+
+    @pytest.mark.asyncio
+    async def test_unique_runoff_leader_and_both_public_rounds_survive(state):
+        agents = [
+            BallotAgent(state.get_player("p01"), [("p02", "ordinary one")]),
+            BallotAgent(state.get_player("p02"), [("p01", "ordinary two")]),
+            BallotAgent(state.get_player("p03"), [("p01", "ordinary three"), ("p02", "runoff three")]),
+            BallotAgent(state.get_player("p04"), [("p02", "ordinary four"), ("p02", "runoff four")]),
+        ]
+        engine = engine_for(state, agents)
+>       votes = await engine._collect_votes_parallel_async(round_type="ordinary")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: GameEngineAsync._collect_votes_parallel_async() got an unexpected keyword argument 'round_type'
+
+tests/test_gate_b5_ties.py:186: TypeError
+------------------------------ Captured log setup ------------------------------
+DEBUG    asyncio:selector_events.py:54 Using selector: EpollSelector
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+____ test_second_deadlock_draws_only_among_runoff_leaders_and_is_replayable ____
+
+state = GameState(day=4, phase=<GamePhase.ROUNDTABLE: 'round_table'>, prize_pot=0.0, players=[Player(id='p04', name='Dee', rol...BANISHMENT', 'GAME_END', 'PHASE_CHANGE', 'SHIELD_AWARDED', 'MISSION_COMPLETE', 'DAGGER_USED', 'MURDER', 'RECRUITMENT'})
+
+    @pytest.mark.asyncio
+    async def test_second_deadlock_draws_only_among_runoff_leaders_and_is_replayable(state):
+        async def resolve_once():
+            local = deepcopy(state)
+            agents = [
+                BallotAgent(local.get_player("p04"), [("p01", "r4")]),
+            ]
+            engine = engine_for(local, agents)
+            engine._latest_vote_explanations = {
+                "p01": "o1", "p02": "o2", "p03": "o3", "p04": "o4"
+            }
+            initial = {"p01": "p02", "p02": "p03", "p03": "p01", "p04": "p01"}
+            # p01 leads and p02/p03 are tied initially only in the supplied authoritative tally.
+            winner, _, info = await engine._resolve_vote_tie_async(
+                Counter({"p01": 2, "p02": 2, "p03": 2}), initial
+            )
+            return local, winner, info
+    
+        first_state, first_winner, first = await resolve_once()
+        second_state, second_winner, second = await resolve_once()
+>       assert first["initial_tied_ids"] == ["p01", "p02", "p03"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'initial_tied_ids'
+
+tests/test_gate_b5_ties.py:227: KeyError
+------------------------------ Captured log setup ------------------------------
+DEBUG    asyncio:selector_events.py:54 Using selector: EpollSelector
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+_____ test_zero_runoff_voters_records_stable_sha256_draw_across_instances ______
+
+    @pytest.mark.asyncio
+    async def test_zero_runoff_voters_records_stable_sha256_draw_across_instances():
+        async def resolve(ballots):
+            local = GameState(day=7, phase=GamePhase.ROUNDTABLE)
+            local.players = [
+                Player(id="a", name="A", role=Role.FAITHFUL),
+                Player(id="b", name="B", role=Role.TRAITOR),
+            ]
+            engine = engine_for(local)
+            engine._latest_vote_explanations = {"a": "A reason", "b": "B reason"}
+            winner, runoff, info = await engine._resolve_vote_tie_async(
+                Counter(ballots.values()), ballots
+            )
+            return winner, runoff, info, local.ballot_round_history
+    
+>       first = await resolve({"a": "b", "b": "a"})
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_gate_b5_ties.py:252: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gate_b5_ties.py:247: in resolve
+    winner, runoff, info = await engine._resolve_vote_tie_async(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <src.traitorsim.core.game_engine_async.GameEngineAsync object at 0x7ccb9fecbad0>
+vote_counts = Counter({'b': 1, 'a': 1}), initial_votes = {'a': 'b', 'b': 'a'}
+
+    async def _resolve_vote_tie_async(
+        self, vote_counts: Counter, initial_votes: Dict[str, str]
+    ) -> Tuple[str, Dict[str, str], Dict]:
+        """Resolve voting ties using UK/US style revote, then random fallback.
+    
+        Args:
+            vote_counts: Counter of votes per player
+            initial_votes: Original votes dict
+    
+        Returns:
+            Tuple of (banished_id, final_votes, tie_info_dict)
+        """
+        top_votes = vote_counts.most_common()
+        highest_count = top_votes[0][1]
+        tied_ids = [
+            player_id
+            for player_id, count in vote_counts.items()
+            if count == highest_count
+        ]
+    
+        tie_info: Dict = {
+            "revote_triggered": False,
+            "random_resolution": False,
+            "tied_names": [],
+        }
+    
+        # No tie - return winner directly
+        if len(tied_ids) == 1:
+            return tied_ids[0], initial_votes, tie_info
+    
+        # TIE DETECTED - Initiate revote among tied players
+        tie_info["revote_triggered"] = True
+        tied_names = [
+            (
+                self.game_state.get_player(pid).name
+                if self.game_state.get_player(pid)
+                else pid
+            )
+            for pid in tied_ids
+        ]
+        tie_info["tied_names"] = tied_names
+    
+        self.logger.info(
+            f"⚖️  Tie detected: {', '.join(tied_names)} with {highest_count} votes each. "
+            "Initiating revote among tied players."
+        )
+    
+        # Revote - only votes for tied players count
+        revote = await self._collect_votes_parallel_async(set(tied_ids))
+        revote_counts = Counter(revote.values())
+    
+        top_revotes = revote_counts.most_common()
+>       highest_revote = top_revotes[0][1]
+                         ^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+src/traitorsim/core/game_engine_async.py:1512: IndexError
+------------------------------ Captured log setup ------------------------------
+DEBUG    asyncio:selector_events.py:54 Using selector: EpollSelector
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+_ test_cast_vote_fails_closed_for_authority_phase_round_targets_and_duplicates _
+
+state = GameState(day=4, phase=<GamePhase.ROUNDTABLE: 'round_table'>, prize_pot=0.0, players=[Player(id='p04', name='Dee', rol...BANISHMENT', 'GAME_END', 'PHASE_CHANGE', 'SHIELD_AWARDED', 'MISSION_COMPLETE', 'DAGGER_USED', 'MURDER', 'RECRUITMENT'})
+
+    def test_cast_vote_fails_closed_for_authority_phase_round_targets_and_duplicates(state):
+        valid_args = {"target_player_id": "p02", "reasoning": "Public reason"}
+        context = active_context(state)
+        assert cast_vote(valid_args, context).get("isError") is not True
+>       assert context["vote_result"]["round_id"] == "ordinary"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'round_id'
+
+tests/test_gate_b5_ties.py:275: KeyError
+______________ test_tied_runoff_contestant_cannot_forge_mcp_vote _______________
+
+state = GameState(day=4, phase=<GamePhase.ROUNDTABLE: 'round_table'>, prize_pot=0.0, players=[Player(id='p04', name='Dee', rol...BANISHMENT', 'GAME_END', 'PHASE_CHANGE', 'SHIELD_AWARDED', 'MISSION_COMPLETE', 'DAGGER_USED', 'MURDER', 'RECRUITMENT'})
+
+    def test_tied_runoff_contestant_cannot_forge_mcp_vote(state):
+        context = active_context(state, player_id="p01", targets=("p01", "p02"), round_id="runoff")
+        context["active_ballot_round"]["eligible"] = False
+>       assert_error(cast_vote({"target_player_id": "p02", "reasoning": "forged"}, context))
+
+tests/test_gate_b5_ties.py:312: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+result = {'content': [{'type': 'text', 'text': 'Vote recorded: Bea (p02). Reasoning: forged'}]}
+
+    def assert_error(result):
+>       assert result.get("isError") is True
+E       AssertionError: assert None is True
+E        +  where None = <built-in method get of dict object at 0x7ccb9fdc8200>('isError')
+E        +    where <built-in method get of dict object at 0x7ccb9fdc8200> = {'content': [{'type': 'text', 'text': 'Vote recorded: Bea (p02). Reasoning: forged'}]}.get
+
+tests/test_gate_b5_ties.py:88: AssertionError
+=============================== warnings summary ===============================
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14: DeprecationWarning: 'audioop' is deprecated and slated for removal in Python 3.13
+    import audioop
+
+src/traitorsim/voice/hitl_server.py:56
+src/traitorsim/voice/hitl_server.py:56
+  /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/voice/hitl_server.py:56: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
+    from websockets import WebSocketServerProtocol
+
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_gate_b5_ties.py::test_no_tie_records_one_unit_weight_round_for_every_alive_player
+FAILED tests/test_gate_b5_ties.py::test_highest_tie_constrains_runoff_voters_targets_and_ignores_dagger
+FAILED tests/test_gate_b5_ties.py::test_authoritative_roster_missing_error_and_invalid_agents_receive_ballots
+FAILED tests/test_gate_b5_ties.py::test_unique_runoff_leader_and_both_public_rounds_survive
+FAILED tests/test_gate_b5_ties.py::test_second_deadlock_draws_only_among_runoff_leaders_and_is_replayable
+FAILED tests/test_gate_b5_ties.py::test_zero_runoff_voters_records_stable_sha256_draw_across_instances
+FAILED tests/test_gate_b5_ties.py::test_cast_vote_fails_closed_for_authority_phase_round_targets_and_duplicates
+FAILED tests/test_gate_b5_ties.py::test_tied_runoff_contestant_cannot_forge_mcp_vote
+8 failed, 4 warnings in 1.56s

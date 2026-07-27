@@ -22,6 +22,7 @@ class EventType(str, Enum):
     PHASE_CHANGED = "phase_changed"
     PLAYER_BANISHED = "player_banished"
     PLAYER_MURDERED = "player_murdered"
+    BALLOT_ROUND_PUBLISHED = "ballot_round_published"
     VOTE_COMPLETED = "vote_completed"
     GAME_ENDED = "game_ended"
 
