@@ -1,0 +1,78 @@
+Implemented and verified the Gate A minimum-roster terminal-condition repair.
+
+RED
+
+Focused test:
+`tests/test_rulesets_uk_s3.py::test_finale_has_both_valid_end_conditions_and_automatic_minimum_termination`
+
+Expected failure:
+
+```text
+AssertionError: assert 'valid_unanimous_end' == 'valid_end_condition'
+- valid_end_condition
++ valid_unanimous_end
+```
+
+Result: `1 failed in 0.09s`
+
+GREEN
+
+The contract now explicitly defines:
+
+- `winner.determined_only_after = "valid_end_condition"`
+- `finale.valid_end_conditions = ["unanimous_end", "minimum_roster_reached"]`
+- `finale.minimum_roster_termination = "automatic"`
+- `finale.end_vote_available_above_minimum = true`
+- The End/Banish loop repeats only while above the minimum roster.
+- Arithmetic parity remains non-terminal.
+- No winner exists before either valid end condition.
+
+Validator corruption coverage now rejects:
+
+- Removal of `minimum_roster_termination`
+- Changing automatic minimum-roster termination
+- Removing `minimum_roster_reached` from valid end conditions
+- A winner policy limited to `valid_unanimous_end`
+- Disabling End votes above the minimum roster
+
+Verification results
+
+```text
+Focused new test:
+1 passed in 0.06s
+
+python -m pytest tests/test_rulesets_uk_s3.py -q
+19 passed in 0.09s
+
+python -m pytest tests/test_game_state.py tests/test_voting.py tests/test_world_projection.py -q
+36 passed, 4 warnings in 1.54s
+
+python -m compileall -q src/traitorsim/core/rulesets.py src/traitorsim/rulesets
+Passed
+
+git diff --check
+Passed
+```
+
+The four warnings were existing dependency deprecations from `pydub`/`websockets`.
+
+Changed repair paths
+
+- `WORLD_BIBLE.md`
+- `src/traitorsim/core/rulesets.py`
+- `src/traitorsim/rulesets/uk_s3.json`
+- `tests/test_rulesets_uk_s3.py`
+
+Final `git status --short`
+
+```text
+ M ARCHITECTURE.md
+ M WORLD_BIBLE.md
+ M pyproject.toml
+?? .gamegen-eval/
+?? src/traitorsim/core/rulesets.py
+?? src/traitorsim/rulesets/
+?? tests/test_rulesets_uk_s3.py
+```
+
+`ARCHITECTURE.md`, `pyproject.toml`, and `.gamegen-eval/` were pre-existing candidate state and were not modified during this repair. No nested model/provider process was launched, and no out-of-allowlist source/worktree write was performed. No commit, push, deployment, package installation, credential access, or network access occurred.

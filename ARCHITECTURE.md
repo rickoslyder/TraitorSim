@@ -9,6 +9,31 @@ TraitorSim implements a **dual-SDK architecture** that leverages the unique stre
 
 This document provides technical implementation details for developers.
 
+## Mechanics authority and implementation gate
+
+`GameEngineAsync` is the intended single authoritative game engine. Alternative engine
+classes are legacy/dormant comparison paths and must not independently own or reinterpret
+format rules. Production selection and cleanup are deferred to Gate B; this statement is
+the target architecture, not a claim about the current runner.
+
+Versioned mechanics are owned by package data in `src/traitorsim/rulesets/`, loaded and
+validated by `src/traitorsim/core/rulesets.py`. The initial frozen contract is
+`uk_s3` version 1.0.0. Configuration, agents, missions, narration, event projections,
+backend, and UI may consume a selected contract but must not become competing sources of
+rule truth.
+
+Every new or changed mechanic must pass a pre-implementation mechanics gate:
+
+1. Identify the exact territory/season and source confidence.
+2. Prefer official broadcaster evidence; qualify secondary evidence and unresolved edges.
+3. Amend the versioned machine-readable contract and its RED→GREEN golden/validation tests.
+4. Only then implement engine behavior and cross-view events/projections in a later gate.
+
+**Current conformance status:** pending Gate B. `GameEngineAsync` does not yet conform to
+`uk_s3`; among other gaps, its current loop, parity/timeout winner checks, single-holder
+Shield state, unilateral murder, recruitment/Seer timing, and finale behavior remain to be
+repaired. Gate A freezes rules only and must not be cited as runtime compliance.
+
 ---
 
 ## Architecture Diagram

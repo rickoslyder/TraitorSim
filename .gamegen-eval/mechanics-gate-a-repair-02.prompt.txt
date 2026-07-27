@@ -1,0 +1,22 @@
+# TraitorSim Gate A repair 02 — formatting only
+
+You are the sole writer. Exact workdir: `/home/hermes/projects/TraitorSim-mechanics-20260726-03`.
+Do not launch any nested model/provider. Do not commit, push, deploy, install, access credentials, or use network.
+
+Independent gate result:
+`python -m black --check src/traitorsim/core/rulesets.py tests/test_rulesets_uk_s3.py`
+failed only because `tests/test_rulesets_uk_s3.py` needs Black 26.5.1 formatting. The read-only `black --diff` showed only line wrapping around the long minimum-roster test name and finale loop assertion.
+
+## Exact write allowlist
+- `tests/test_rulesets_uk_s3.py`
+
+Run Black on exactly that file. Make no semantic/test assertion changes and touch no other source or evidence path.
+
+Then verify:
+- `python -m black --check tests/test_rulesets_uk_s3.py`
+- `python -m ruff check tests/test_rulesets_uk_s3.py`
+- `python -m pytest tests/test_rulesets_uk_s3.py -q`
+- `git diff --check`
+- `git status --short`
+
+Report exact results and confirm no out-of-allowlist or nested-provider action.

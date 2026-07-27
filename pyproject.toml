@@ -32,6 +32,9 @@ traitorsim = "traitorsim.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"traitorsim.rulesets" = ["*.json"]
+
 [tool.black]
 line-length = 88
 target-version = ['py310']

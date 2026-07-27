@@ -1,0 +1,88 @@
+{
+  "gate": "mechanics-gate-a",
+  "status": "accepted_after_repair_01_and_format_repair_02",
+  "accepted_at_utc": "2026-07-27T06:32:14Z",
+  "base_commit": "7e6d51169e9fec32281a91a735b91721e6130ff8",
+  "worktree": "/home/hermes/projects/TraitorSim-mechanics-20260726-03",
+  "production_modified": false,
+  "contract": {
+    "ruleset_id": "uk_s3",
+    "version": "1.0.0",
+    "schema_version": 1,
+    "runtime_conformance": "pending_gate_b"
+  },
+  "exact_route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": [],
+    "initial": {
+      "completed": true,
+      "failed": false,
+      "attestation_accepted": true
+    },
+    "repair_01": {
+      "completed": true,
+      "failed": false,
+      "attestation_accepted": true,
+      "red": "valid_unanimous_end != valid_end_condition",
+      "red_result": "1 failed",
+      "green_result": "19 passed"
+    },
+    "repair_02": {
+      "completed": true,
+      "failed": false,
+      "attestation_accepted": true,
+      "scope": "Black formatting only"
+    }
+  },
+  "verification": {
+    "ruleset_tests": "19 passed",
+    "offline_root_tests": "145 passed, 1 deselected, 4 pre-existing dependency warnings",
+    "backend_tests": "9 passed",
+    "excluded_test": {
+      "path": "tests/test_integration_async.py::test_parallel_reflection",
+      "reason": "existing test can launch an agent subprocess and is not an offline unit test"
+    },
+    "bare_pytest_note": "Repository-wide bare pytest is not a valid gate: it collects scripts/test_game_master.py as an unmarked async test and backend tests without required PYTHONPATH.",
+    "black": "passed",
+    "ruff": "passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "wheel_build": "passed",
+    "installed_package_import": "INSTALLED_RULESET_OK"
+  },
+  "source_sha256": {
+    "ARCHITECTURE.md": "875bd2f0a869d735d5e7d36f78beb617f4e1bcfb221424d3fe43405d3557ed81",
+    "WORLD_BIBLE.md": "6f681f18ebc539e445feb1888e39438f9f8fc0e04c67665c20523cda4f5737e5",
+    "pyproject.toml": "8419bf0ced1254892f032ff095e93391003823b37d20457ceafc41deac09e9e3",
+    "src/traitorsim/core/rulesets.py": "32c431177edcd9ce357f76e073f06b4d6d41d9002f8374e19b22312dc21ff5d5",
+    "src/traitorsim/rulesets/__init__.py": "0f382a3dced69e513f5ca56e84e884902a39cd947b08572f2432ffa1028327b5",
+    "src/traitorsim/rulesets/uk_s3.json": "a77b5ab466065902c042616d0cc0efe096f5f8df1031d53c9fca78ce803b6f8d",
+    "tests/test_rulesets_uk_s3.py": "30781ee06a9d1e4c3ebbe23fbbac34d775b45bc9e5085d5d0dfbc50a9d4cfb61"
+  },
+  "evidence_sha256": {
+    "mechanics-gate-a.prompt.txt": "23a770effbd783eec8874d6d1a0bead710b0305d872eb374b83417d092b96d72",
+    "mechanics-gate-a.usage.json": "38336862fc5bc1006ce9af17f86a1df4bf9a6e797be49a5233fd33129b855698",
+    "mechanics-gate-a.attestation.json": "fb11deaba30a47bc079f60c699f7bf9f0c9da3d0f5e1cf7a193ca171adba91ff",
+    "mechanics-gate-a.output.txt": "d1b9a6a3f51e88d4f3a9c3b1a845e2a347c1b922eda31075b71349fc4031deee",
+    "mechanics-gate-a-repair-01.prompt.txt": "ccd193920b6c25f267a0b0d32cbef9d555426b0b71b4148f8785a6510a588908",
+    "mechanics-gate-a-repair-01.usage.json": "d63bfb81973e547f78c1874e77d734b8462279527a76d550ef90f62064e6fa69",
+    "mechanics-gate-a-repair-01.attestation.json": "952a3eb23b4c6c9917c3c773afd34feebd958d2eb4d984011edeed168c42d6a6",
+    "mechanics-gate-a-repair-01.output.txt": "5f7972c2c05b2b4253b2ad7e85d70b3402b2a5526d2e1029b52fbe48917dfb81",
+    "mechanics-gate-a-repair-02.prompt.txt": "758dd9d2977019d572a4e6cd4e259b599e2194c7977d6ce63314212ffc4df0d7",
+    "mechanics-gate-a-repair-02.usage.json": "3260bd94efc63301a95eb252509ec0a2712514934b1bb664dc72606d47053d11",
+    "mechanics-gate-a-repair-02.attestation.json": "fbfb6e11b3a7655db1499a2f5424f39dfc899c939bd1d369ff6138d25c2708c4",
+    "mechanics-gate-a-repair-02.output.txt": "8ee6af53445578d759a7a94f075852a748550841b1d12b72004cbd8bc0dc862b"
+  },
+  "wheel": {
+    "path": "/tmp/traitorsim-gate-a-wheel-02/traitorsim-0.1.0-py3-none-any.whl",
+    "sha256": "42117ce876225703354bfb485b295bab61d8582bc6c65f9c74449e2decab3280"
+  },
+  "acceptance_limits": [
+    "Gate A freezes the versioned contract and validation surface only.",
+    "GameEngineAsync is not yet compliant; Gate B remains mandatory.",
+    "Initial Gate A immutability behavior lacks strict RED provenance because its test was added after implementation; correctness was independently verified, but this is not claimed as strict TDD evidence.",
+    "No source was pushed, deployed, or copied into the live Dockerhost checkout."
+  ]
+}

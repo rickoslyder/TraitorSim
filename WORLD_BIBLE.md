@@ -5,83 +5,156 @@
 
 ## **Game Mechanics and Rulebook**
 
-### Core Game Structure
+The executable mechanics authority is the versioned contract in
+`src/traitorsim/rulesets/`. This section explains that contract for writers and
+designers. It uses the following evidence order: official broadcaster material;
+episode-level secondary records where broadcasters omit production details; then
+project intent. Public explainers are not a complete production rulebook, so an
+undocumented point remains qualified rather than being promoted to a universal rule.
 
-The Traitors is a psychological reality competition where players are divided into two roles: **Traitors** (a secret minority) and **Faithfuls** (the majority) [1]. The game operates on a dual-elimination system where Traitors secretly "murder" Faithfuls each night, while all players vote to "banish" suspected Traitors at daily Round Tables [2].
+### 1. Format invariants
 
-Initial Traitor selection occurs before gameplay begins, with contestants hand-picked by the host without the knowledge of other players [2]. Production typically ensures diversity in the initial Traitor group, maintaining at least one male and one female Traitor, and usually including a person of color [3]. The total number of Traitors is never revealed to Faithfuls and can change through banishment or recruitment [1].
+- Contestants have hidden **Faithful** or **Traitor** roles. The number and identities
+  of Traitors are not public contestant knowledge and may change through recruitment.
+- Living Traitors know their living teammates and decide collaboratively in private.
+  An ordinary murder target must be an alive Faithful. The outcome is discovered at
+  the following breakfast.
+- Missions collaboratively build the shared prize fund. A Traitor may perform poorly
+  as a person, but role-conditioned mission sabotage is not a canonical objective.
+- Public social play and Round Table deliberation precede private written ballots.
+  Ballots are then revealed publicly and sequentially with explanations.
+- An ordinary banishment normally reveals whether the banished contestant was a
+  Faithful or Traitor. A Shield protects against its designated murder cycle, not
+  against banishment; acquisition and visibility are versioned.
+- Recruitment is a host/director-triggered alternative night path, not an automatic
+  consequence of every Traitor banishment. Its offer type and accept/decline outcomes
+  must be versioned.
+- Arithmetic parity is strategic leverage, not a broadcast-format win event. A
+  timeout cannot invent a winner. The winner is resolved only after a valid finale
+  end condition: any remaining Traitor wins the fund; otherwise surviving Faithfuls
+  share it.
+- Public, individual-contestant, Traitor-team, host, and audience knowledge are
+  separate views. Narrative convenience must not leak host/audience truth to players.
 
-### Daily Gameplay Cycle
+Official baseline: BBC, “How The Traitors works”
+https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works
+and Peacock, “The Traitors game rules”
+https://www.peacocktv.com/blog/the-traitors-game-rules.
 
-Each game day follows a structured rhythm [4]:
+### 2. `uk_s3` annex (contract version 1.0.0)
 
-**Morning Reveal**: Players gather to discover which Faithful was murdered overnight. The murdered contestant does not appear at the castle, creating immediate tension and paranoia [2].
+**Identity, roster, and prize**
 
-**Mission Phase**: The group participates in mental and physical challenges designed to add money to the prize pot, which can reach up to £120,000 [5][6]. Missions serve dual purposes: building the financial prize and providing respites from strategic gameplay [5].
+- This annex models UK civilian Series 3, not a timeless `UK` preset.
+- The active roster is 22 contestants after the opening-train twist, which is modeled
+  separately. This season has three initial Traitors; “exactly three” is not a global
+  UK invariant.
+- Currency is GBP. The prize starts no lower than £0 and has an advertised ceiling of
+  £120,000. BBC Series 3 pack:
+  https://www.bbc.co.uk/mediacentre/mediapacks/the-traitors-series-3-claudia-winkleman
+- Opening/twist sequence evidence is episode-level and therefore secondary:
+  https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)_series_3
 
-**Round Table**: Players engage in heated discussions and confrontations about suspected Traitors [2]. Following debate, each player privately votes to banish one contestant. The player with the most votes is immediately banished and must reveal whether they are a Traitor or Faithful [1].
+**Opening and normal phase order**
 
-**Murder Phase**: After the Round Table, surviving Traitors meet in secret to select a Faithful to eliminate [2].
+- There is no Day-1 Round Table. The separately modeled train beat, host role
+  selection, and opening mission lead to the first Turret. The first Turret murder is
+  resolved before the first normal breakfast.
+- A normal cycle is: **breakfast → mission → public social/deliberation → Round Table
+  → Turret**. Opening, recruitment night, Seer/final transition, and finale are
+  explicit overrides; the engine may not silently skip or reorder phases.
 
-### Special Mechanics
+**Round Table and ties**
 
-**Shields**: Mission winners can earn Shields that protect from the next murder attempt, but NOT from banishment votes [2]. In UK/US versions (Season 2+), shields are won through direct mission competition rather than random Armoury draws. Shield holders typically keep possession secret to prevent Traitors from selecting alternative targets [7].
+- Ordinary ballots are private and written; reveal/explanation is public and
+  sequential. Ordinary banishment reveals role. UK S3 final-stage banishments do not.
+  BBC’s finale report documents the UK S3 non-reveal and Seer:
+  https://www.bbc.com/news/articles/c8xqgr44nd7o
+- A highest-tally tie triggers a runoff whose targets are only the tied contestants.
+  `uk_s3` records the runoff voters as alive non-tied contestants and resolves a
+  second deadlock randomly among the contestants still tied. **Confidence: medium.**
+  This ladder comes from the secondary UK format record
+  https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series), not a published BBC
+  production rulebook, and must not be generalized to another ruleset.
 
-**Regional Shield Variant**: In the Australian version, Shields provide enhanced protection against BOTH murder AND banishment—the only version with this rule.
+**Shields, murder, and recruitment**
 
-**Seer Power** (UK Series 3+, US Season 3+): A late-game power that allows one player to privately confirm another contestant's true role (Traitor or Faithful). Won through mission performance, the Seer meets privately with their chosen target who must reveal their role truthfully. However, both players can fabricate any narrative about what happened afterward to other contestants. This power replaced the Dagger in UK/US versions [19].
+- A mission may produce zero, one, or many Shield holders. Every grant records public
+  or private visibility independently, protects only from murder, and expires after
+  its designated murder cycle.
+- All living Traitors know one another, deliberate collaboratively, and may target
+  only an alive Faithful; Shield resolution occurs after the team decision.
+- Standard recruitment is director-triggered and replaces ordinary murder. Acceptance
+  converts the target immediately and refreshes team knowledge; decline leaves the
+  target Faithful. The contract resolves either outcome with no ordinary murder.
+  **Confidence on the declined-offer/no-murder edge: medium** because the BBC says the
+  recruit must agree but does not publish that night-resolution sentence verbatim.
+- A sole-Traitor ultimatum is “join or die.” Acceptance converts the target and the new
+  pair may murder one other alive Faithful; decline immediately murders the recruitment
+  target with no additional murder. These edge details use the secondary UK format
+  record above and are not assumed for other territories.
 
-**Dagger** (International versions only): Grants double voting power at the next Round Table. Used in Canada, France, Netherlands, Norway, and other European versions, but notably ABSENT from UK and US versions. When available, typically offered as a choice: mission winner picks Shield OR Dagger (not both).
+**Seer and final stage**
 
-**Recruitment**: When a Traitor is banished, remaining Traitors may recruit a Faithful to join them instead of committing a murder that night [1][8]. Face-to-face recruitment occurs when only one Traitor remains—the approached Faithful must either accept (becoming a Traitor) or decline (resulting in immediate murder) [8]. Recruited players become Traitors for the remainder of their time in the game [1].
+- The highest individual earner in the relevant mission is only the Seer candidate.
+  The power vests if that candidate survives the relevant banishment. It permits one
+  private, truthful role reveal from one selected contestant to the Seer; public
+  accounts afterward may be false. No ordinary murder follows, and play transitions
+  to the no-murder final sequence.
+- The target final-stage roster is four, after the final Round Table, and the minimum
+  roster is two. Above that minimum, players repeatedly choose **End** or **Banish**.
+  End must be unanimous; Banish causes a private ballot followed by sequential public
+  reveal, then the loop repeats only while the roster remains above two. Reaching the
+  minimum roster automatically ends the game. There is no murder and no role reveal
+  on these banishments.
+- No winner exists before either valid end condition: unanimous End above the minimum,
+  or automatic termination when the minimum roster is reached. Arithmetic parity is
+  not terminal, and a timeout records an unresolved game. Peacock’s official explainer
+  corroborates the shared final-four End/Banish structure:
+  https://www.peacocktv.com/blog/how-the-traitors-finale-works
 
-**No Murder Rule**: When a Traitor is banished, no murder occurs that night if recruitment is exercised [9]. At final five, production typically prevents murders to ensure proper endgame structure [3].
+**Capabilities and knowledge**
 
-**Death List / On Trial** (Optional mechanic): When Traitors have been "too efficient at murdering," this mechanic restricts their choices. Traitors must pre-select 3-4 murder candidates during their Tower visit—only these nominees can be murdered that night. Shield still protects even if On Trial. Traitors can nominate themselves for strategic complexity. Used in: US, Australia, UK, Canada, Netherlands, Norway.
+- Dagger is disabled and absent from `uk_s3`. That does not make it fictional:
+  Peacock officially documents the Dagger in US Season 4 at
+  https://www.peacocktv.com/blog/dagger-twist-on-the-traitors-explained.
+- Public sees no living roles. A contestant knows their own role plus valid reveal and
+  private-power results. Traitors additionally know living teammates. Host and audience
+  may hold complete ground truth, but those remain distinct projections.
 
-**Recruitment Variants**:
-- **Standard** (UK/Dutch/US): Faithful can decline; declined recruitment wastes the night (no murder)
-- **Ultimatum** (UK Series 1+): Last Traitor offers "join or die"—declining means immediate murder
-- **Blackmail** (Norway): Forced recruitment with no option to decline
+### 3. Versioned regional/season deltas
 
-### Endgame Protocol
+- **UK Traitor count:** “three initial Traitors” is season-specific. The wider UK
+  format record describes at least three; Series 2 added a fourth by opening-night
+  recruitment, and later seasons use additional twists.
+- **UK/US Shields:** murder-only protection is the baseline, but count, acquisition,
+  duration, and visibility vary by mission and season. Multiple simultaneous holders
+  are valid.
+- **Australia Series 1:** the Enhanced Shield also protected from banishment. Do not
+  transfer that scope to UK/US contracts.
+- **UK/US Series/Season 3:** Seer and final-day role non-reveal are versioned late-game
+  rules, not a universal “2025 rule.” NBC’s US S3 account is
+  https://www.nbc.com/nbc-insider/the-traitors-who-won-season-3-finale-recap.
+- **US Season 4:** Dagger is a legitimate double-vote capability, time-limited and not
+  usable in the finale; it did not get “replaced” by Seer.
+- Countback, blackmail, enhanced-Shield, and dilemma endgames require their own sourced
+  contracts. They are not defaults inherited by `uk_s3`.
 
-When only four players remain, they participate in a final challenge followed by a critical vote [2]. Each player chooses either "End Game" or "Banish Again." A unanimous "End Game" vote concludes the competition immediately [2]. If consensus isn't reached, another banishment vote occurs before repeating the choice between ending or continuing [2].
+### 4. Unverified production tendencies
 
-**Victory Conditions**:
-- If all remaining players at game end are Faithfuls, they equally share the prize money [1][2]
-- If any Traitors remain, they take the entire prize pot [2]
+The following may inform a Director’s dramatic preference but are not hard mechanics:
 
-Production maintains at least two Traitors at final six to ensure compelling endgame drama [3].
-
-**2025 Rule Change**: In the latest seasons, eliminated endgame players NO LONGER reveal their role (Traitor or Faithful). This forces remaining contestants to rely purely on intuition and prior observations when deciding whether to End Game or continue banishing. Previously, seeing eliminations reveal "I was a Faithful" helped remaining players gauge remaining Traitor count.
-
-**International Endgame Variants**:
-- **Vote to End** (UK/US standard): Unanimous vote required to end game. If anyone votes "Banish Again," another Round Table occurs.
-- **Traitor's Dilemma** (Australia Season 2): If final players are both Traitors, they play Share/Steal between themselves before prize division.
-- **Prisoner's Dilemma** (Netherlands original format): ALL finalists (Traitors and Faithfuls) participate in Share/Steal mechanic affecting prize distribution.
-
-**Tie-Breaking Procedures** (when Round Table votes are tied):
-- **Revote** (UK/US default): New vote with ONLY tied players eligible. Original voters can switch allegiances.
-- **Countback** (Netherlands/some international): Player with most cumulative votes across entire season is eliminated.
-- **Random Draw** (fallback): If tie persists after revote, random selection occurs. Rarely used in production.
-
-### Regional Rule Summary
-
-| Region | Players | Traitors | Dagger | Seer | Shield Power | Recruitment | Endgame |
-|--------|---------|----------|--------|------|--------------|-------------|---------|
-| **UK** | 22-25 | 3 | No | Yes (S3+) | Murder only | Standard/Ultimatum | Vote to End |
-| **US** | 20-23 | 3-4 | No | Yes (S3+) | Murder only | Standard | Vote to End |
-| **Australia** | 20-24 | 3-4 | Rare | No | Murder + Banishment | Standard | Traitor's Dilemma |
-| **Canada** | 20 | 3 | Yes | No | Murder only | Ultimatum | Vote to End |
-| **Netherlands** | 20 | 3 | Yes | No | Murder only | Standard | Prisoner's Dilemma |
-| **Norway** | 20 | 3 | Yes | No | Murder only | Blackmail | Vote to End |
-
-**Key Differences**:
-- UK/US use Seer power instead of Dagger for late-game mechanics
-- Australia has most powerful Shield (blocks both murder AND banishment)
-- Netherlands/Norway allow Dagger but have different endgame dynamics
-- UK always uses exactly 3 Traitors; US and Australia may use 4 in larger casts
+- Production may offer recruitment when Traitor numbers become low; there is no
+  verified rule requiring two Traitors at final six.
+- Murders may stop late to produce a desired finale roster, but no public universal
+  “no murder after final five” rule was found. `uk_s3` stops ordinary murder only at
+  the sourced Seer/final transition.
+- On Trial, Death List, murder-in-plain-sight, and Secret Traitor beats are optional,
+  season-specific twists and require explicit overrides.
+- Host/producer casting choices and diversity aims are production practice, not
+  mechanical constraints. The former mandatory gender/ethnicity claim is unsupported.
+- Netherlands countback and some reported dilemma/blackmail details remain outside this
+  pass until primary or sufficiently strong territory-specific evidence is captured.
 
 ***
 
@@ -242,25 +315,21 @@ Personas should reflect contemporary UK reality TV culture [15][17]. Recent seas
 
 ### The Host/Director Role
 
-The host (in official versions, Claudia Winkleman) serves as game orchestrator, maintaining Gothic dramatic tension through presentation style and twist introduction [2][14]. In simulation, a Director Agent must:
+The host (in official versions, Claudia Winkleman) presents the game and its twists [2][14]. In simulation, the Director Agent is a narrative participant, not an alternate rules engine. It must:
 
-**Maintain Game Balance**: Ensure at least two Traitors survive to final six [3]. Monitor Faithful/Traitor ratio and introduce recruitment opportunities or strategic twists to prevent early Traitor elimination.
+**Obey the selected ruleset**: Request only twists and phase overrides permitted by the loaded contract. `uk_s3` recruitment is director-triggered, but no balance target guarantees a minimum number of Traitors at any roster size.
 
-**Trigger Twists**: Introduce shields, special recruitment scenarios, or surprise mission formats when gameplay becomes predictable or one-sided [2][7].
+**Preserve rule ownership**: The Director may propose a Shield opportunity, recruitment offer, or other configured twist; the authoritative engine validates and resolves it. The Director cannot add a Dagger, infer a winner, alter role knowledge, or skip a required phase through narration.
 
-**Summarize Key Moments**: After each Round Table, the Director Agent should generate narrative summaries capturing: most compelling arguments, shifting alliances, emotional peaks, and strategic miscalculations [2].
+**Summarize Key Moments**: After each Round Table, generate narrative summaries capturing compelling arguments, shifting alliances, emotional peaks, and strategic miscalculations without leaking information unavailable to the selected knowledge view [2].
 
-**Manage Pacing**: Ensure missions provide strategic value beyond money-building [5]. Design challenges that reveal character, force difficult choices (e.g., shields vs. money), and create bonding or conflict opportunities.
+**Manage Pacing**: Use missions to build the shared pot and create character-revealing choices. Do not assign role-conditioned sabotage or silently change prize, Shield, or finale mechanics.
 
-**Enforce Cardinal Rules**: Traitors must never directly reveal their identity to Faithfuls [19]. Recruitment offers are the only exception, occurring in controlled scenarios [8].
+**Respect hidden roles**: Public and contestant-facing narration may reveal a role only when the authoritative rules event does. Recruitment and Seer meetings use their explicit private knowledge views.
 
 ### Twist Timing Guidelines
 
-**Early Game (Days 1-4)**: Establish baseline dynamics; minimal interference. Allow natural alliance formation and initial strategic patterns to emerge.
-
-**Mid Game (Days 5-8)**: Introduce shields, special missions with moral dilemmas, or recruitment opportunities when Traitor numbers drop to one or two [1][20].
-
-**Late Game (Days 9+)**: Maintain tension through final mission stakes, potential surprise returns (though rare), and ensure final four setup allows for dramatic endgame [2][3].
+Timing is contract-driven. General “early/mid/late” pacing notes are creative tendencies only: they cannot trigger mechanics by day number, force recruitment when Traitors are low, guarantee a final-four path, or override `uk_s3`'s opening, Seer, and final-stage transitions.
 
 ### Narrative Documentation
 

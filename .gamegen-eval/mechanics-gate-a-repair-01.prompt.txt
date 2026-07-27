@@ -1,0 +1,50 @@
+# TraitorSim Gate A repair 01 — minimum-roster valid end
+
+You are the sole source writer for this bounded repair. Do not launch any nested model/provider process. Do not commit, push, deploy, install packages, access credentials, or use the network.
+
+Workdir: `/home/hermes/projects/TraitorSim-mechanics-20260726-03`
+Base production commit remains `7e6d51169e9fec32281a91a735b91721e6130ff8`; the current uncommitted candidate is the accepted-attribution Gate A output. Read the existing candidate and preserve all valid work.
+
+## Concrete blocker found by independent review
+The candidate sets:
+- `winner.determined_only_after = "valid_unanimous_end"`
+- `finale.minimum_roster = 2`
+
+This is internally incomplete/wrong. The End-vs-Banish loop can reduce the roster to two. At the configured minimum roster no further banishment is possible; reaching that minimum is itself a valid terminal condition. Winner resolution must occur after either:
+1. unanimous End above the minimum roster; or
+2. automatic termination when the minimum roster is reached.
+
+Arithmetic parity must remain non-terminal. No winner may exist before one of those valid terminal conditions.
+
+## Strict TDD
+1. FIRST add one focused failing test to `tests/test_rulesets_uk_s3.py` asserting both valid terminal conditions and automatic minimum-roster termination. Run only that test and record the expected RED caused by missing candidate fields/old winner value.
+2. THEN minimally update the JSON contract and validator to make it pass.
+3. Update the relevant World Bible finale wording to match.
+4. Add representative validator corruptions proving it rejects removal/change of the minimum-roster terminal rule and rejects a winner policy that allows only unanimous End.
+5. Run focused and selected core tests.
+
+Suggested unambiguous contract shape (you may improve names, but keep semantics explicit):
+- `winner.determined_only_after = "valid_end_condition"`
+- `finale.valid_end_conditions = ["unanimous_end", "minimum_roster_reached"]`
+- `finale.minimum_roster_termination = "automatic"`
+- `finale.end_vote_available_above_minimum = true`
+
+Do not add a runtime resolver in Gate A.
+
+## Exact write allowlist
+- `WORLD_BIBLE.md`
+- `src/traitorsim/core/rulesets.py`
+- `src/traitorsim/rulesets/uk_s3.json`
+- `tests/test_rulesets_uk_s3.py`
+
+Everything else is read-only, including `ARCHITECTURE.md`, `pyproject.toml`, and `.gamegen-eval/` evidence.
+
+## Verification
+- focused new test RED then GREEN;
+- `python -m pytest tests/test_rulesets_uk_s3.py -q`
+- `python -m pytest tests/test_game_state.py tests/test_voting.py tests/test_world_projection.py -q`
+- `python -m compileall -q src/traitorsim/core/rulesets.py src/traitorsim/rulesets`
+- `git diff --check`
+- `git status --short`
+
+Return exact RED reason, final counts, changed paths, and confirmation that no nested provider or out-of-allowlist write occurred.

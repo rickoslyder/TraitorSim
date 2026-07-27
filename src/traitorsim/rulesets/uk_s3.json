@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "identity": {
+    "id": "uk_s3",
+    "version": "1.0.0",
+    "territory": "UK",
+    "series": 3
+  },
+  "roster": {
+    "active_contestants": 22,
+    "initial_traitors": 3,
+    "initial_traitors_scope": "this_season_only",
+    "opening_train_twist": "separately_modelled_before_active_roster"
+  },
+  "prize": {
+    "currency": "GBP",
+    "minimum": 0,
+    "ceiling": 120000
+  },
+  "opening": {
+    "day_1_round_table": false,
+    "sequence": [
+      "opening_train_twist",
+      "host_role_selection",
+      "opening_mission",
+      "turret"
+    ],
+    "first_turret_murder_before_normal_breakfast": true
+  },
+  "normal_cycle": {
+    "phases": [
+      "breakfast",
+      "mission",
+      "public_social_deliberation",
+      "round_table",
+      "turret"
+    ],
+    "twist_overrides_must_be_explicit": true,
+    "twist_overrides": [
+      "opening",
+      "recruitment_night",
+      "seer_final_transition",
+      "finale"
+    ]
+  },
+  "round_table": {
+    "deliberation": "public",
+    "ordinary_ballot": "private_written",
+    "reveal": {
+      "visibility": "public",
+      "order": "sequential",
+      "explanation_required": true
+    },
+    "tie": {
+      "runoff_targets": "highest_tied_contestants_only",
+      "runoff_voters": "alive_non_tied_contestants",
+      "second_deadlock": "random_among_still_tied",
+      "confidence": "medium",
+      "provenance": "secondary_uk_format_record",
+      "not_universal": true
+    },
+    "ordinary_banishment_role_reveal": true,
+    "final_stage_banishment_role_reveal": false
+  },
+  "shields": {
+    "holders": {
+      "minimum": 0,
+      "maximum": 22
+    },
+    "protection": ["murder"],
+    "protects_from_banishment": false,
+    "visibility": "per_grant",
+    "allowed_grant_visibility": ["public", "private"],
+    "expiry": "after_designated_murder_cycle"
+  },
+  "murder": {
+    "decision": "collaborative_traitor_team",
+    "traitors_know_teammates": true,
+    "eligible_targets": "alive_faithful_only",
+    "shield_resolution_required": true
+  },
+  "recruitment": {
+    "director_triggered": true,
+    "automatic_after_traitor_banishment": false,
+    "eligible_target": "alive_faithful",
+    "standard": {
+      "offer": "seduction",
+      "accept": "becomes_traitor",
+      "decline": "remains_faithful",
+      "ordinary_murder_replaced": true,
+      "accept_night_resolution": "no_ordinary_murder",
+      "decline_night_resolution": "no_ordinary_murder",
+      "decline_confidence": "medium"
+    },
+    "sole_traitor_ultimatum": {
+      "offer": "join_or_die",
+      "accept": "becomes_traitor",
+      "decline": "recruitment_target_murdered_immediately",
+      "ordinary_murder_replaced": true,
+      "accept_night_resolution": "traitor_pair_may_murder_one_other_alive_faithful",
+      "decline_night_resolution": "no_additional_murder"
+    },
+    "role_transition_timing": "on_acceptance",
+    "team_knowledge_refresh": "immediate"
+  },
+  "seer": {
+    "enabled": true,
+    "candidate": "relevant_mission_highest_individual_earner",
+    "vesting_condition": "candidate_survives_relevant_banishment",
+    "uses": 1,
+    "reveal": "one_target_true_role_privately_to_seer",
+    "target_must_answer_truthfully": true,
+    "public_account_may_be_false": true,
+    "ordinary_murder_after_reveal": false,
+    "transition": "no_murder_final_sequence"
+  },
+  "missions": {
+    "shared_prize_building": true,
+    "role_conditioned_sabotage": false,
+    "poor_performance_can_be_personal": true
+  },
+  "winner": {
+    "arithmetic_parity": "not_terminal",
+    "timeout": "unresolved_not_inferred",
+    "determined_only_after": "valid_end_condition",
+    "after_valid_end": {
+      "any_traitor_remains": "traitors_win_prize",
+      "no_traitor_remains": "surviving_faithful_share_prize"
+    }
+  },
+  "finale": {
+    "entry": "after_final_round_table_at_target_roster",
+    "target_roster": 4,
+    "minimum_roster": 2,
+    "valid_end_conditions": ["unanimous_end", "minimum_roster_reached"],
+    "minimum_roster_termination": "automatic",
+    "end_vote_available_above_minimum": true,
+    "decision_options": ["end", "banish"],
+    "end_requires": "unanimous_end",
+    "banish_vote": "private_ballot_then_public_sequential_reveal",
+    "loop": "repeat_end_or_banish_after_each_banishment_above_minimum",
+    "murder_allowed": false,
+    "banishment_role_reveal": false,
+    "winner_before_valid_end": null
+  },
+  "knowledge_views": {
+    "public": {
+      "living_roles": "hidden"
+    },
+    "contestant": {
+      "own_role": "known",
+      "other_roles": "revealed_events_and_private_powers_only"
+    },
+    "traitor_team": {
+      "living_teammates": "known"
+    },
+    "host": {
+      "ground_truth": "complete"
+    },
+    "audience": {
+      "ground_truth": "complete_broadcast_view"
+    }
+  },
+  "capabilities": {
+    "dagger": {
+      "enabled": false,
+      "uk_s3_status": "absent",
+      "legitimate_elsewhere": true,
+      "documented_example": "us_s4",
+      "not_fabricated": true
+    }
+  },
+  "provenance": {
+    "hierarchy": [
+      "official_broadcaster",
+      "episode_level_secondary",
+      "project_intent"
+    ],
+    "sources": [
+      {
+        "authority": "BBC",
+        "confidence": "high",
+        "supports": "core UK format, role reveal, recruitment, prize objective",
+        "url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works"
+      },
+      {
+        "authority": "BBC Media Centre",
+        "confidence": "high",
+        "supports": "UK Series 3 identity and GBP 120000 ceiling",
+        "url": "https://www.bbc.co.uk/mediacentre/mediapacks/the-traitors-series-3-claudia-winkleman"
+      },
+      {
+        "authority": "BBC News",
+        "confidence": "high",
+        "supports": "UK Series 3 Seer and final role non-reveal",
+        "url": "https://www.bbc.com/news/articles/c8xqgr44nd7o"
+      },
+      {
+        "authority": "Peacock",
+        "confidence": "high_for_shared_format_not_uk_specific",
+        "supports": "final four End versus Banish structure",
+        "url": "https://www.peacocktv.com/blog/how-the-traitors-finale-works"
+      },
+      {
+        "authority": "Peacock",
+        "confidence": "high",
+        "supports": "Dagger as legitimate US Series 4 capability",
+        "url": "https://www.peacocktv.com/blog/dagger-twist-on-the-traitors-explained"
+      },
+      {
+        "authority": "Wikipedia UK series format",
+        "confidence": "medium",
+        "supports": "UK runoff, second deadlock, sole-Traitor ultimatum and season sequence",
+        "url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)"
+      }
+    ],
+    "unresolved": [
+      "No public UK S3 production rulebook establishes every tie-voter edge case.",
+      "Standard recruitment decline causing no murder is not stated verbatim by the BBC.",
+      "Late-game murder stopping is represented only where the UK S3 Seer sequence establishes it."
+    ]
+  }
+}

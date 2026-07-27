@@ -1,0 +1,30 @@
+Formatting-only repair completed in:
+
+`/home/hermes/projects/TraitorSim-mechanics-20260726-03/tests/test_rulesets_uk_s3.py`
+
+Black:
+- `python -m black tests/test_rulesets_uk_s3.py`
+- Exit 0: `1 file reformatted.`
+
+Verification:
+- `python -m black --check tests/test_rulesets_uk_s3.py`
+  - Exit 0: `1 file would be left unchanged.`
+- `python -m ruff check tests/test_rulesets_uk_s3.py`
+  - Exit 0: `All checks passed!`
+- `python -m pytest tests/test_rulesets_uk_s3.py -q`
+  - Exit 0: `19 passed in 0.11s`
+- `git diff --check`
+  - Exit 0, no output.
+- `git status --short`
+  - Exit 0:
+    ```text
+     M ARCHITECTURE.md
+     M WORLD_BIBLE.md
+     M pyproject.toml
+    ?? .gamegen-eval/
+    ?? src/traitorsim/core/rulesets.py
+    ?? src/traitorsim/rulesets/
+    ?? tests/test_rulesets_uk_s3.py
+    ```
+
+Only the allowlisted test file was passed to Black. I made no semantic or assertion edits, took no out-of-allowlist write action, and did not launch a nested model/provider, commit, push, deploy, install, access credentials, or use the network.

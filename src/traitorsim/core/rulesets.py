@@ -1,0 +1,404 @@
+"""Small standard-library loader and validator for bundled mechanics contracts."""
+
+from __future__ import annotations
+
+import json
+from importlib import resources
+from types import MappingProxyType
+from typing import Any, Mapping, Sequence
+
+Ruleset = Mapping[str, Any]
+
+_EXPECTED_IDENTITY = {
+    "id": "uk_s3",
+    "version": "1.0.0",
+    "territory": "UK",
+    "series": 3,
+}
+_EXPECTED_PHASES = (
+    "breakfast",
+    "mission",
+    "public_social_deliberation",
+    "round_table",
+    "turret",
+)
+_REQUIRED_SECTIONS = (
+    "identity",
+    "roster",
+    "prize",
+    "opening",
+    "normal_cycle",
+    "round_table",
+    "shields",
+    "murder",
+    "recruitment",
+    "seer",
+    "missions",
+    "winner",
+    "finale",
+    "knowledge_views",
+    "capabilities",
+    "provenance",
+)
+
+
+class RulesetError(ValueError):
+    """Raised when a ruleset cannot be resolved or is invalid."""
+
+
+def _freeze(value: Any) -> Any:
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
+def _section(contract: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    value = contract.get(name)
+    if not isinstance(value, Mapping):
+        raise RulesetError(f"Malformed schema: {name!r} must be an object")
+    return value
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RulesetError(message)
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _integer(value: Any, name: str) -> int:
+    if not _is_int(value):
+        raise RulesetError(f"{name} must be an integer")
+    return value
+
+
+def _number(value: Any, name: str) -> int | float:
+    if not _is_number(value):
+        raise RulesetError(f"{name} must be numeric")
+    return value
+
+
+def validate_ruleset(contract: object) -> None:
+    """Validate the frozen ``uk_s3`` schema and its cross-field invariants."""
+    if not isinstance(contract, Mapping):
+        raise RulesetError("Malformed schema: ruleset root must be an object")
+    if (
+        type(contract.get("schema_version")) is not int
+        or contract["schema_version"] != 1
+    ):
+        raise RulesetError("Malformed schema: schema_version must be integer 1")
+    for name in _REQUIRED_SECTIONS:
+        _section(contract, name)
+
+    identity = _section(contract, "identity")
+    _require(dict(identity) == _EXPECTED_IDENTITY, "Wrong ruleset identity or version")
+
+    roster = _section(contract, "roster")
+    active = _integer(roster.get("active_contestants"), "active contestant count")
+    traitors = _integer(roster.get("initial_traitors"), "initial Traitor count")
+    _require(active > 0, "active contestant count must be positive")
+    _require(
+        0 < traitors <= active,
+        "initial Traitor count must be positive and fit the roster",
+    )
+    _require(active == 22 and traitors == 3, "uk_s3 roster identity is fixed")
+    _require(
+        roster.get("initial_traitors_scope") == "this_season_only",
+        "initial Traitor count must remain season-scoped",
+    )
+    _require(
+        roster.get("opening_train_twist") == "separately_modelled_before_active_roster",
+        "opening train twist must be separately modelled",
+    )
+
+    prize = _section(contract, "prize")
+    minimum = _number(prize.get("minimum"), "prize minimum")
+    ceiling = _number(prize.get("ceiling"), "prize ceiling")
+    _require(prize.get("currency") == "GBP", "uk_s3 currency must be GBP")
+    _require(minimum >= 0, "prize minimum cannot be negative")
+    _require(ceiling >= 0, "prize ceiling cannot be negative")
+    _require(minimum <= ceiling == 120000, "uk_s3 prize bounds are inconsistent")
+
+    opening = _section(contract, "opening")
+    _require(
+        opening.get("day_1_round_table") is False, "uk_s3 has no Day-1 Round Table"
+    )
+    _require(
+        tuple(opening.get("sequence", ()))
+        == ("opening_train_twist", "host_role_selection", "opening_mission", "turret"),
+        "invalid opening phase names or order",
+    )
+    _require(
+        opening.get("first_turret_murder_before_normal_breakfast") is True,
+        "first Turret murder must precede normal breakfast",
+    )
+
+    normal_cycle = _section(contract, "normal_cycle")
+    phases = normal_cycle.get("phases")
+    if not isinstance(phases, Sequence) or isinstance(phases, (str, bytes)):
+        raise RulesetError("normal phases must be an array")
+    _require(tuple(phases) == _EXPECTED_PHASES, "invalid normal phase names or order")
+    _require(
+        normal_cycle.get("twist_overrides_must_be_explicit") is True,
+        "twist overrides must be explicit",
+    )
+    _require(
+        tuple(normal_cycle.get("twist_overrides", ()))
+        == ("opening", "recruitment_night", "seer_final_transition", "finale"),
+        "invalid explicit twist overrides",
+    )
+
+    round_table = _section(contract, "round_table")
+    reveal = _section(round_table, "reveal")
+    tie = _section(round_table, "tie")
+    _require(
+        round_table.get("deliberation") == "public",
+        "Round Table must deliberate publicly",
+    )
+    _require(
+        round_table.get("ordinary_ballot") == "private_written",
+        "ordinary ballots must be private",
+    )
+    _require(
+        reveal.get("visibility") == "public"
+        and reveal.get("order") == "sequential"
+        and reveal.get("explanation_required") is True,
+        "ordinary vote reveal settings are inconsistent",
+    )
+    _require(
+        tie.get("runoff_targets") == "highest_tied_contestants_only"
+        and tie.get("runoff_voters") == "alive_non_tied_contestants"
+        and tie.get("second_deadlock") == "random_among_still_tied"
+        and tie.get("confidence") == "medium"
+        and tie.get("provenance") == "secondary_uk_format_record"
+        and tie.get("not_universal") is True,
+        "uk_s3 tie policy or confidence is invalid",
+    )
+    _require(
+        round_table.get("ordinary_banishment_role_reveal") is True,
+        "ordinary banishments must reveal role",
+    )
+    _require(
+        round_table.get("final_stage_banishment_role_reveal") is False,
+        "UK S3 final-stage banishments cannot reveal role",
+    )
+
+    shields = _section(contract, "shields")
+    holders = _section(shields, "holders")
+    shield_min = _integer(holders.get("minimum"), "Shield holder minimum")
+    shield_max = _integer(holders.get("maximum"), "Shield holder maximum")
+    _require(
+        0 <= shield_min <= shield_max <= active,
+        "impossible Shield holder cardinality",
+    )
+    _require(shield_min == 0, "Shield cardinality must permit zero holders")
+    _require(
+        tuple(shields.get("protection", ())) == ("murder",), "Shield is murder-only"
+    )
+    _require(
+        shields.get("protects_from_banishment") is False,
+        "Shield cannot block banishment",
+    )
+    _require(
+        shields.get("visibility") == "per_grant"
+        and set(shields.get("allowed_grant_visibility", ())) == {"public", "private"},
+        "Shield visibility must be recorded per grant",
+    )
+    _require(
+        shields.get("expiry") == "after_designated_murder_cycle",
+        "Shield expiry must name its designated murder cycle",
+    )
+
+    murder = _section(contract, "murder")
+    _require(
+        murder.get("decision") == "collaborative_traitor_team"
+        and murder.get("traitors_know_teammates") is True
+        and murder.get("eligible_targets") == "alive_faithful_only"
+        and murder.get("shield_resolution_required") is True,
+        "murder collaboration, knowledge, target, or protection policy is invalid",
+    )
+
+    recruitment = _section(contract, "recruitment")
+    standard = _section(recruitment, "standard")
+    ultimatum = _section(recruitment, "sole_traitor_ultimatum")
+    _require(
+        recruitment.get("director_triggered") is True
+        and recruitment.get("automatic_after_traitor_banishment") is False,
+        "recruitment must be director-triggered rather than automatic",
+    )
+    _require(
+        recruitment.get("eligible_target") == "alive_faithful"
+        and recruitment.get("role_transition_timing") == "on_acceptance"
+        and recruitment.get("team_knowledge_refresh") == "immediate"
+        and standard.get("offer") == "seduction"
+        and standard.get("accept") == "becomes_traitor"
+        and standard.get("decline") == "remains_faithful"
+        and standard.get("decline_confidence") == "medium"
+        and standard.get("ordinary_murder_replaced") is True
+        and standard.get("accept_night_resolution") == "no_ordinary_murder"
+        and standard.get("decline_night_resolution") == "no_ordinary_murder",
+        "standard recruitment night replacement is inconsistent",
+    )
+    _require(
+        ultimatum.get("offer") == "join_or_die"
+        and ultimatum.get("accept") == "becomes_traitor"
+        and ultimatum.get("ordinary_murder_replaced") is True
+        and ultimatum.get("decline") == "recruitment_target_murdered_immediately"
+        and ultimatum.get("accept_night_resolution")
+        == "traitor_pair_may_murder_one_other_alive_faithful"
+        and ultimatum.get("decline_night_resolution") == "no_additional_murder",
+        "sole-Traitor ultimatum resolution is inconsistent",
+    )
+
+    seer = _section(contract, "seer")
+    _require(
+        seer.get("enabled") is True
+        and seer.get("candidate") == "relevant_mission_highest_individual_earner"
+        and seer.get("vesting_condition") == "candidate_survives_relevant_banishment"
+        and seer.get("uses") == 1
+        and seer.get("reveal") == "one_target_true_role_privately_to_seer"
+        and seer.get("target_must_answer_truthfully") is True
+        and seer.get("public_account_may_be_false") is True
+        and seer.get("ordinary_murder_after_reveal") is False
+        and seer.get("transition") == "no_murder_final_sequence",
+        "UK S3 Seer vesting, use, or murder transition is inconsistent",
+    )
+
+    missions = _section(contract, "missions")
+    _require(
+        missions.get("shared_prize_building") is True
+        and missions.get("role_conditioned_sabotage") is False,
+        "role-conditioned mission sabotage is not canonical uk_s3 behavior",
+    )
+
+    winner = _section(contract, "winner")
+    _require(
+        winner.get("arithmetic_parity") == "not_terminal",
+        "parity cannot determine a winner",
+    )
+    _require(
+        winner.get("timeout") == "unresolved_not_inferred",
+        "timeout cannot infer a winner",
+    )
+    _require(
+        winner.get("determined_only_after") == "valid_end_condition",
+        "winner must be determined only after a valid end",
+    )
+    after_valid_end = _section(winner, "after_valid_end")
+    _require(
+        after_valid_end.get("any_traitor_remains") == "traitors_win_prize"
+        and after_valid_end.get("no_traitor_remains")
+        == "surviving_faithful_share_prize",
+        "post-End winner policy is inconsistent",
+    )
+
+    finale = _section(contract, "finale")
+    target_roster = _integer(finale.get("target_roster"), "finale target roster")
+    minimum_roster = _integer(finale.get("minimum_roster"), "finale minimum roster")
+    _require(
+        2 <= minimum_roster <= target_roster <= active,
+        "finale roster bounds are inconsistent",
+    )
+    _require(target_roster == 4 and minimum_roster == 2, "uk_s3 finale roster is fixed")
+    _require(
+        tuple(finale.get("valid_end_conditions", ()))
+        == ("unanimous_end", "minimum_roster_reached"),
+        "finale must end by unanimous End or reaching the minimum roster",
+    )
+    _require(
+        finale.get("minimum_roster_termination") == "automatic",
+        "reaching the minimum roster must terminate the finale automatically",
+    )
+    _require(
+        finale.get("end_vote_available_above_minimum") is True,
+        "the End vote must be available above the minimum roster",
+    )
+    _require(
+        finale.get("entry") == "after_final_round_table_at_target_roster",
+        "finale entry is inconsistent",
+    )
+    _require(
+        finale.get("end_requires") == "unanimous_end", "finale End must be unanimous"
+    )
+    _require(
+        tuple(finale.get("decision_options", ())) == ("end", "banish"),
+        "invalid finale decisions",
+    )
+    _require(
+        finale.get("banish_vote") == "private_ballot_then_public_sequential_reveal"
+        and finale.get("loop")
+        == "repeat_end_or_banish_after_each_banishment_above_minimum",
+        "finale Banish loop is inconsistent",
+    )
+    _require(finale.get("murder_allowed") is False, "murder is forbidden in the finale")
+    _require(
+        finale.get("banishment_role_reveal") is False, "finale role reveal is forbidden"
+    )
+    _require(
+        finale.get("winner_before_valid_end") is None,
+        "winner cannot exist before valid End",
+    )
+
+    knowledge = _section(contract, "knowledge_views")
+    _require(
+        set(knowledge) == {"public", "contestant", "traitor_team", "host", "audience"},
+        "knowledge views must be separate and complete",
+    )
+    public = _section(knowledge, "public")
+    contestant = _section(knowledge, "contestant")
+    traitor_team = _section(knowledge, "traitor_team")
+    host = _section(knowledge, "host")
+    audience = _section(knowledge, "audience")
+    _require(
+        public.get("living_roles") == "hidden"
+        and contestant.get("own_role") == "known"
+        and contestant.get("other_roles") == "revealed_events_and_private_powers_only"
+        and traitor_team.get("living_teammates") == "known"
+        and host.get("ground_truth") == "complete"
+        and audience.get("ground_truth") == "complete_broadcast_view",
+        "knowledge-view boundaries are inconsistent",
+    )
+
+    capabilities = _section(contract, "capabilities")
+    dagger = _section(capabilities, "dagger")
+    _require(dagger.get("enabled") is False, "Dagger cannot be enabled in uk_s3")
+    _require(
+        dagger.get("uk_s3_status") == "absent"
+        and dagger.get("legitimate_elsewhere") is True
+        and dagger.get("documented_example") == "us_s4"
+        and dagger.get("not_fabricated") is True,
+        "Dagger version provenance must be preserved",
+    )
+
+    provenance = _section(contract, "provenance")
+    _require(
+        bool(provenance.get("sources")), "ruleset source provenance cannot be empty"
+    )
+    _require(
+        bool(provenance.get("unresolved")),
+        "unresolved public mechanics must be explicit",
+    )
+
+
+def load_ruleset(ruleset_id: str) -> Ruleset:
+    """Load, validate, and return a fresh deeply immutable bundled ruleset."""
+    if ruleset_id != "uk_s3":
+        raise RulesetError(f"Unknown ruleset: {ruleset_id!r}")
+
+    package_root = (__package__ or "traitorsim.core").rsplit(".", 1)[0]
+    resource = resources.files(f"{package_root}.rulesets").joinpath("uk_s3.json")
+    try:
+        data = json.loads(resource.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RulesetError("Unable to read uk_s3 ruleset") from error
+
+    validate_ruleset(data)
+    return _freeze(data)
