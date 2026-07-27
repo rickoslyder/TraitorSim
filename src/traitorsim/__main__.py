@@ -79,6 +79,12 @@ Examples:
         default=None,
         help="Initial Traitor override; must match the selected ruleset",
     )
+    parser.add_argument(
+        "--seer-mission-day",
+        type=int,
+        default=None,
+        help="Explicit Seer mission day (omission schedules no Seer directive)",
+    )
 
     return parser.parse_args(argv)
 
@@ -90,6 +96,7 @@ def build_config(args, environ: Mapping[str, str] | None = None) -> GameConfig:
         args.ruleset,
         total_players=args.players,
         num_traitors=args.traitors,
+        seer_mission_day=args.seer_mission_day,
         gemini_api_key=environment.get("GEMINI_API_KEY"),
         anthropic_api_key=environment.get("ANTHROPIC_API_KEY"),
         personality_generation="archetype",
@@ -175,7 +182,10 @@ def main():
 
     try:
         winner = engine.run_game()  # Synchronous wrapper for async engine
-        logger.info(f"\n🏆 WINNERS: {winner}S")
+        if winner == "UNRESOLVED":
+            logger.warning("\nGame unresolved: max_days_without_valid_end")
+        else:
+            logger.info(f"\n🏆 WINNERS: {winner}S")
     except KeyboardInterrupt:
         logger.info("\n\n⚠️  Game interrupted by user")
     except Exception as e:

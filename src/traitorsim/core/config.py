@@ -73,6 +73,8 @@ class GameConfig:
     # Allows one player to confirm another's true role (Traitor/Faithful)
     # The authoritative engine requires an explicit director directive.
     enable_seer: bool = True  # UK/US use Seer instead of Dagger
+    # Explicit production/director plan. None means no Seer directive.
+    seer_mission_day: Optional[int] = None
     # Deprecated compatibility input; GameEngineAsync deliberately ignores it.
     seer_available_day: int = 8
     # "mission_winner" = Top mission performer wins Seer
@@ -183,6 +185,18 @@ class GameConfig:
 
     # Legacy and synthetic direct constructors intentionally leave this unset.
     ruleset_id: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        """Validate the explicit director plan without inferring one."""
+        day = self.seer_mission_day
+        if day is None:
+            return
+        if not isinstance(day, int) or isinstance(day, bool):
+            raise TypeError("Seer mission day must be an integer or None")
+        if day < 1 or day > self.max_days:
+            raise ValueError(
+                f"Seer mission day must be within configured game days 1-{self.max_days}"
+            )
 
     @classmethod
     def from_ruleset(

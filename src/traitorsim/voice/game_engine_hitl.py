@@ -29,9 +29,11 @@ Usage:
 import asyncio
 import logging
 import random
-from typing import Dict, List, Optional, Any, Callable, Tuple
+from typing import Dict, List, Optional, Any, Callable
 from collections import Counter
 from datetime import datetime
+
+from ..core.engine_authority import DisabledLegacyEngineMeta, UnsupportedLegacyEngineError
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +98,7 @@ class HumanInputRequest:
             return None
 
 
-class GameEngineHITL:
+class GameEngineHITL(metaclass=DisabledLegacyEngineMeta):
     """Game engine with Human-in-the-Loop voice support.
 
     This engine variant supports a human player participating
@@ -124,6 +126,7 @@ class GameEngineHITL:
             roundtable_orchestrator: Round Table orchestrator
             hitl_server: WebSocket server for broadcasting
         """
+        raise UnsupportedLegacyEngineError()
         # Import config class if needed
         if config is None:
             try:
@@ -389,18 +392,22 @@ class GameEngineHITL:
 
                 # Run day phases
                 await self._run_breakfast_phase()
-                if await self._check_win(): break
+                if await self._check_win():
+                    break
 
                 await self._run_mission_phase()
-                if await self._check_win(): break
+                if await self._check_win():
+                    break
 
                 await self._run_social_phase()
 
                 await self._run_roundtable_phase()
-                if await self._check_win(): break
+                if await self._check_win():
+                    break
 
                 await self._run_turret_phase()
-                if await self._check_win(): break
+                if await self._check_win():
+                    break
 
             # Determine final winner
             winner = self.game_state.check_win_condition()

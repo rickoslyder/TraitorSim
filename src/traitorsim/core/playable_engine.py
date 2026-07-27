@@ -4,15 +4,16 @@ Extends the async game engine to support human players making decisions
 via WebSocket connections.
 """
 
-import asyncio
 import logging
 import random
-from typing import Dict, List, Optional, Set, Tuple, Any
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional, Set
 
 from .game_engine_async import GameEngineAsync
+from .engine_authority import DisabledLegacyEngineMeta, UnsupportedLegacyEngineError
 from .config import GameConfig
-from .game_state import GameState, Player, Role
-from .enums import GamePhase
+from .game_state import Player, Role
 from .decision_registry import DecisionRegistry, DecisionType, get_decision_registry
 from ..agents.player_agent_sdk import PlayerAgentSDK
 from ..memory.memory_manager import MemoryManager
@@ -29,7 +30,7 @@ class HumanPlayerConfig:
     role: Optional[Role] = None  # If None, assigned randomly
 
 
-class PlayableGameEngine(GameEngineAsync):
+class PlayableGameEngine(GameEngineAsync, metaclass=DisabledLegacyEngineMeta):
     """Game engine that supports human players.
     
     This engine extends the async game engine to:
@@ -58,6 +59,7 @@ class PlayableGameEngine(GameEngineAsync):
             broadcast_callback: Callback to broadcast messages to all players
             send_to_player_callback: Callback to send messages to specific players
         """
+        raise UnsupportedLegacyEngineError()
         super().__init__(config)
         
         self.game_id = game_id or f"game_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
@@ -459,9 +461,3 @@ class PlayableGameEngine(GameEngineAsync):
             await self._broadcast(self.game_id, message)
         except Exception as e:
             logger.error(f"Failed to broadcast game state: {e}")
-
-
-# Import needed for dataclass
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Callable, Any

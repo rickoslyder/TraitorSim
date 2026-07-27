@@ -14,13 +14,11 @@ Key differences from GameEngineContainerized:
 
 import asyncio
 import logging
-import random
-from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..core.config import GameConfig
-from ..core.enums import GamePhase, Role
-from ..core.game_state import GameState, Player, TrustMatrix
+from ..core.engine_authority import UnsupportedLegacyEngineError
+from ..core.game_state import Player
 from ..core.game_engine_containerized import GameEngineContainerized
 from .remote_agent import RemoteAgentProxy
 
@@ -45,6 +43,7 @@ class GameEngineArena(GameEngineContainerized):
         config: Optional[GameConfig] = None,
         game_id: str = "",
     ):
+        raise UnsupportedLegacyEngineError()
         super().__init__(config)
         self.game_id = game_id
         self.remote_agents: Dict[str, RemoteAgentProxy] = {}

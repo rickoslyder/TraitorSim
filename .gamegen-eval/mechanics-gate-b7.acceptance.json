@@ -1,0 +1,89 @@
+{
+  "gate": "mechanics-gate-b7",
+  "scope": "explicit production Seer director plan and sole executable mechanics authority",
+  "status": "accepted_after_repair_01_and_independent_verification",
+  "accepted_at_utc": "2026-07-27T10:42:10Z",
+  "parent_commit": "c7f1e74ae93cfe22abe9f36d3a54059d61216733",
+  "route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": []
+  },
+  "source_writers": [
+    {
+      "slice": "b7-initial",
+      "accepted_after_independent_repair": true,
+      "completed": true,
+      "failed": false,
+      "api_calls": 51,
+      "usage_sha256": "60164dc15df9aafdcd6eb686afe766f94acdc9277bb9d24c466a99fe02897506",
+      "attestation_sha256": "2c86099d65117aa3136999b64ba7607de2d13866c3ebdc6b2681168984903cf4"
+    },
+    {
+      "slice": "b7-repair-01",
+      "accepted": true,
+      "completed": true,
+      "failed": false,
+      "api_calls": 16,
+      "repair": "central fail-closed metaclass blocks adversarial subclass __new__ and __init__ overrides",
+      "usage_sha256": "0f4c2b9d9754513ba8c2c76beb029b3c952ab183a8c212927b52c252b58b842e",
+      "attestation_sha256": "521b746c97bb46b6e4f846c90fbe148709547bc0237cfc2ee7918e3e1df46a17"
+    }
+  ],
+  "independent_verification": {
+    "focused_source": "22 passed",
+    "full_offline_source": "352 passed",
+    "backend": "40 passed",
+    "parallel_reflection": "explicitly excluded because it is credential/network-sensitive",
+    "black": "9 new or Black-conformant changed files passed",
+    "ruff": "all 17 changed/new Python files passed",
+    "compileall": "source, source tests, backend app, and backend tests passed",
+    "git_diff_check": "passed excluding two verbatim RED evidence text files",
+    "wheel_build": "pip wheel --no-deps --no-build-isolation passed",
+    "wheel_install": "isolated target install passed",
+    "wheel_probe": "B7_INSTALLED_WHEEL_SOLE_AUTHORITY_OK",
+    "legacy_cli_probe": "B7_LEGACY_CLI_FAIL_CLOSED_OK exit=2 with empty stdout and nonempty stderr",
+    "frozen_path_check": "uk_s3 contract, loader, and B1-B6 acceptance manifests unchanged",
+    "secret_scan": "zero common credential findings across 26 candidate paths"
+  },
+  "qualifications": [
+    {
+      "type": "formatting",
+      "detail": "Eight pre-existing archaeological files remain non-Black-formatted; modified lines are covered by Ruff, compileall, pytest, and diff checks. They were not mass-reformatted."
+    },
+    {
+      "type": "test_teardown_warning",
+      "detail": "After 352 passing source tests, Python emitted ignored BaseSubprocessTransport.__del__ event-loop-closed warnings; exit code remained zero and no child writer or test process remained."
+    }
+  ],
+  "director_plan_invariants": [
+    "production API default seer_mission_day is explicit uk_s3 day 10",
+    "API metadata, detached execution snapshot, discrete argv, CLI config, and engine config carry the same validated day",
+    "CLI omission remains None and schedules no directive",
+    "configured directive installs exactly once after transient initialization reset and before game execution",
+    "no calendar inference or automatic Seer award exists",
+    "unresolved max-days output is not parsed or logged as a winner"
+  ],
+  "authority_invariants": [
+    "GameEngineAsync is the sole executable mechanics authority",
+    "old sync, containerized, arena, playable, and voice HITL engine construction fails with a stable typed error",
+    "central metaclass blocks adversarial subclass __new__ and __init__ overrides before mutation",
+    "containerized CLI exits deterministically without engine construction",
+    "lobby and arena launch endpoints return HTTP 503 before state/task/process mutation",
+    "production CLI and non-root backend runner remain enabled and instantiate only GameEngineAsync"
+  ],
+  "source_sha256": {
+    "src/traitorsim/__main__.py": "345183efc30815b09becb3cb3a77ebb76bda3e6704217598d2708c73b1a49a95",
+    "src/traitorsim/core/config.py": "b0d8419e80dab50ad22ffe8c0b252c0f062f6cfbaa0d2cfc3ff4b77a2305f0f4",
+    "src/traitorsim/core/engine_authority.py": "aea4a442ca3d378ab3841f72fc2be414b2d78f628fd90a39dc96aa6aee346fdb",
+    "src/traitorsim/core/game_engine_async.py": "0af9c6f37a76dae105a7a9572cf4a25ad429f11c7f3a5533d8b62751f3812942",
+    "traitorsim-ui/backend/app/routers/runner.py": "017474f458a235d1df5b9ce1854e1ed2d3d1251a71754388afd0e79a0af5f4c9",
+    "tests/test_gate_b7_authority.py": "48fa531375cae6c8553620d22dea5aaf0412785addc363cc6c00e88b8f26c63e",
+    "traitorsim-ui/backend/tests/test_gate_b7_boundaries.py": "7e8e8b0ed96fc931fef6598fe8a4c52696284570ac05251e407b7b69dd281c27"
+  },
+  "production_mutation": false,
+  "canonical_dockerhost_mutation": false,
+  "deployment_or_restart": false,
+  "nested_model_invocation": false
+}

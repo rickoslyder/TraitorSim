@@ -13,6 +13,10 @@ from collections import Counter
 from ..agents.game_master_interactions import GameMasterInteractions
 from ..core.game_state import GameState, Player, Role, TrustMatrix
 from ..core.config import GameConfig
+from ..core.engine_authority import (
+    DisabledLegacyEngineMeta,
+    UnsupportedLegacyEngineError,
+)
 from ..core.enums import GamePhase
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
@@ -25,7 +29,7 @@ if TYPE_CHECKING:
     from ..voice.models import DialogueScript
 
 
-class GameEngineContainerized:
+class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
     """Game engine that orchestrates containerized player agents via HTTP.
 
     Each player agent runs in its own Docker container with isolated resources.
@@ -45,6 +49,7 @@ class GameEngineContainerized:
             agent_base_url: Base URL for agent containers (default: localhost)
             event_bus: Optional projection event sink (see game_engine_async)
         """
+        raise UnsupportedLegacyEngineError()
         self.config = config or GameConfig()
         self.game_state = GameState()
         self.event_bus = event_bus

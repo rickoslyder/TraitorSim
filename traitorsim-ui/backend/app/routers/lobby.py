@@ -8,7 +8,7 @@ Provides endpoints for:
 """
 
 import logging
-from typing import Dict, List, Optional
+from typing import Any, Dict, List
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query
@@ -217,6 +217,16 @@ async def start_game(game_id: str, token: str = Query(...)):
         game_id: Game identifier
         token: Host's session token
     """
+    raise HTTPException(
+        status_code=503,
+        detail=(
+            "PlayableGameEngine is disabled; GameEngineAsync is the sole "
+            "executable mechanics authority."
+        ),
+    )
+
+    # Legacy launch implementation retained below for archaeology. The
+    # unconditional boundary above executes before authentication or mutation.
     # Verify session
     session = verify_session_token(token)
     if not session or session.get("game_id") != game_id:
@@ -254,7 +264,6 @@ async def start_game(game_id: str, token: str = Query(...)):
         import asyncio
         from src.traitorsim.core.config import GameConfig
         from src.traitorsim.core.playable_engine import PlayableGameEngine, HumanPlayerConfig
-        from src.traitorsim.core.enums import Role
         from src.traitorsim.core.decision_registry import get_decision_registry
         
         # Create game config
@@ -305,7 +314,7 @@ async def start_game(game_id: str, token: str = Query(...)):
         raise HTTPException(status_code=500, detail=f"Failed to start game: {str(e)}")
 
 
-async def _run_game(engine: "PlayableGameEngine", lobby: dict):
+async def _run_game(engine: Any, lobby: dict):
     """Run the game and update lobby status."""
     try:
         lobby["status"] = "in_progress"

@@ -6,6 +6,7 @@ from typing import Dict, Optional, List
 
 from .game_state import GameState, GamePhase, Role, Player, TrustMatrix
 from .config import GameConfig
+from .engine_authority import DisabledLegacyEngineMeta, UnsupportedLegacyEngineError
 from ..agents.game_master import GameMaster
 from ..agents.player_agent import PlayerAgent
 from ..missions.skill_check import SkillCheckMission
@@ -20,7 +21,7 @@ PLAYER_NAMES = [
 ]
 
 
-class GameEngine:
+class GameEngine(metaclass=DisabledLegacyEngineMeta):
     """
     Core game loop orchestrator.
     Manages state transitions and enforces game rules.
@@ -28,6 +29,7 @@ class GameEngine:
 
     def __init__(self, config: GameConfig):
         """Initialize game engine."""
+        raise UnsupportedLegacyEngineError()
         self.config = config
         self.state = GameState()
         self.game_master = GameMaster(config)
@@ -409,11 +411,11 @@ class GameEngine:
         # Show final stats
         if winner == Role.FAITHFUL:
             winners = [p.name for p in self.state.alive_faithful]
-            self.logger.info(f"🛡️  FAITHFUL VICTORY! 🛡️")
+            self.logger.info("🛡️  FAITHFUL VICTORY! 🛡️")
             self.logger.info(f"Winners: {', '.join(winners)}")
         else:
             winners = [p.name for p in self.state.alive_traitors]
-            self.logger.info(f"⚔️  TRAITOR VICTORY! ⚔️")
+            self.logger.info("⚔️  TRAITOR VICTORY! ⚔️")
             self.logger.info(f"Winners: {', '.join(winners)}")
 
         self.logger.info(f"Final Prize Pot: ${self.state.prize_pot:,.0f}")

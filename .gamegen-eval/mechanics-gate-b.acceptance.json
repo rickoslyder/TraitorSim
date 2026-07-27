@@ -1,0 +1,95 @@
+{
+  "gate": "mechanics-gate-b",
+  "scope": "complete authoritative uk_s3 production engine",
+  "status": "accepted_and_frozen",
+  "accepted_at_utc": "2026-07-27T10:42:10Z",
+  "base_production_revision": "7e6d51169e9fec32281a91a735b91721e6130ff8",
+  "route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": []
+  },
+  "frozen_slices": [
+    {
+      "gate": "A",
+      "commit": "fbf2f5a01e382151a71c0f5f136b791c1c9aa619",
+      "manifest_sha256": "c85dfc06984fc314a3d1be851e4ea956856341abe477c72a803b31de30662603"
+    },
+    {
+      "gate": "B1",
+      "commit": "d67de9559238821caa0ba2762a5a13df5051716a",
+      "manifest_sha256": "7cdfd711b8ff53b2befbc0cd0333d714237bbfb0034f23d65e5c0ef4487086aa"
+    },
+    {
+      "gate": "B2a",
+      "commit": "cc4503537f054e151d11eef3c74f49101e2a161e",
+      "manifest_sha256": "5fb51371c77ad794818a116737a978f42039c37bd9750439b874ffd9d151b9e8"
+    },
+    {
+      "gate": "B2b",
+      "commit": "ec0ab0c0477ad62e8af102e5c1584ee3e723cb21",
+      "manifest_sha256": "e23e834ee6b9da1fdff6c29c57ea40dc2fa4963347c101943f903c9f635114db"
+    },
+    {
+      "gate": "B3",
+      "commit": "9c109eb17056225a9b3f2de66ea94f1e088c9b44",
+      "manifest_sha256": "899add2664753644cd90be5cab7e0633b4030394a94782ee569327d0f9f6d3e0"
+    },
+    {
+      "gate": "B4",
+      "commit": "946dc5cbd9bc96d74ba0f767a1d68fdbc8a1f5c8",
+      "manifest_sha256": "1e98a5f96c2d870e5c1578e1a6ad7fc2ccf90a8ce6d80b9bf1d1f16365a6003e"
+    },
+    {
+      "gate": "B5",
+      "commit": "d42620ece5834effe4ee333a1acce8bf028c0263",
+      "manifest_sha256": "f25c12a07cdc2f8c3c5b31f817c908eb3c6b41ce21d9872f272453b7155b1ae7"
+    },
+    {
+      "gate": "B6",
+      "commit": "c7f1e74ae93cfe22abe9f36d3a54059d61216733",
+      "manifest_sha256": "16e12d60ba3886872ee6e863fa195992803cc1edd7c853ee53722b8d8dab0fcb"
+    },
+    {
+      "gate": "B7",
+      "commit": "same_commit_as_this_manifest",
+      "manifest_sha256": "acdc3b36e27e537217505241abfbde713bbae488ec46d26dff47c18fe9d7bbc6"
+    }
+  ],
+  "final_independent_verification": {
+    "offline_source": "352 passed",
+    "backend": "40 passed",
+    "parallel_reflection": "explicitly excluded because it is credential/network-sensitive",
+    "installed_wheel": "sole authority and explicit director configuration passed",
+    "legacy_cli": "deterministic fail-closed exit 2",
+    "secret_scan": "zero common credential findings",
+    "production_mutation": false,
+    "canonical_dockerhost_mutation": false,
+    "deployment_or_restart": false
+  },
+  "accepted_capabilities": [
+    "versioned strict uk_s3 configuration and non-root production launch",
+    "private Traitor-team knowledge and deterministic collaborative murder",
+    "public role-free Round Table statements, complete ballots, and explanations",
+    "authoritative multi-holder murder-only Shields with scoped visibility and expiry",
+    "director-triggered recruitment and sole-Traitor ultimatum",
+    "complete constrained runoff histories and deterministic second-deadlock draws",
+    "explicit Seer candidacy, atomic mission-result commit, private truthful reveal, and final no-murder transition",
+    "role-neutral mission performance without unsupported Traitor sabotage",
+    "complete final-firepit End/Banish decisions, constrained ballots, hidden final roles, and deterministic terminal resolution",
+    "winner determination only after valid finale end conditions, never parity or timeout",
+    "one executable mechanics authority with divergent legacy engines and launch paths fail closed",
+    "explicit API-to-engine Seer director plan with runtime metadata equal to actual argv/config"
+  ],
+  "deferred_to_gate_c": [
+    "complete replayable public, contestant, Traitor-team, and audience projections",
+    "event-driven human and remote-agent interaction adapters",
+    "TraitorSim3D bridge.ingestEvent integration"
+  ],
+  "qualifications": [
+    "Black excludes eight pre-existing non-conformant archaeological files; Ruff, compileall, pytest, and diff checks cover all modified Python files",
+    "parallel_reflection remains excluded from offline acceptance",
+    "production and canonical Dockerhost checkout remain read-only and untouched"
+  ]
+}

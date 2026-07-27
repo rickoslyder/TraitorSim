@@ -56,7 +56,15 @@ def validate_persona_library(config: GameConfig) -> bool:
 
 
 def main():
-    """Main entry point for containerized TraitorSim."""
+    """Fail closed: containerized mechanics are not an executable mode."""
+    print(
+        "Legacy mechanics engines are unsupported; GameEngineAsync is the sole "
+        "executable mechanics authority.",
+        file=sys.stderr,
+    )
+    raise SystemExit(2)
+
+    # Legacy launcher retained below for archaeology; unreachable by design.
 
     # Load environment variables
     load_dotenv()
@@ -113,7 +121,7 @@ def main():
     agent_base_url = os.getenv("AGENT_BASE_URL", "http://localhost")
 
     logger.info("📦 Containerized Architecture:")
-    logger.info(f"   - Game Engine: Host process")
+    logger.info("   - Game Engine: Host process")
     logger.info(f"   - Player Agents: {config.total_players} Docker containers")
     logger.info(f"   - Agent URLs: {agent_base_url}:5000 (internal)")
     logger.info(f"   - Memory: 1GB per container ({config.total_players}GB total)")

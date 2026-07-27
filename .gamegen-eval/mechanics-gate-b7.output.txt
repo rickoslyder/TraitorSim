@@ -1,0 +1,166 @@
+Implemented Gate B7 in `/home/hermes/projects/TraitorSim-mechanics-20260726-03` without committing, deploying, restarting services, or touching production.
+
+Summary
+
+- `GameEngineAsync` is now the sole executable mechanics authority.
+- Added an explicit, validated Seer director plan from production API through CLI/config to authoritative engine state.
+- Disabled every discovered divergent legacy engine and launch boundary.
+- Unresolved timeouts are no longer logged or parsed as winners.
+- Frozen `uk_s3` JSON, ruleset loader, and B1–B6 manifests were not changed.
+
+Explicit director-plan flow
+
+1. Production `RunGameRequest.seer_mission_day`
+   - Canonical field.
+   - Explicit `uk_s3` default: `10`.
+   - Strict integer validation.
+   - Allowed production range: game days `1–20`.
+   - Rejects zero, negatives, beyond max, booleans, strings, floats, and `None`.
+
+2. Production runner
+   - Copies the validated request to detach execution from caller mutation.
+   - Stores the day in `GameRun`.
+   - Returns it in the POST response and `RunStatusResponse`.
+   - Rechecks metadata against execution configuration before process creation.
+   - Appends discrete shell-free argv:
+     - `--seer-mission-day`
+     - `10`
+   - Existing credential allowlist was unchanged.
+
+3. CLI
+   - Added `--seer-mission-day`.
+   - `build_config` passes the value exactly.
+   - CLI omission remains `None`; it does not infer the production default.
+
+4. `GameConfig`
+   - Added typed `Optional[int] seer_mission_day`.
+   - `None` means no directive.
+   - Non-`None` values must be integers in `1..max_days`.
+
+5. `GameEngineAsync`
+   - `_initialize_players()` first resets transient Seer state.
+   - Immediately afterward, and before announcements, events, phases, or day execution, it installs exactly one configured directive.
+   - No configured day installs no directive.
+   - No calendar auto-award or inferred Seer day was added.
+   - Tests confirm the directive remains in host state and is absent from public projection output.
+
+Disabled mechanics paths
+
+The following constructors now unconditionally raise the central typed `UnsupportedLegacyEngineError` before state initialization or gameplay mutation:
+
+- Old core `GameEngine`
+- `GameEngineContainerized`
+- `GameEngineArena`
+- `PlayableGameEngine`
+- Voice `GameEngineHITL`
+
+Stable error text:
+
+`Legacy mechanics engines are unsupported; GameEngineAsync is the sole executable mechanics authority.`
+
+Additional launch boundaries:
+
+- `__main_containerized__`
+  - Deterministic exit code `2`
+  - Zero stdout
+  - One explanatory stderr line
+  - No engine construction
+- Backend lobby start
+  - Returns HTTP 503 before authentication-dependent state changes, engine construction, registration, or task creation.
+- Backend arena start
+  - Added explicit `/games/{game_id}/start` boundary returning HTTP 503 before arena state or task mutation.
+- Normal production CLI and runner remain enabled and select `GameEngineAsync`.
+
+Unresolved outcomes
+
+- `GameEngineAsync` continues to return `UNRESOLVED` after max-days exhaustion.
+- CLI logs it as `Game unresolved: max_days_without_valid_end`, not under a `WINNERS:` marker.
+- Runner winner parsing now accepts only terminal resolved markers matching Traitor or Faithful winners.
+- Adversarial unresolved text containing “TRAITOR” is not parsed as a winner.
+
+RED evidence
+
+Retained at:
+
+`/home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-b7-red.txt`
+
+The retained RED run failed during collection because the newly tested central authority module did not yet exist:
+
+- `ModuleNotFoundError: No module named 'src.traitorsim.core.engine_authority'`
+- Exit code `2`
+
+Verification
+
+Focused B7 tests:
+
+- `36 passed`
+- Four third-party deprecation warnings
+
+All offline source tests:
+
+- `351 passed`
+- `1 deselected`
+- The sole deselection was `test_parallel_reflection`
+- No additional credential/network-sensitive tests needed exclusion
+- Four existing third-party deprecation warnings
+
+Backend tests:
+
+- `40 passed`
+
+Other checks:
+
+- Ruff over all changed/new Python files: passed
+- `compileall` over source, backend, and tests: passed
+- `git diff --check`: passed
+- Containerized legacy CLI runtime check: deterministic exit `2`, no stdout
+- Frozen ruleset/manifest path changes: `0`
+- Secret scan:
+  - Changed diff: `0` matches
+  - RED evidence: `0` matches
+  - All 18 changed/new files: `0` matches
+- No commit created.
+
+Black qualification
+
+- Black formatted the two new B7 test files.
+- Black check passed on the nine newly created or already Black-conformant changed files.
+- A full changed-file Black check reports eight pre-existing non-Black-formatted archaeological files:
+  - `src/traitorsim/__main_containerized__.py`
+  - `src/traitorsim/arena/engine.py`
+  - `src/traitorsim/core/game_engine.py`
+  - `src/traitorsim/core/playable_engine.py`
+  - `src/traitorsim/voice/game_engine_hitl.py`
+  - `tests/test_world_projection.py`
+  - `traitorsim-ui/backend/app/routers/arena.py`
+  - `traitorsim-ui/backend/app/routers/lobby.py`
+- These were not mass-reformatted because doing so would rewrite roughly 2,375 lines of retained legacy/archaeological source. All modified lines pass Ruff and compilation.
+
+Exact files changed
+
+1. `.gamegen-eval/gate-b7-red.txt`
+2. `src/traitorsim/__main__.py`
+3. `src/traitorsim/__main_containerized__.py`
+4. `src/traitorsim/arena/engine.py`
+5. `src/traitorsim/core/config.py`
+6. `src/traitorsim/core/engine_authority.py`
+7. `src/traitorsim/core/game_engine.py`
+8. `src/traitorsim/core/game_engine_async.py`
+9. `src/traitorsim/core/game_engine_containerized.py`
+10. `src/traitorsim/core/playable_engine.py`
+11. `src/traitorsim/voice/game_engine_hitl.py`
+12. `tests/test_gate_b7_authority.py`
+13. `tests/test_world_projection.py`
+14. `traitorsim-ui/backend/app/routers/arena.py`
+15. `traitorsim-ui/backend/app/routers/lobby.py`
+16. `traitorsim-ui/backend/app/routers/runner.py`
+17. `traitorsim-ui/backend/tests/test_gate_b7_boundaries.py`
+18. `traitorsim-ui/backend/tests/test_runner_config.py`
+
+The pre-existing untracked `.gamegen-eval/mechanics-gate-b7.prompt.txt` was not modified.
+
+Remaining Gate C work
+
+- Consume authoritative `GameEngineAsync` events for interactive/human/arena presentation.
+- Build human and remote-agent interaction adapters around those events without restoring separate mechanics loops.
+- Keep `PlayableGameEngine`, arena mechanics, and voice HITL disabled until they are replaced by event-driven consumers of the sole authority.

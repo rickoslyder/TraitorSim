@@ -1,0 +1,129 @@
+Implemented Gate B7 repair 01 in `/home/hermes/projects/TraitorSim-mechanics-20260726-03`.
+
+No commit, deployment, restart, production access, canonical-checkout modification, mechanics change, or director-plan change was made.
+
+Repair
+
+- Added central `DisabledLegacyEngineMeta` in:
+  - `src/traitorsim/core/engine_authority.py`
+- Its `__call__` unconditionally raises `UnsupportedLegacyEngineError` before any class or subclass `__new__`/`__init__` can execute.
+- Applied directly to:
+  - `GameEngine`
+  - `GameEngineContainerized`
+  - `PlayableGameEngine`
+  - `GameEngineHITL`
+- `GameEngineArena` inherits the boundary from `GameEngineContainerized` without a metaclass conflict.
+- Existing direct `__init__` raises remain as defense in depth.
+- No configuration or environment bypass exists.
+
+Adversarial coverage
+
+`tests/test_gate_b7_authority.py` now creates subclasses of all five disabled families—including `GameEngineArena`—that override both `__new__` and `__init__`, set mutation sentinels, and do not call `super()`.
+
+For every family, tests confirm:
+
+- Construction raises the stable typed `UnsupportedLegacyEngineError`.
+- Error text exactly matches `LEGACY_ENGINE_MESSAGE`.
+- Neither the `__new__` nor `__init__` sentinel executes.
+- Subclass class definition itself succeeds.
+- Ordinary imports remain successful.
+- Production `GameEngineAsync` remains constructible.
+
+RED evidence
+
+Retained at:
+
+`/home/hermes/projects/TraitorSim-mechanics-20260726-03/.gamegen-eval/gate-b7-repair-01-red.txt`
+
+RED result:
+
+- `5 failed`
+- Exit code `1`
+- All five adversarial subclasses escaped the old `__init__`-only guard and failed with `DID NOT RAISE UnsupportedLegacyEngineError`.
+
+Verification
+
+- Focused B7/API route:
+  - `49 passed`
+  - Four existing third-party deprecation warnings
+- All offline source tests:
+  - `351 passed`
+  - `1 deselected`
+  - Sole deselection: `test_parallel_reflection`
+  - Four existing third-party deprecation warnings
+- Backend suite:
+  - `40 passed`
+- Ruff over all 17 candidate changed/new Python files:
+  - Passed
+- `compileall` over source, source tests, backend app, and backend tests:
+  - Passed
+- `git diff --check`:
+  - Passed
+- Frozen ruleset/manifest paths:
+  - `0` changes
+- Secret scan:
+  - Candidate files scanned: `19`
+  - Candidate matches: `0`
+  - Changed-diff matches: `0`
+  - Repair RED evidence matches: `0`
+
+Black
+
+Black check passed for the nine newly created or previously Black-conformant changed files:
+
+- `src/traitorsim/__main__.py`
+- `src/traitorsim/core/config.py`
+- `src/traitorsim/core/engine_authority.py`
+- `src/traitorsim/core/game_engine_async.py`
+- `src/traitorsim/core/game_engine_containerized.py`
+- `tests/test_gate_b7_authority.py`
+- `traitorsim-ui/backend/app/routers/runner.py`
+- `traitorsim-ui/backend/tests/test_gate_b7_boundaries.py`
+- `traitorsim-ui/backend/tests/test_runner_config.py`
+
+The prior archaeological-file qualification remains explicit: a full changed-file Black check reports these eight pre-existing non-Black-formatted files:
+
+- `src/traitorsim/__main_containerized__.py`
+- `src/traitorsim/arena/engine.py`
+- `src/traitorsim/core/game_engine.py`
+- `src/traitorsim/core/playable_engine.py`
+- `src/traitorsim/voice/game_engine_hitl.py`
+- `tests/test_world_projection.py`
+- `traitorsim-ui/backend/app/routers/arena.py`
+- `traitorsim-ui/backend/app/routers/lobby.py`
+
+They were not mass-reformatted because that would broaden scope and rewrite archaeological source.
+
+Exact repair files
+
+1. `.gamegen-eval/gate-b7-repair-01-red.txt`
+2. `src/traitorsim/core/engine_authority.py`
+3. `src/traitorsim/core/game_engine.py`
+4. `src/traitorsim/core/game_engine_containerized.py`
+5. `src/traitorsim/core/playable_engine.py`
+6. `src/traitorsim/voice/game_engine_hitl.py`
+7. `tests/test_gate_b7_authority.py`
+
+`src/traitorsim/arena/engine.py` required no repair edit: `GameEngineArena` effectively receives the metaclass boundary through `GameEngineContainerized`, and its adversarial test passes.
+
+Full B7 candidate file set scanned
+
+1. `.gamegen-eval/gate-b7-red.txt`
+2. `.gamegen-eval/gate-b7-repair-01-red.txt`
+3. `src/traitorsim/__main__.py`
+4. `src/traitorsim/__main_containerized__.py`
+5. `src/traitorsim/arena/engine.py`
+6. `src/traitorsim/core/config.py`
+7. `src/traitorsim/core/engine_authority.py`
+8. `src/traitorsim/core/game_engine.py`
+9. `src/traitorsim/core/game_engine_async.py`
+10. `src/traitorsim/core/game_engine_containerized.py`
+11. `src/traitorsim/core/playable_engine.py`
+12. `src/traitorsim/voice/game_engine_hitl.py`
+13. `tests/test_gate_b7_authority.py`
+14. `tests/test_world_projection.py`
+15. `traitorsim-ui/backend/app/routers/arena.py`
+16. `traitorsim-ui/backend/app/routers/lobby.py`
+17. `traitorsim-ui/backend/app/routers/runner.py`
+18. `traitorsim-ui/backend/tests/test_gate_b7_boundaries.py`
+19. `traitorsim-ui/backend/tests/test_runner_config.py`

@@ -1,0 +1,129 @@
+Gate B7 repair 01 RED evidence
+Command: python -m pytest -q tests/test_gate_b7_authority.py::test_divergent_legacy_engine_subclass_cannot_escape_guard
+
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+____ test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngine] _____
+
+engine_class = <class 'src.traitorsim.core.game_engine.GameEngine'>
+
+    @pytest.mark.parametrize("engine_class", _legacy_engine_classes())
+    def test_divergent_legacy_engine_subclass_cannot_escape_guard(engine_class) -> None:
+        mutations = {"new": False, "init": False}
+    
+        class AdversarialLegacySubclass(engine_class):
+            def __new__(cls, *_args, **_kwargs):
+                mutations["new"] = True
+                return object.__new__(cls)
+    
+            def __init__(self, *_args, **_kwargs) -> None:
+                mutations["init"] = True
+    
+>       with pytest.raises(UnsupportedLegacyEngineError) as caught:
+E       Failed: DID NOT RAISE UnsupportedLegacyEngineError
+
+tests/test_gate_b7_authority.py:137: Failed
+_ test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngineContainerized] _
+
+engine_class = <class 'src.traitorsim.core.game_engine_containerized.GameEngineContainerized'>
+
+    @pytest.mark.parametrize("engine_class", _legacy_engine_classes())
+    def test_divergent_legacy_engine_subclass_cannot_escape_guard(engine_class) -> None:
+        mutations = {"new": False, "init": False}
+    
+        class AdversarialLegacySubclass(engine_class):
+            def __new__(cls, *_args, **_kwargs):
+                mutations["new"] = True
+                return object.__new__(cls)
+    
+            def __init__(self, *_args, **_kwargs) -> None:
+                mutations["init"] = True
+    
+>       with pytest.raises(UnsupportedLegacyEngineError) as caught:
+E       Failed: DID NOT RAISE UnsupportedLegacyEngineError
+
+tests/test_gate_b7_authority.py:137: Failed
+__ test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngineArena] __
+
+engine_class = <class 'src.traitorsim.arena.engine.GameEngineArena'>
+
+    @pytest.mark.parametrize("engine_class", _legacy_engine_classes())
+    def test_divergent_legacy_engine_subclass_cannot_escape_guard(engine_class) -> None:
+        mutations = {"new": False, "init": False}
+    
+        class AdversarialLegacySubclass(engine_class):
+            def __new__(cls, *_args, **_kwargs):
+                mutations["new"] = True
+                return object.__new__(cls)
+    
+            def __init__(self, *_args, **_kwargs) -> None:
+                mutations["init"] = True
+    
+>       with pytest.raises(UnsupportedLegacyEngineError) as caught:
+E       Failed: DID NOT RAISE UnsupportedLegacyEngineError
+
+tests/test_gate_b7_authority.py:137: Failed
+_ test_divergent_legacy_engine_subclass_cannot_escape_guard[PlayableGameEngine] _
+
+engine_class = <class 'src.traitorsim.core.playable_engine.PlayableGameEngine'>
+
+    @pytest.mark.parametrize("engine_class", _legacy_engine_classes())
+    def test_divergent_legacy_engine_subclass_cannot_escape_guard(engine_class) -> None:
+        mutations = {"new": False, "init": False}
+    
+        class AdversarialLegacySubclass(engine_class):
+            def __new__(cls, *_args, **_kwargs):
+                mutations["new"] = True
+                return object.__new__(cls)
+    
+            def __init__(self, *_args, **_kwargs) -> None:
+                mutations["init"] = True
+    
+>       with pytest.raises(UnsupportedLegacyEngineError) as caught:
+E       Failed: DID NOT RAISE UnsupportedLegacyEngineError
+
+tests/test_gate_b7_authority.py:137: Failed
+__ test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngineHITL] ___
+
+engine_class = <class 'src.traitorsim.voice.game_engine_hitl.GameEngineHITL'>
+
+    @pytest.mark.parametrize("engine_class", _legacy_engine_classes())
+    def test_divergent_legacy_engine_subclass_cannot_escape_guard(engine_class) -> None:
+        mutations = {"new": False, "init": False}
+    
+        class AdversarialLegacySubclass(engine_class):
+            def __new__(cls, *_args, **_kwargs):
+                mutations["new"] = True
+                return object.__new__(cls)
+    
+            def __init__(self, *_args, **_kwargs) -> None:
+                mutations["init"] = True
+    
+>       with pytest.raises(UnsupportedLegacyEngineError) as caught:
+E       Failed: DID NOT RAISE UnsupportedLegacyEngineError
+
+tests/test_gate_b7_authority.py:137: Failed
+=============================== warnings summary ===============================
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14: DeprecationWarning: 'audioop' is deprecated and slated for removal in Python 3.13
+    import audioop
+
+src/traitorsim/voice/hitl_server.py:56
+src/traitorsim/voice/hitl_server.py:56
+  /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/voice/hitl_server.py:56: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
+    from websockets import WebSocketServerProtocol
+
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_gate_b7_authority.py::test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngine]
+FAILED tests/test_gate_b7_authority.py::test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngineContainerized]
+FAILED tests/test_gate_b7_authority.py::test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngineArena]
+FAILED tests/test_gate_b7_authority.py::test_divergent_legacy_engine_subclass_cannot_escape_guard[PlayableGameEngine]
+FAILED tests/test_gate_b7_authority.py::test_divergent_legacy_engine_subclass_cannot_escape_guard[GameEngineHITL]
+5 failed, 4 warnings in 1.75s
+
+Exit code: 1

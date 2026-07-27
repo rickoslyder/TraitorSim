@@ -281,6 +281,12 @@ class GameEngineAsync:
         # Initialize players
         self._initialize_players()
 
+        # Initialization deliberately clears transient mechanics state. Install
+        # the sole director-configured Seer authority only after that reset and
+        # before any announcement, event, phase, or day execution.
+        if self.config.seer_mission_day is not None:
+            self.schedule_seer_directive(day=self.config.seer_mission_day)
+
         # Game start announcement
         all_names = [p.name for p in self.game_state.players]
         traitor_names = [

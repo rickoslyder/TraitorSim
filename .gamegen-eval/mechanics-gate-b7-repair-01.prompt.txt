@@ -1,0 +1,16 @@
+You are the sole sequential source-writing owner for TraitorSim Gate B7 repair 01 in /home/hermes/projects/TraitorSim-mechanics-20260726-03.
+
+Pinned externally: openai-codex / gpt-5.6-sol / ultra / empty fallback. Stay below 30 tool calls. Do not invoke nested models/agents/providers. Do not commit, deploy, restart, touch production/canonical checkout, or broaden scope.
+
+The uncommitted B7 candidate passed its exact route but independent review rejected one acceptance criterion: the legacy constructors raise only inside __init__. A subclass can override __init__ (or __new__) without calling super and execute, despite the prompt requiring no subclass escape. Existing tests only subclass with `pass`, so they miss this.
+
+Repair only this defect:
+1. Implement a central typed fail-closed construction boundary in src/traitorsim/core/engine_authority.py, preferably a metaclass whose __call__ always raises UnsupportedLegacyEngineError before any class/subclass __new__ or __init__ executes.
+2. Apply it to old core GameEngine, GameEngineContainerized, PlayableGameEngine, and GameEngineHITL. GameEngineArena must inherit/effectively receive the same metaclass boundary without an escape or conflict. Existing direct __init__ raises may remain as defense in depth.
+3. There must be no configuration/environment bypass.
+4. Add adversarial tests that define subclasses overriding both __new__ and __init__ to set mutation sentinels and not call super. Instantiation of every disabled legacy family must raise the stable typed error, and neither sentinel may execute. Cover GameEngineArena too.
+5. Confirm ordinary imports/class definitions still succeed, production GameEngineAsync remains constructible, and prior B7/API tests remain green.
+6. Retain RED evidence at .gamegen-eval/gate-b7-repair-01-red.txt before implementing.
+7. Run focused B7, all offline tests excluding only parallel_reflection, backend tests, Black for new/conformant changed files with the prior archaeological-file qualification explicit, Ruff, compileall, git diff --check, frozen-path check, and secret scan.
+
+Do not modify the explicit director-plan design or any mechanics. Final report exact files, RED evidence, counts, and qualifications. Do not commit.

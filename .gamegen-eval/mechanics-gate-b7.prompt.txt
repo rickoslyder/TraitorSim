@@ -1,0 +1,36 @@
+You are the sole sequential source-writing owner for TraitorSim Gate B7 in /home/hermes/projects/TraitorSim-mechanics-20260726-03.
+
+Pinned externally: openai-codex / gpt-5.6-sol / ultra / empty fallback. Stay below 60 tool calls. Do not invoke any nested model, agent, Hermes, Codex, Claude, Grok, Kimi, OpenRouter, or provider process. Work only in this repository. Do not commit, deploy, restart services, touch /home/rkb/projects/TraitorSim, or use production write APIs.
+
+Baseline is clean Gate B6 commit c7f1e74ae93cfe22abe9f36d3a54059d61216733. Inspect current source; do not assume names blindly. Use TDD with retained RED evidence at .gamegen-eval/gate-b7-red.txt.
+
+Goal: finish Gate B with exactly one executable mechanics authority and an explicit production director plan.
+
+1. Explicit Seer director plan, API to engine
+- Add a typed GameConfig field for an optional configured Seer mission day. Validate it as an integer within the configured game-day range. None means no directive; never silently infer a day.
+- In GameEngineAsync.run_game_async, after player/state initialization has reset transient state but before day execution, install exactly one authoritative Seer directive from that configured plan. Prove it survives initialization and is visible only through host-authoritative state.
+- Add CLI --seer-mission-day and pass it through build_config exactly. CLI omission remains None.
+- Production RunGameRequest must expose canonical seer_mission_day with an explicit uk_s3 default of 10, validate it fail closed, include it in GameRun/RunStatus/POST response metadata, and append discrete argv: --seer-mission-day 10. No shell interpolation and no credential changes.
+- Keep runtime request metadata equal to actual argv/config. Add adversarial tests for zero, negative, beyond max days, wrong type, mutated requests, argv metacharacter/path safety, defaults, CLI omission, and post-initialization directive installation.
+- Do not add calendar auto-awards. Scheduling via the explicit request/config is the director trigger.
+- Ensure unresolved timeout is represented as unresolved, not logged or parsed as a winner.
+
+2. One mechanics authority
+- GameEngineAsync is the only executable mechanics implementation.
+- Add a central typed UnsupportedLegacyEngineError with a stable explanatory message naming GameEngineAsync as the authority.
+- Fail closed before gameplay/state mutation in constructors or launch boundaries for every divergent legacy implementation discovered in source: old core GameEngine, GameEngineContainerized, GameEngineArena, PlayableGameEngine, and voice GameEngineHITL. No environment flag, optional bypass, subclass escape, or hidden compatibility path may re-enable their mechanics.
+- The legacy source may remain for archaeology; do not rewrite or delete it. Guards must be obvious and tested.
+- Production CLI and runner remain enabled and must instantiate only GameEngineAsync.
+- Backend lobby game-start and arena launch endpoints must return an explicit non-success status (prefer 503) before mutating lobby/arena state or starting any task/process. Read-only metadata endpoints may remain.
+- __main_containerized__ must fail closed with a deterministic nonzero exit and no engine construction.
+- Test direct class construction, subclasses where relevant, legacy CLI, lobby/arena launch boundaries, and absence of child process/task/state mutation. Tests must also prove normal CLI build_config and production runner still select GameEngineAsync.
+- Do not claim the disabled human modes are supported. Gate C will consume authoritative events separately.
+
+3. Boundaries and quality
+- Do not change frozen uk_s3 JSON/ruleset loader, B1-B6 manifests, or accepted mechanics behavior.
+- No role-conditioned sabotage, parity winner, random tie fallback, or private-role exposure may be reintroduced.
+- Use /home/hermes/.hermes/hermes-agent/venv/bin/python.
+- Run focused B7 tests first, then all offline tests excluding only credential/network-sensitive tests/parallel_reflection; report deselection. Run backend tests, Black on changed/new files, Ruff, compileall, and git diff --check.
+- Search the changed diff and evidence for secrets without printing values.
+
+Final report: exact files changed, RED evidence, tests/counts, disabled paths, explicit director-plan flow, qualifications, and remaining Gate C work. Do not commit.

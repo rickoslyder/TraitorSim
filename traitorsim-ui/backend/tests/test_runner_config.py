@@ -23,6 +23,7 @@ def test_canonical_ruleset_request_and_canonical_output() -> None:
         "ruleset_id": "uk_s3",
         "num_players": 22,
         "num_traitors": 3,
+        "seer_mission_day": 10,
     }
 
 
@@ -80,6 +81,8 @@ def test_process_spec_has_discrete_authoritative_argv_and_safe_paths() -> None:
         "22",
         "--traitors",
         "3",
+        "--seer-mission-day",
+        "10",
     )
     assert spec.cwd == str(root)
     assert spec.env["PYTHONPATH"] == str(root / "src")
@@ -179,7 +182,12 @@ async def test_start_and_status_metadata_match_execution(monkeypatch) -> None:
     response = await runner.start_game(_request())
     status = await runner.get_run_status()
 
-    expected = {"ruleset_id": "uk_s3", "num_players": 22, "num_traitors": 3}
+    expected = {
+        "ruleset_id": "uk_s3",
+        "num_players": 22,
+        "num_traitors": 3,
+        "seer_mission_day": 10,
+    }
     assert {key: response[key] for key in expected} == expected
     assert {key: getattr(status, key) for key in expected} == expected
     assert runner._current_run is not None

@@ -37,6 +37,7 @@ class GameRun:
     ruleset_id: str = "uk_s3"
     num_players: int = 22
     num_traitors: int = 3
+    seer_mission_day: int = 10
     ended_at: Optional[str] = None
     current_day: int = 0
     current_phase: str = ""
@@ -64,10 +65,16 @@ class RunGameRequest(BaseModel):
     )
     num_players: int = 22
     num_traitors: int = 3
+    seer_mission_day: int = Field(default=10, strict=True, ge=1)
 
     @model_validator(mode="after")
     def validate_authoritative_config(self) -> "RunGameRequest":
-        validate_effective_config(self.ruleset_id, self.num_players, self.num_traitors)
+        validate_effective_config(
+            self.ruleset_id,
+            self.num_players,
+            self.num_traitors,
+            self.seer_mission_day,
+        )
         return self
 
 
@@ -89,7 +96,10 @@ _ALLOWED_CREDENTIALS = (
 
 
 def validate_effective_config(
-    ruleset_id: str, num_players: int, num_traitors: int
+    ruleset_id: str,
+    num_players: int,
+    num_traitors: int,
+    seer_mission_day: int,
 ) -> None:
     """Fail closed unless the request exactly names the sole frozen roster."""
     if ruleset_id != "uk_s3":
@@ -98,6 +108,12 @@ def validate_effective_config(
         raise ValueError("players for uk_s3 must be exactly 22")
     if num_traitors != 3:
         raise ValueError("traitors for uk_s3 must be exactly 3")
+    if (
+        not isinstance(seer_mission_day, int)
+        or isinstance(seer_mission_day, bool)
+        or not 1 <= seer_mission_day <= 20
+    ):
+        raise ValueError("Seer mission day must be an integer within game days 1-20")
 
 
 def build_process_spec(
@@ -109,7 +125,10 @@ def build_process_spec(
 ) -> ProcessSpec:
     """Create an allowlisted environment and discrete argv for the production engine."""
     validate_effective_config(
-        request.ruleset_id, request.num_players, request.num_traitors
+        request.ruleset_id,
+        request.num_players,
+        request.num_traitors,
+        request.seer_mission_day,
     )
     sessions_dir = parent_env.get("TRAITORSIM_SESSIONS_DIR") or str(
         project_root / "data" / "sessions"
@@ -151,6 +170,8 @@ def build_process_spec(
         str(request.num_players),
         "--traitors",
         str(request.num_traitors),
+        "--seer-mission-day",
+        str(request.seer_mission_day),
     )
     return ProcessSpec(argv=argv, cwd=str(project_root), env=env)
 
@@ -164,6 +185,7 @@ class RunStatusResponse(BaseModel):
     ruleset_id: Optional[str] = None
     num_players: Optional[int] = None
     num_traitors: Optional[int] = None
+    seer_mission_day: Optional[int] = None
     current_day: int = 0
     current_phase: str = ""
     alive_players: int = 0
@@ -183,8 +205,14 @@ async def start_game(request: RunGameRequest):
     global _current_run, _process
 
     validate_effective_config(
-        request.ruleset_id, request.num_players, request.num_traitors
+        request.ruleset_id,
+        request.num_players,
+        request.num_traitors,
+        request.seer_mission_day,
     )
+    # Detach execution and metadata from the caller-owned mutable model. This
+    # validated snapshot is the one recorded and passed to the child builder.
+    request = RunGameRequest.model_validate(request.model_dump())
 
     # Check if a game is already running
     if _current_run and _current_run.status in ("starting", "running"):
@@ -202,6 +230,7 @@ async def start_game(request: RunGameRequest):
         ruleset_id=request.ruleset_id,
         num_players=request.num_players,
         num_traitors=request.num_traitors,
+        seer_mission_day=request.seer_mission_day,
     )
 
     # Start game in background
@@ -215,6 +244,7 @@ async def start_game(request: RunGameRequest):
         "ruleset_id": request.ruleset_id,
         "num_players": request.num_players,
         "num_traitors": request.num_traitors,
+        "seer_mission_day": request.seer_mission_day,
         "message": "Game starting. Connect to WebSocket /api/games/run/ws for live updates.",
     }
 
@@ -232,6 +262,7 @@ async def get_run_status():
         ruleset_id=_current_run.ruleset_id,
         num_players=_current_run.num_players,
         num_traitors=_current_run.num_traitors,
+        seer_mission_day=_current_run.seer_mission_day,
         current_day=_current_run.current_day,
         current_phase=_current_run.current_phase,
         alive_players=_current_run.alive_players,
@@ -311,6 +342,23 @@ async def _run_game_async(request: RunGameRequest):
     global _current_run, _process
 
     try:
+        request = RunGameRequest.model_validate(request.model_dump())
+        expected_metadata = (
+            request.ruleset_id,
+            request.num_players,
+            request.num_traitors,
+            request.seer_mission_day,
+        )
+        if _current_run is None:
+            raise ValueError("Run metadata is unavailable")
+        actual_metadata = (
+            _current_run.ruleset_id,
+            _current_run.num_players,
+            _current_run.num_traitors,
+            _current_run.seer_mission_day,
+        )
+        if expected_metadata != actual_metadata:
+            raise ValueError("Run metadata does not match validated execution config")
         project_root = discover_engine_root(cwd=Path.cwd())
 
         logger.info(f"Using TraitorSim project root: {project_root}")
@@ -422,12 +470,13 @@ def _parse_log_line(line: str):
         if match:
             _current_run.prize_pot = int(match.group(1).replace(",", ""))
 
-    # Winner
-    if "WINNERS:" in line:
-        if "TRAITOR" in line:
-            _current_run.winner = "TRAITORS"
-        elif "FAITHFUL" in line:
-            _current_run.winner = "FAITHFUL"
+    # Accept only a resolved terminal winner marker. Unresolved timeout text
+    # must never be classified as a winner.
+    winner_match = re.search(r"WINNERS:\s*(TRAITORS|FAITHFULS?)\s*$", line)
+    if winner_match:
+        _current_run.winner = (
+            "TRAITORS" if winner_match.group(1) == "TRAITORS" else "FAITHFUL"
+        )
 
     # Alive players
     if "players remaining" in line.lower() or "alive:" in line.lower():

@@ -12,7 +12,6 @@ All agent authentication uses Bearer tokens issued during registration.
 import hashlib
 import logging
 import secrets
-import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -410,6 +409,18 @@ async def leave_arena_game(
 # ---------------------------------------------------------------------------
 # Polling mode (for agents that can't run HTTP servers)
 # ---------------------------------------------------------------------------
+
+
+@router.post("/games/{game_id}/start")
+async def launch_arena_game(game_id: str):
+    """Fail closed because the divergent arena mechanics engine is disabled."""
+    raise HTTPException(
+        status_code=503,
+        detail=(
+            "GameEngineArena is disabled; GameEngineAsync is the sole "
+            "executable mechanics authority."
+        ),
+    )
 
 @router.get("/games/{game_id}/pending-decisions/{agent_id}")
 async def get_pending_decisions(
