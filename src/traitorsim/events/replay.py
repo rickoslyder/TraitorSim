@@ -72,6 +72,7 @@ SENSITIVE_KEYS = frozenset(
         "private_reveal_result",
         "reveal_result",
         "directive_id",
+        "pending_murder_reveal_player_id",
     }
 )
 PHASES = frozenset(

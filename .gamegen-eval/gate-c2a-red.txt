@@ -1,0 +1,61 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+__________ test_ordinary_murder_is_not_public_or_canonical_in_turret ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-hermes/pytest-830/test_ordinary_murder_is_not_pu0')
+
+    @pytest.mark.asyncio
+    async def test_ordinary_murder_is_not_public_or_canonical_in_turret(tmp_path):
+        engine, bus = make_engine(tmp_path)
+        await engine._run_turret_phase_async()
+    
+        assert engine.game_state.phase is GamePhase.TURRET
+>       assert murder_records(bus) == []
+E       AssertionError: assert [{'day': 4, '...', ...}, ...}] == []
+E         
+E         Left contains one more item: {'day': 4, 'event_id': '7f074c9c27d327157f945ad4e3244706e7a26088dabee8e2ba62b5b1b141b6ed', 'hash': '4426a9e06431c70b69...ue, 'display_name': 'Oli', 'id': 'other', 'role': 'faithful'}], 'schema_version': 'traitorsim.knowledge.v2', ...}, ...}
+E         Use -v to get more diff
+
+tests/test_gate_c2a_murder_release.py:108: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+______ test_ultimatum_decline_murder_is_not_public_or_canonical_in_turret ______
+
+tmp_path = PosixPath('/tmp/pytest-of-hermes/pytest-830/test_ultimatum_decline_murder_0')
+
+    @pytest.mark.asyncio
+    async def test_ultimatum_decline_murder_is_not_public_or_canonical_in_turret(tmp_path):
+        engine, bus = make_engine(tmp_path, ultimatum=True)
+        await engine._run_turret_phase_async()
+    
+        assert engine.game_state.phase is GamePhase.TURRET
+>       assert murder_records(bus) == []
+E       AssertionError: assert [{'day': 4, '...', ...}, ...}] == []
+E         
+E         Left contains one more item: {'day': 4, 'event_id': '7f074c9c27d327157f945ad4e3244706e7a26088dabee8e2ba62b5b1b141b6ed', 'hash': '4426a9e06431c70b69...ue, 'display_name': 'Oli', 'id': 'other', 'role': 'faithful'}], 'schema_version': 'traitorsim.knowledge.v2', ...}, ...}
+E         Use -v to get more diff
+
+tests/test_gate_c2a_murder_release.py:118: AssertionError
+------------------------------ Captured log setup ------------------------------
+DEBUG    asyncio:selector_events.py:54 Using selector: EpollSelector
+----------------------------- Captured stdout call -----------------------------
+Warning: No GEMINI_API_KEY found. GM narratives will be basic.
+=============================== warnings summary ===============================
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/pydub/utils.py:14: DeprecationWarning: 'audioop' is deprecated and slated for removal in Python 3.13
+    import audioop
+
+src/traitorsim/voice/hitl_server.py:56
+src/traitorsim/voice/hitl_server.py:56
+  /home/hermes/projects/TraitorSim-mechanics-20260726-03/src/traitorsim/voice/hitl_server.py:56: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
+    from websockets import WebSocketServerProtocol
+
+../../.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6
+  /home/hermes/.hermes/hermes-agent/venv/lib/python3.11/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_gate_c2a_murder_release.py::test_ordinary_murder_is_not_public_or_canonical_in_turret
+FAILED tests/test_gate_c2a_murder_release.py::test_ultimatum_decline_murder_is_not_public_or_canonical_in_turret
+2 failed, 4 warnings in 1.43s

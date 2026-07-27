@@ -153,6 +153,7 @@ class GameEngineAsync:
         self.game_state.no_murder_final_transition = NoMurderFinalTransition()
         self.game_state.finale = FinaleState()
         self.game_state.publicly_revealed_role_ids = set()
+        self.game_state.clear_pending_murder_reveal()
         self.game_state.seer_holder = None
         self.game_state.shield_holder = None
         self.player_agents = {}
@@ -404,23 +405,75 @@ class GameEngineAsync:
     async def _run_breakfast_phase_async(self) -> None:
         """Breakfast phase: Announce murder victim."""
         self.game_state.phase = GamePhase.BREAKFAST
-        self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.BREAKFAST.value})
+        if not self._publish_event_once(
+            EventType.PHASE_CHANGED, {"phase": GamePhase.BREAKFAST.value}
+        ):
+            return
         self.logger.info("--- Breakfast Phase ---")
 
-        if self.game_state.last_murder_victim:
+        pending_id = self.game_state.pending_murder_reveal_player_id
+        if pending_id is not None:
+            matches = [
+                player for player in self.game_state.players if player.id == pending_id
+            ]
+            if (
+                len(matches) != 1
+                or matches[0].alive
+                or matches[0].name != self.game_state.last_murder_victim
+            ):
+                self.logger.warning("Malformed pending murder reveal was discarded")
+                self.game_state.clear_pending_murder_reveal()
+                return
+            victim = matches[0]
             narrative = await self.gm.announce_murder_async(
-                self.game_state.last_murder_victim, self.game_state.day
+                victim.name, self.game_state.day
             )
             self.logger.info(narrative)
 
+            self.game_state.publicly_revealed_role_ids.add(victim.id)
+            if not self._publish_murder_reveal_once(victim):
+                return
+
             # Agents reflect on murder
-            events = [f"{self.game_state.last_murder_victim} was murdered"]
+            events = [f"{victim.name} was murdered"]
             await self._parallel_reflection_async(events)
 
-            # Clear last murder victim to avoid stale announcements
-            self.game_state.last_murder_victim = None
+            self.game_state.clear_pending_murder_reveal()
         else:
+            # A compatibility name without ID authority is never resolved by name.
+            self.game_state.clear_pending_murder_reveal()
             self.logger.info("No murder last night.")
+
+    def _publish_murder_reveal_once(self, victim: Player) -> bool:
+        """Publish one Breakfast reveal, including canonical-only recovery."""
+        return self._publish_event_once(
+            EventType.PLAYER_MURDERED,
+            {"player_id": victim.id, "player_name": victim.name},
+        )
+
+    def _publish_event_once(
+        self, event_type: EventType, payload: Optional[Dict] = None
+    ) -> bool:
+        """Persist and project one caller-owned semantic publication."""
+        if not self.event_bus:
+            return True
+        payload = dict(payload or {})
+        try:
+            self.event_bus.emit_once(
+                event_type,
+                day=self.game_state.day,
+                phase=self.game_state.phase,
+                payload=payload,
+                knowledge=capture_knowledge_snapshot(self.game_state),
+            )
+            self.event_bus.write_snapshot(
+                build_projection_from_state(self.game_state, self.event_bus.session_id)
+            )
+            self.event_bus.write_host_snapshot(self.game_state)
+            return True
+        except Exception as exc:
+            self.logger.warning(f"Event log emission failed ({event_type}): {exc}")
+            return False
 
     async def _run_mission_phase_async(self) -> None:
         """Mission phase: Execute mission challenge."""
@@ -1278,7 +1331,7 @@ class GameEngineAsync:
 
             if mode is RecruitmentMode.STANDARD:
                 history["night_path"] = "standard_recruitment_no_murder"
-                self.game_state.last_murder_victim = None
+                self.game_state.clear_pending_murder_reveal()
                 history["shield_resolution"] = (
                     self.game_state.resolve_shields_for_murder_cycle(
                         self.game_state.day,
@@ -1348,7 +1401,7 @@ class GameEngineAsync:
             self.game_state.day, target.id
         )
         if protecting_grant is not None:
-            self.game_state.last_murder_victim = None
+            self.game_state.clear_pending_murder_reveal()
             history["night_path"] = "ultimatum_decline_shield_protected"
             self.game_state.add_event(
                 "SHIELD_PROTECTED",
@@ -1359,13 +1412,8 @@ class GameEngineAsync:
             return
         target.alive = False
         self.game_state.murdered_players.append(target.name)
-        self.game_state.publicly_revealed_role_ids.add(target.id)
-        self.game_state.last_murder_victim = target.name
+        self.game_state.set_pending_murder_reveal(target.id)
         history["night_path"] = "ultimatum_decline_target_murdered"
-        self._emit_event(
-            EventType.PLAYER_MURDERED,
-            {"player_id": target.id, "player_name": target.name},
-        )
 
     async def _run_turret_phase_async(self) -> None:
         """Enter the Turret and resolve exactly one authoritative night path."""
@@ -1403,7 +1451,7 @@ class GameEngineAsync:
 
         if not alive_traitor_players:
             self.logger.info("No traitors alive to murder.")
-            self.game_state.last_murder_victim = None
+            self.game_state.clear_pending_murder_reveal()
             decision = {
                 "day": self.game_state.day,
                 "living_traitor_proposer_ids": [],
@@ -1461,7 +1509,7 @@ class GameEngineAsync:
                 for proposer_id in proposer_ids
             ]
             self.game_state.murder_decision_history.append(decision)
-            self.game_state.last_murder_victim = None
+            self.game_state.clear_pending_murder_reveal()
             shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
                 self.game_state.day,
                 None,
@@ -1540,7 +1588,7 @@ class GameEngineAsync:
         self.game_state.murder_decision_history.append(decision)
         victim = self.game_state.get_player(victim_id)
         if victim is None:
-            self.game_state.last_murder_victim = None
+            self.game_state.clear_pending_murder_reveal()
             shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
                 self.game_state.day,
                 None,
@@ -1562,7 +1610,7 @@ class GameEngineAsync:
             # This log remains public-safe when the protection grant was private.
             self.logger.info("🛡️  The selected target was PROTECTED by a Shield!")
             self.logger.info("The murder attempt failed!")
-            self.game_state.last_murder_victim = None
+            self.game_state.clear_pending_murder_reveal()
             self.game_state.add_event(
                 "SHIELD_PROTECTED",
                 "turret",
@@ -1573,13 +1621,7 @@ class GameEngineAsync:
 
         victim.alive = False
         self.game_state.murdered_players.append(victim.name)
-        self.game_state.publicly_revealed_role_ids.add(victim.id)
-        self.game_state.last_murder_victim = victim.name
-
-        self._emit_event(
-            EventType.PLAYER_MURDERED,
-            {"player_id": victim.id, "player_name": victim.name},
-        )
+        self.game_state.set_pending_murder_reveal(victim.id)
         self.logger.info(f"Traitors murdered: {victim.name}")
 
     def _highest_threat_target(self, target_ids: List[str]) -> str:

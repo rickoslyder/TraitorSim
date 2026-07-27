@@ -1,0 +1,69 @@
+{
+  "gate": "mechanics-gate-c2a",
+  "scope": "defer public murder publication from private Turret resolution to Breakfast",
+  "status": "accepted_after_independent_verification",
+  "accepted_at_utc": "2026-07-27T12:01:30Z",
+  "parent_commit": "b27df7f813aff5bd82a9a4379bf1437be59eed1a",
+  "ruleset": "uk_s3",
+  "production_touched": false,
+  "traitorsim3d_touched": false,
+  "source_writing_route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "effort": "ultra",
+    "fallback_chain": [],
+    "completed": true,
+    "failed": false,
+    "api_calls": 35,
+    "soft_prompt_cap": 40,
+    "usage_sha256": "d3fae17922813c6a351083a5aee1768559e82d829747b1b777b666937e076985",
+    "attestation_sha256": "e2eb7b24fceb0f52fca73c91f72457646f61dd5b6c7f78898b5979f5cb85a7d9"
+  },
+  "red_evidence": {
+    "sha256": "a71696d36d250946ad3a227777d1601047fbc7d4612c69fd5b3fef092dcc9887",
+    "result": "2 failed: ordinary and ultimatum-decline murder records were public/canonical during Turret"
+  },
+  "accepted_contract": {
+    "murder_mutation": "authoritative liveness/history mutation remains in Turret",
+    "public_release": "exactly one role-free PLAYER_MURDERED event after PHASE_CHANGED Breakfast",
+    "pending_authority": "host-only roster-backed pending_murder_reveal_player_id plus compatibility narration name",
+    "no_name_inference": true,
+    "no_murder_paths": "clear pending ID and stale compatibility name",
+    "public_role_reveal": "added only at Breakfast after pending victim validation",
+    "canonical_only_recovery": "opt-in EventBus.emit_once recovers the missing public v1 counterpart without a second canonical record",
+    "dedupe_identity": "type, day, phase, and closed public payload; used only for Breakfast phase/reveal publications",
+    "outcome_neutral_logging": true,
+    "replay_schemas_changed": false,
+    "mechanics_outcomes_changed": false
+  },
+  "independent_verification": {
+    "focused_c2a_c1": "40 passed",
+    "offline_source": "392 passed",
+    "excluded": ["tests/test_parallel_reflection.py (credential/network-sensitive)"],
+    "backend": "45 passed",
+    "critical_murder_shield_recruitment_seer_finale_c1_c2a": "covered by complete source suite; an additional manually named aggregate command used stale filenames and is not acceptance evidence",
+    "black": "6 changed/new Python files conformant",
+    "ruff": "6 changed/new Python files passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "secret_scan": "0 findings",
+    "wheel_sha256": "d227a32d880488cdb98c7394fe6ec2139342fd51446b6148d8e27f0578394b45",
+    "installed_wheel_probe": "C2A_WHEEL_OK",
+    "writer_deterministic_canonical_sha256": "955d87072e7fd7f7e9112021a675e2c90c5cd21a430195d66e395033b28a4505",
+    "frozen_gate_a_b_c1_paths": "unchanged"
+  },
+  "source_sha256": {
+    "src/traitorsim/core/game_engine_async.py": "5aa3a45038eca558f62ef9e1d4105c0702238233bf6230e26824844e43789d13",
+    "src/traitorsim/core/game_state.py": "e77f87ba9d380230cd9d551073642b2f93e12a6b76f35cdec5fd6fa1ee0364aa",
+    "src/traitorsim/events/bus.py": "2e89c0b2c709f2c8d2d1f78b4e087c9b72230f5aba3357873e06be57b252613b",
+    "src/traitorsim/events/replay.py": "e8c2c220a78e0a0aa69e23e270e3a608536f4c46417099230f156f5e1961e479",
+    "tests/test_gate_b4_recruitment.py": "08d699104035cec0c55a5da3f0e6193072cbf25bdff5f3f8e6bb32bc32b845c4",
+    "tests/test_gate_c2a_murder_release.py": "bc4528294d2481c8622c6474b8e1e095afcc1e6645b32f4f05d04883a149a7a2"
+  },
+  "qualifications": [
+    "Event logging remains outcome-neutral: persistent storage failure is warned rather than changing Gate B mechanics",
+    "canonical-only public-append recovery is exercised through bounded Breakfast reentry; healthy execution publishes in the first call",
+    "existing audioop/websockets deprecation and subprocess transport destructor warnings remain non-failing"
+  ],
+  "next": "Gate C2b TraitorSim3D v2 world/replay bridge integration"
+}

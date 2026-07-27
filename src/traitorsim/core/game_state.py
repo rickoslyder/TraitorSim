@@ -503,6 +503,9 @@ class GameState:
 
     # Current phase data
     last_murder_victim: Optional[str] = None
+    # Host-only release authority. The display name above remains a lossy
+    # compatibility/narration field and must never be used to recover this ID.
+    pending_murder_reveal_player_id: Optional[str] = None
     # Lossy compatibility mirror: first pending holder name in stable order.
     shield_holder: Optional[str] = None
     dagger_holder: Optional[str] = None  # Player who won dagger this mission
@@ -602,6 +605,23 @@ class GameState:
                 return player
         return None
 
+    def set_pending_murder_reveal(self, player_id: str) -> None:
+        """Stage one roster-backed dead player for the next Breakfast reveal."""
+        matches = [player for player in self.players if player.id == player_id]
+        if len(matches) != 1:
+            raise ValueError(
+                "Pending murder reveal ID must identify exactly one player"
+            )
+        if matches[0].alive:
+            raise ValueError("Pending murder reveal player must already be dead")
+        self.pending_murder_reveal_player_id = matches[0].id
+        self.last_murder_victim = matches[0].name
+
+    def clear_pending_murder_reveal(self) -> None:
+        """Atomically clear release authority and its compatibility name."""
+        self.pending_murder_reveal_player_id = None
+        self.last_murder_victim = None
+
     def schedule_recruitment_directive(
         self,
         *,
@@ -690,7 +710,7 @@ class GameState:
         self.resolve_shields_for_murder_cycle(
             self.day, None, no_attempt_reason="no_murder_final_transition"
         )
-        self.last_murder_victim = None
+        self.clear_pending_murder_reveal()
         transition.active = True
         transition.entry_day = self.day
         transition.surviving_roster_ids = roster

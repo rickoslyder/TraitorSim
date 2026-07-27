@@ -1,0 +1,15 @@
+You are the sole sequential source-writing owner for TraitorSim Gate C2a in /home/hermes/projects/TraitorSim-mechanics-20260726-03.
+
+Pinned externally: openai-codex / gpt-5.6-sol / ultra / empty fallback. Stay below 40 calls. No nested model/provider processes. Work only in this repo. Do not commit/deploy/network/production. Parent/frozen C1 is b27df7f813aff5bd82a9a4379bf1437be59eed1a.
+
+Goal: close the public murder release-order defect without changing any Gate B outcome. Today PLAYER_MURDERED is emitted during private Turret resolution, so the public replay API can reveal the victim before Breakfast.
+
+Required TDD and implementation:
+1. Retain RED at .gamegen-eval/gate-c2a-red.txt proving that an ordinary murder and sole-Traitor ultimatum-decline murder append a public/canonical PLAYER_MURDERED record while the engine is still in Turret, before Breakfast.
+2. Add an explicit host-only pending murder-reveal player ID to authoritative GameState. It must be optional, default empty, validate against the authoritative roster before use, and never enter public projection payloads, replay knowledge, or host transient authority output. Keep existing last_murder_victim name only as compatibility/narration data; never infer an ID from a non-unique name.
+3. Both accepted murder paths mutate liveness/history and set pending ID + existing name, but emit no PLAYER_MURDERED during Turret. Every no-murder path, Shield-blocked path, and no-murder final transition clears both pending ID and stale victim name.
+4. At Breakfast: first set/emit PHASE_CHANGED breakfast; then, if there is a pending reveal, verify that ID resolves to exactly one authoritative dead player and that its name equals last_murder_victim. Announce through the existing GM flow, publish exactly one PLAYER_MURDERED event with that ID/name and Breakfast envelope day/phase, then clear pending ID/name. No role in the public payload. Malformed pending state fails closed without guessing a player ID or leaking a role. Preserve existing narration/reflection sequencing where compatible.
+5. Restart/reentry and duplicate safety: Breakfast must never publish a pending reveal twice. If EventBus has already persisted the same semantic reveal due to a canonical-only public append failure, do not append a second canonical reveal; use the existing deterministic bus state/dedupe or a bounded authoritative publication marker. Tests must exercise ordinary, ultimatum-decline, Shield/no-murder, malformed pending state, exact phase/day, no Turret publication, and duplicate/reentry behavior.
+6. C1 strict event schemas and four POV boundaries stay unchanged. Gate A/B frozen rules stay unchanged. GameEngineAsync remains sole mechanics authority.
+
+Verification: focused C2a/C1; murder/recruitment/Shield/B6 finale tests; all offline source tests excluding only parallel_reflection; all backend tests; deterministic canonical replay on two roots; Black/Ruff/compileall/diff check; wheel installed import/probe; frozen Gate A/B/C1 path check and secret scan. Report exact RED, changed files, counts, hashes, and qualifications. Do not commit.

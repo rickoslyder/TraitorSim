@@ -517,8 +517,9 @@ async def test_ultimatum_decline_unshielded_murders_only_target():
     assert state.murdered_players == ["Tara"] and state.last_murder_victim == "Tara"
     assert state.murder_decision_history == []
     assert not engine.player_agents["traitor_a"].murder_calls
-    assert len(emitted) == 2  # phase change plus exactly one PLAYER_MURDERED
-    assert emitted[-1][0].name == "PLAYER_MURDERED"
+    assert len(emitted) == 1  # Turret phase change only; reveal waits for Breakfast.
+    assert emitted[0][0].name == "PHASE_CHANGED"
+    assert state.pending_murder_reveal_player_id == "target"
 
 
 @pytest.mark.asyncio

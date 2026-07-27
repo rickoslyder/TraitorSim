@@ -197,6 +197,60 @@ class EventBus:
         )
         return event
 
+    def emit_once(
+        self,
+        event_type: Union[EventType, str],
+        day: int,
+        phase: Any,
+        payload: Optional[Dict[str, Any]] = None,
+        *,
+        knowledge: Optional[Mapping[str, Any]] = None,
+        overlays: Optional[Mapping[str, Any]] = None,
+    ) -> GameEvent:
+        """Publish one semantic event, recovering a canonical-only append."""
+        normalized_phase = str(getattr(phase, "value", phase))
+        normalized_type = EventType(event_type)
+        public_payload = dict(payload or {})
+        persisted = any(
+            record["type"] == normalized_type.value
+            and record["day"] == day
+            and record["phase"] == normalized_phase
+            and record["public_payload"] == public_payload
+            for record in self._records
+        )
+        if not persisted:
+            return self.emit(
+                normalized_type,
+                day,
+                normalized_phase,
+                public_payload,
+                knowledge=knowledge,
+                overlays=overlays,
+            )
+
+        event = GameEvent(
+            session_id=self.session_id,
+            type=normalized_type,
+            day=day,
+            phase=normalized_phase,
+            payload=public_payload,
+        )
+        publicly_persisted = any(
+            candidate.session_id == self.session_id
+            and candidate.type is normalized_type
+            and candidate.day == day
+            and candidate.phase == normalized_phase
+            and candidate.payload == public_payload
+            for candidate in self.read_events(self.session_dir)
+        )
+        if not publicly_persisted:
+            _append(
+                self.events_path,
+                event.model_dump_json().encode("utf-8") + b"\n",
+                0o644,
+            )
+        return event
+
     def read_canonical(self) -> List[dict]:
         """Re-read and validate the complete chain; never return partial data."""
         return load_canonical(self.canonical_path, self.session_id)

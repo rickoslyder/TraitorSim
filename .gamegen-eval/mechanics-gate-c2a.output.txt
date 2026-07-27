@@ -1,0 +1,114 @@
+Implemented Gate C2a in `/home/hermes/projects/TraitorSim-mechanics-20260726-03` without committing, deploying, networking, or changing the pinned parent.
+
+Parent/frozen C1:
+`b27df7f813aff5bd82a9a4379bf1437be59eed1a`
+
+Implementation summary
+
+- Added host-only `GameState.pending_murder_reveal_player_id`, defaulting to `None`.
+- Added roster/death validation when staging a pending reveal.
+- Ordinary and ultimatum-decline murders now:
+  - mutate liveness and murder history in Turret;
+  - set pending victim ID and compatibility name;
+  - emit no Turret `PLAYER_MURDERED`;
+  - defer public role visibility until Breakfast.
+- Shielded, no-target, no-Traitor, standard-recruitment, malformed-target, and final-transition paths clear both pending ID and stale victim name.
+- Breakfast now:
+  1. sets Breakfast phase;
+  2. publishes/deduplicates `PHASE_CHANGED`;
+  3. validates the pending ID against exactly one authoritative dead roster member;
+  4. verifies the authoritative name equals `last_murder_victim`;
+  5. runs the existing GM announcement;
+  6. publishes one role-free `PLAYER_MURDERED` with Breakfast day/phase;
+  7. preserves reflection sequencing;
+  8. clears pending ID and compatibility name.
+- Malformed state is discarded without name-based ID inference, event publication, or role reveal.
+- Added opt-in `EventBus.emit_once()` semantic deduplication and recovery for canonical-only/public-append failures.
+- Breakfast phase and murder publications both use the one-shot path, preserving canonical/public ordering on reentry.
+- Added the pending field name to replay sensitive-key rejection without changing event schemas or public projection models.
+
+RED evidence
+
+Retained:
+`.gamegen-eval/gate-c2a-red.txt`
+
+Command:
+
+`pytest -q tests/test_gate_c2a_murder_release.py::test_ordinary_murder_is_not_public_or_canonical_in_turret tests/test_gate_c2a_murder_release.py::test_ultimatum_decline_murder_is_not_public_or_canonical_in_turret`
+
+Result before implementation:
+
+- `2 failed`
+- Both failures showed a canonical `PLAYER_MURDERED` record already present during Turret.
+- RED SHA-256:
+  `a71696d36d250946ad3a227777d1601047fbc7d4612c69fd5b3fef092dcc9887`
+
+Verification
+
+- Final C2a + C1 focused: `40 passed`
+- C2a/C1 plus murder, Shield, recruitment, B6 transition/finale: `189 passed`
+- All offline source tests excluding only `parallel_reflection`:
+  - `391 passed`
+  - `1 deselected`
+- Backend tests with corrected explicit path:
+  - `PYTHONPATH="$PWD:$PWD/src:$PWD/traitorsim-ui/backend"`
+  - `45 passed`
+- Black on all six modified Python files: passed
+- Ruff on all six modified Python files: passed
+- `compileall` over source, tests, and backend: passed
+- `git diff --check`: passed
+- Credential-shaped secret scan: `0` findings
+- Warnings were four existing dependency deprecations from pydub/websockets.
+- An initial backend invocation without the required `PYTHONPATH` failed collection; the correctly configured authoritative run passed all 45 tests.
+
+Deterministic replay
+
+Two independent roots produced identical two-record canonical replay files:
+
+`955d87072e7fd7f7e9112021a675e2c90c5cd21a430195d66e395033b28a4505`
+
+Installed wheel probe
+
+- Built offline with `pip wheel --no-deps --no-build-isolation`.
+- Installed into an isolated target with `--no-deps`.
+- Probe result: `C2A_INSTALLED_WHEEL_IMPORT_PROBE_OK`
+- Wheel SHA-256:
+  `17e6de9210ac9e4f27b1f57ea8322333622bc8861a892b6f585534070cf68ab5`
+
+Frozen-path checks
+
+These remain byte-identical to the pinned parent:
+
+- `src/traitorsim/rulesets/uk_s3.json`
+  `a77b5ab466065902c042616d0cc0efe096f5f8df1031d53c9fca78ce803b6f8d`
+- `src/traitorsim/core/rulesets.py`
+  `32c431177edcd9ce357f76e073f06b4d6d41d9002f8374e19b22312dc21ff5d5`
+- `src/traitorsim/events/schemas.py`
+  `676d8ef71dcded6e6de175af10de2afaab721aef071d71a10e628068bc8b8d2d`
+- `src/traitorsim/events/projection.py`
+  `b3a21e5a272c39a6f357d97890f3353fed068ee9e6d0c4cd43b375d4ba09235e`
+- `tests/test_rulesets_uk_s3.py`
+  `30781ee06a9d1e4c3ebbe23fbbac34d775b45bc9e5085d5d0dfbc50a9d4cfb61`
+- `traitorsim-ui/backend/tests/test_gate_c1_projection.py`
+  `3eb89e4a9dd19bb71e18264257b2e743c80232463f85550fb15549d6f4d24046`
+
+Changed files
+
+Seven Gate C2a-owned files, totaling 475 insertions and 28 deletions when the new test and RED artifact are included:
+
+- `src/traitorsim/core/game_engine_async.py`
+  `5aa3a45038eca558f62ef9e1d4105c0702238233bf6230e26824844e43789d13`
+- `src/traitorsim/core/game_state.py`
+  `e77f87ba9d380230cd9d551073642b2f93e12a6b76f35cdec5fd6fa1ee0364aa`
+- `src/traitorsim/events/bus.py`
+  `2e89c0b2c709f2c8d2d1f78b4e087c9b72230f5aba3357873e06be57b252613b`
+- `src/traitorsim/events/replay.py`
+  `e8c2c220a78e0a0aa69e23e270e3a608536f4c46417099230f156f5e1961e479`
+- `tests/test_gate_b4_recruitment.py`
+  `08d699104035cec0c55a5da3f0e6193072cbf25bdff5f3f8e6bb32bc32b845c4`
+- `tests/test_gate_c2a_murder_release.py`
+  `bc4528294d2481c8622c6474b8e1e095afcc1e6645b32f4f05d04883a149a7a2`
+- `.gamegen-eval/gate-c2a-red.txt`
+  `a71696d36d250946ad3a227777d1601047fbc7d4612c69fd5b3fef092dcc9887`
+
+The externally supplied untracked `.gamegen-eval/mechanics-gate-c2a.prompt.txt` was preserved and not modified. No commit was created.
