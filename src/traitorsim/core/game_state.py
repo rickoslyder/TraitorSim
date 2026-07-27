@@ -37,6 +37,44 @@ class ShieldGrantStatus(str, Enum):
     EXPIRED = "expired"
 
 
+class RecruitmentMode(str, Enum):
+    """Closed set of director-selectable recruitment night paths."""
+
+    STANDARD = "standard"
+    SOLE_TRAITOR_ULTIMATUM = "sole_traitor_ultimatum"
+
+
+class RecruitmentStatus(str, Enum):
+    """Host-ground-truth lifecycle for a recruitment directive."""
+
+    PENDING = "pending"
+    RESOLVED = "resolved"
+    REJECTED = "rejected"
+
+
+@dataclass
+class RecruitmentDirective:
+    """Typed host directive. It is never part of contestant projections."""
+
+    directive_id: str
+    night: int
+    mode: RecruitmentMode
+    target_player_id: str
+    status: RecruitmentStatus = RecruitmentStatus.PENDING
+    resolution: Optional[Dict[str, Any]] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return a deterministic JSON-safe host representation."""
+        return {
+            "directive_id": self.directive_id,
+            "night": self.night,
+            "mode": self.mode.value,
+            "target_player_id": self.target_player_id,
+            "status": self.status.value,
+            "resolution": self.resolution,
+        }
+
+
 @dataclass(frozen=True)
 class ShieldGrantRequest:
     """Mission-to-engine request to award one Shield for a murder cycle."""
@@ -192,6 +230,9 @@ class GameState:
     recruited_players: List[str] = field(
         default_factory=list
     )  # Players who were recruited
+    # Director directives and complete outcomes are host-only authority.
+    recruitment_directives: List[RecruitmentDirective] = field(default_factory=list)
+    recruitment_history: List[Dict[str, Any]] = field(default_factory=list)
     # Host-ground-truth evidence. This is deliberately not a public projection.
     murder_decision_history: List[Dict[str, Any]] = field(default_factory=list)
     # Complete per-grant history. Compatibility fields are synchronized mirrors
@@ -287,6 +328,74 @@ class GameState:
             if player.name == name:
                 return player
         return None
+
+    def schedule_recruitment_directive(
+        self,
+        *,
+        night: int,
+        mode: object,
+        target_player_id: str,
+        enabled: bool,
+    ) -> RecruitmentDirective:
+        """Validate then atomically queue exactly one host directive for a night."""
+        if not enabled:
+            raise ValueError("Recruitment is disabled")
+        if not isinstance(night, int) or isinstance(night, bool) or night < self.day:
+            raise ValueError(
+                "Recruitment night must be a current or future integer night"
+            )
+        try:
+            normalized_mode = RecruitmentMode(mode)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "Recruitment mode must be standard or sole_traitor_ultimatum"
+            )
+        if not isinstance(target_player_id, str) or not target_player_id:
+            raise ValueError("Recruitment target ID must be a non-empty string")
+        if any(directive.night == night for directive in self.recruitment_directives):
+            raise ValueError(
+                f"A recruitment directive already exists for night {night}"
+            )
+        self._validate_recruitment_participants(normalized_mode, target_player_id)
+
+        directive = RecruitmentDirective(
+            directive_id=(
+                f"recruitment-night-{night:03d}-{normalized_mode.value}-"
+                f"{target_player_id}"
+            ),
+            night=night,
+            mode=normalized_mode,
+            target_player_id=target_player_id,
+        )
+        self.recruitment_directives.append(directive)
+        self.recruitment_directives.sort(
+            key=lambda item: (item.night, item.directive_id)
+        )
+        return directive
+
+    def _validate_recruitment_participants(
+        self, mode: RecruitmentMode, target_player_id: str
+    ) -> Player:
+        """Validate live host truth shared by scheduling and night execution."""
+        target = self.get_player(target_player_id)
+        if target is None:
+            raise ValueError("Recruitment target must be a known player")
+        if not target.alive:
+            raise ValueError("Recruitment target must be alive")
+        if target.role is not Role.FAITHFUL:
+            raise ValueError("Recruitment target must be Faithful")
+        traitor_count = len(self.alive_traitors)
+        if traitor_count == 0:
+            raise ValueError("Recruitment requires at least one living Traitor")
+        if mode is RecruitmentMode.STANDARD and traitor_count <= 1:
+            raise ValueError(
+                "Standard recruitment requires more than one living Traitor"
+            )
+        if mode is RecruitmentMode.SOLE_TRAITOR_ULTIMATUM and traitor_count != 1:
+            raise ValueError(
+                "Sole-Traitor ultimatum requires exactly one living Traitor"
+            )
+        return target
 
     @staticmethod
     def _shield_sort_key(grant: ShieldGrant) -> tuple[int, str, str]:
@@ -739,6 +848,14 @@ class GameState:
             "murdered_players": self.murdered_players,
             "banished_players": self.banished_players,
             "recruited_players": self.recruited_players,
+            "recruitment_directives": [
+                directive.to_dict()
+                for directive in sorted(
+                    self.recruitment_directives,
+                    key=lambda item: (item.night, item.directive_id),
+                )
+            ],
+            "recruitment_history": self.recruitment_history,
             "vote_history": self.vote_history,
             "roundtable_statement_history": self.roundtable_statement_history,
             "vote_explanation_history": self.vote_explanation_history,

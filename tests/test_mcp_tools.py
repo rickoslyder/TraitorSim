@@ -305,7 +305,8 @@ def test_tool_server_initialization():
     """Test GameToolServer initialization."""
     server = GameToolServer()
 
-    assert len(server.get_tool_names()) == 7
+    assert len(server.get_tool_names()) == 8
+    assert "decide_recruitment" in server.get_tool_names()
     assert "make_public_roundtable_statement" in server.get_tool_names()
     assert "cast_vote" in server.get_tool_names()
     assert "choose_murder_victim" in server.get_tool_names()
@@ -316,7 +317,7 @@ def test_tool_server_get_tools_for_sdk():
     server = GameToolServer()
     tools = server.get_tools_for_sdk()
 
-    assert len(tools) == 7
+    assert len(tools) == 8
     for tool in tools:
         assert "name" in tool
         assert "function" in tool

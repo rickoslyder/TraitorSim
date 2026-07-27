@@ -1,0 +1,77 @@
+{
+  "gate": "mechanics_gate_b4",
+  "scope": "director-triggered standard recruitment and sole-Traitor ultimatum with private decision boundaries, immediate role/team refresh, murder replacement, and Shield-aware resolution",
+  "status": "accepted_after_exact_writer_and_independent_offline_verification_with_disqualified_writer_side_parallel_reflection_run",
+  "accepted_at_utc": "2026-07-27T08:32:56Z",
+  "base_commit": "9c109eb17056225a9b3f2de66ea94f1e088c9b44",
+  "route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": [],
+    "completed": true,
+    "failed": false,
+    "usage_sha256": "42e058995f720421c42e1b43e8c8be3e799ba3d3ef431e24b2781c967e74f6ee",
+    "attestation_sha256": "df62792f57ca592da4d3576609c348a08219cc25802b95087b4b748d820f7650",
+    "output_sha256": "5a261d593533cb75dcb67c91254586885bb5bb96040938dc428b4e812efea915",
+    "prompt_sha256": "3628ce137a220de366a47f20bbaedab5d6e1ad04de846dbee2148dff1aa81ab1"
+  },
+  "tdd": {
+    "red": "ImportError: cannot import name 'RecruitmentDirective'; collection stopped with 1 error",
+    "focused_writer_green": "42 passed",
+    "independent_gate_chain": "119 passed, 1 deselected",
+    "independent_full_offline_engine": "243 passed, 1 deselected",
+    "excluded": "tests/test_integration_async.py::test_parallel_reflection",
+    "exclusion_reason": "credential/network/provider-sensitive Claude SDK path; it is outside deterministic offline acceptance"
+  },
+  "writer_side_noncreditable_run": {
+    "occurred": true,
+    "description": "The exact writer mistakenly included test_parallel_reflection in one early focused command. The test instantiated the Claude SDK asyncio subprocess path before cleanup.",
+    "acceptance_treatment": "That run is disqualified and contributes no acceptance evidence. Independent verification explicitly deselected it.",
+    "source_provenance_check": "No tracked or untracked source appeared outside the declared B4 diff. Only ignored test logs, memory fixtures, and caches were touched.",
+    "secret_scan": "zero common credential-pattern matches in retained B4 artifacts",
+    "remaining_process": "none"
+  },
+  "verification": {
+    "backend": "26 passed",
+    "black": "8 touched Python files unchanged",
+    "ruff": "all checks passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "installed_wheel": "B4_INSTALLED_WHEEL_RECRUITMENT_OK",
+    "authority_privacy_probe": "B4_RECRUITMENT_AUTHORITY_PRIVACY_PROBE_OK",
+    "uk_s3_contract_unchanged": true,
+    "production_untouched": true,
+    "canonical_dockerhost_checkout_untouched": true
+  },
+  "mechanics": {
+    "trigger": "explicit validated host/director directive only; never automatic",
+    "standard_accept": "immediate Traitor conversion, immediate teammate knowledge refresh, no ordinary murder",
+    "standard_decline": "remains Faithful, no ordinary murder",
+    "standard_shields": "current-cycle grants expire because recruitment replaced ordinary murder; future grants remain pending",
+    "ultimatum_accept": "immediate conversion followed by the existing B2a collaborative murder path with both living Traitors",
+    "ultimatum_decline": "target-only immediate murder; B3 Shield can block it; no additional murder",
+    "privacy": "offer, target, decision, reasoning, and recruited identity remain absent from public contestant projection/events; complete host history is JSON-safe",
+    "mcp_boundary": "target-scoped advisory decision only; engine owns validation and state mutation",
+    "fallbacks": "standard declines; sole-Traitor ultimatum accepts"
+  },
+  "files": {
+    "src/traitorsim/core/game_state.py": "538499916702c3fa92672457175be14a121aeb464b8d795f5a395e05b2c1ca49",
+    "src/traitorsim/core/game_engine_async.py": "0efb56efc6b14b9bff927b7f73e1b06b600e8825fc0643dd8e6fca346ff799b9",
+    "src/traitorsim/agents/player_agent_sdk.py": "a9be20f2bcd27ce82f3e037b6ad637e1dc6ad8e5a45f4b85884165d3caf86f24",
+    "src/traitorsim/mcp/game_tools.py": "2ea822b99c22f53d93f930b2472d15b9870f5e4aa15579471be63834b4d3ef96",
+    "src/traitorsim/mcp/sdk_tools.py": "46eb7b6c1231f49b0a59329ac0e21f1653eaeb7e96e7cb68dcedcc15de16acd6",
+    "tests/test_gate_b4_recruitment.py": "0f65ac8963f70cc931569adccf4ba51d770a0d57a717fc7a72d35aa701e34566",
+    "tests/test_mcp_tools.py": "723535044504ab7171d5720c758aaca8b9354df2216a45ac290f0526a7a61cbd",
+    "tests/test_gate_b2b_roundtable.py": "a89ccdf8d66a0ff6a7d29d7af0e3a1915fc74e4e611193b2daa5c90af64742be"
+  },
+  "deferred": [
+    "Seer timing",
+    "tie and revote eligibility",
+    "final-firepit and endgame",
+    "winner determination and parity removal",
+    "complete Gate C audience/public/contestant projections",
+    "unsupported mission sabotage removal",
+    "TraitorSim3D bridge and Pass 10"
+  ]
+}

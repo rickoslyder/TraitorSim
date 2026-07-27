@@ -1,0 +1,111 @@
+Implemented Gate B4 in `/home/hermes/projects/TraitorSim-mechanics-20260726-03`.
+
+Base and frozen inputs
+- HEAD remains `9c109eb17056225a9b3f2de66ea94f1e088c9b44`.
+- `src/traitorsim/rulesets/uk_s3.json` is unchanged.
+- `src/traitorsim/core/rulesets.py` is unchanged.
+- No commit, push, deployment, dependency installation, production access, service restart, or Dockerhost canonical-checkout modification occurred.
+
+TDD evidence
+
+RED, before implementation:
+
+```text
+ImportError: cannot import name 'RecruitmentDirective'
+ERROR tests/test_gate_b4_recruitment.py
+1 error in 1.53s
+```
+
+Final GREEN:
+- B4 focused: `42 passed`
+- B4 + B2a + B3 + B2b + MCP: `111 passed`
+- Full offline engine suite:
+  - `243 passed, 1 deselected`
+  - `test_parallel_reflection` explicitly deselected
+- Black: 8 touched Python files unchanged by `--check`
+- Ruff: all checks passed
+- `compileall -q src/traitorsim tests`: passed
+- `git diff --check`: passed
+
+Implementation summary
+
+Director boundary:
+- Added typed `RecruitmentDirective`, `RecruitmentMode`, and `RecruitmentStatus`.
+- Deterministic IDs use:
+  `recruitment-night-{night:03d}-{mode}-{target_id}`
+- Added explicit host scheduling through:
+  - `GameEngineAsync.schedule_recruitment_directive`
+  - `GameState.schedule_recruitment_directive`
+- No contestant MCP action can schedule or modify directives.
+- Scheduling and runtime execution reject disabled, duplicate, malformed, stale, wrong-night, dead, unknown, non-Faithful, zero-Traitor, and invalid mode/cardinality cases.
+- Recruitment is never inferred from banishment, Traitor count, roster size, day, or balance.
+- Added one authoritative night switch so recruitment and ordinary murder cannot both execute accidentally.
+
+Standard recruitment:
+- Accept: target becomes a Traitor immediately and exactly once.
+- Decline: target remains Faithful.
+- Both outcomes replace ordinary murder completely.
+- No B2a proposals, no murder event, no victim, and `last_murder_victim` remains `None`.
+- Every current-cycle Shield expires with:
+  `recruitment_replaced_ordinary_murder`
+- Future-cycle Shields remain pending.
+
+Sole-Traitor ultimatum:
+- Requires exactly one living Traitor.
+- Accept:
+  - Converts the target immediately.
+  - Dynamic private knowledge refreshes before proposals.
+  - Reuses the existing B2a collaborative murder resolver.
+  - Both Traitors participate.
+  - Recruit is excluded from eligible targets.
+  - At most one murder is resolved.
+  - Existing B3 Shield resolution is reused.
+- Decline:
+  - Target remains Faithful.
+  - Target is the only murder attempt.
+  - No B2a conference or additional murder follows.
+  - A current Shield consumes protection and the target survives.
+  - Without protection, target dies, is added once to murdered history, becomes the breakfast victim, and emits the existing `PLAYER_MURDERED` event.
+  - Other current Shields expire; future Shields remain pending.
+
+Private MCP/SDK boundary:
+- Added registered `decide_recruitment` MCP action and SDK wrapper.
+- It rejects wrong phase, stale offer, caller, target, role, life state, mode, directive ID, malformed boolean, duplicate action, empty reasoning, and reasoning over 500 characters.
+- The tool only writes a target-scoped ephemeral advisory result; it cannot mutate roles or game state.
+- Engine independently validates the result.
+- Deterministic technical fallbacks:
+  - Standard → decline
+  - Sole-Traitor ultimatum → accept
+- Recruitment offer/result context is cleared from every agent on success, fallback, validation failure, and exception.
+
+Knowledge and privacy evidence:
+- On acceptance, the recruit immediately sees their new role and all living Traitor teammates.
+- Existing living Traitors immediately see the recruit.
+- Faithful and unknown viewers receive no recruitment identity or recruited role information.
+- `get_game_state` contains neither recruitment history nor offer target/reasoning.
+- Public recruitment events/logs are generic, with null actor/target and no decision, role change, teammate data, reasoning, prompt, or provider information.
+- Complete details remain in deterministic, JSON-safe host `recruitment_history`.
+- Legacy `recruited_players` remains name-based and idempotent compatibility data, not authoritative state.
+
+Changed files
+- `src/traitorsim/core/game_state.py`
+- `src/traitorsim/core/game_engine_async.py`
+- `src/traitorsim/agents/player_agent_sdk.py`
+- `src/traitorsim/mcp/game_tools.py`
+- `src/traitorsim/mcp/sdk_tools.py`
+- `tests/test_gate_b4_recruitment.py` — new
+- `tests/test_mcp_tools.py`
+- `tests/test_gate_b2b_roundtable.py`
+
+The pre-existing untracked `.gamegen-eval/mechanics-gate-b4.prompt.txt` was not modified.
+
+Exact limitations / intentionally deferred
+- No host-facing UI or HTTP scheduling endpoint was added; the explicit in-process engine/state host API is the Gate B4 boundary.
+- Seer timing, tie/revote mechanics, finale, winner determination, mission sabotage removal, Gate C projections, UI, and 3D work remain untouched for later gates.
+- `agent_service.py` and `game_engine_containerized.py` were not activated or changed.
+- A repository-root pytest attempt also collected UI backend tests and failed before execution because their separate `app` package was not on `PYTHONPATH`. The requested engine suite under `tests/` passed completely as reported above.
+
+Process/network caveat
+- Production was untouched.
+- I did not directly invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, or another provider command.
+- I cannot truthfully give an unconditional “no nested process was launched” confirmation: one early focused command mistakenly included `test_parallel_reflection`, whose Claude SDK path created an asyncio subprocess before cleanup. That run still reported tests passing, but it was contrary to the requested exclusion. All final verification evidence used the explicit exclusion, and no such child remained running afterward.

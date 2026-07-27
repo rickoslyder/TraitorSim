@@ -8,6 +8,7 @@ import json
 from typing import Dict, Any
 
 MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH = 500
+MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH = 500
 
 
 def _tool_error(message: str) -> Dict[str, Any]:
@@ -15,6 +16,56 @@ def _tool_error(message: str) -> Dict[str, Any]:
         "content": [{"type": "text", "text": f"Error: {message}"}],
         "isError": True,
     }
+
+
+def decide_recruitment(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    """Record one private advisory response to an active recruitment offer."""
+    if not isinstance(args, dict) or not isinstance(context, dict):
+        return _tool_error("Malformed recruitment action")
+    player_id = context.get("player_id")
+    player = context.get("player")
+    game_state = context.get("game_state")
+    offer = context.get("active_recruitment_offer")
+    if player is None or game_state is None or not isinstance(offer, dict):
+        return _tool_error("No active recruitment offer")
+    phase = getattr(game_state.phase, "value", game_state.phase)
+    if phase != "turret":
+        return _tool_error("No active recruitment night phase")
+    if offer.get("night") != game_state.day:
+        return _tool_error("Recruitment offer is not for the current night")
+    if player.id != player_id or player_id != offer.get("target_player_id"):
+        return _tool_error("Only the authoritative offer target may decide")
+    if game_state.get_player(player_id) is not player:
+        return _tool_error("Recruitment caller does not match authoritative state")
+    if not player.alive or getattr(player.role, "value", player.role) != "faithful":
+        return _tool_error("Recruitment target must be a living Faithful")
+    directive_id = args.get("directive_id")
+    mode = args.get("mode")
+    if directive_id != offer.get("directive_id"):
+        return _tool_error("Directive ID does not match the active offer")
+    if mode != offer.get("mode") or mode not in {
+        "standard",
+        "sole_traitor_ultimatum",
+    }:
+        return _tool_error("Recruitment mode does not match the active offer")
+    decision = args.get("decision")
+    if not isinstance(decision, bool):
+        return _tool_error("Recruitment decision must be a boolean")
+    reasoning = args.get("reasoning")
+    if not isinstance(reasoning, str) or not reasoning.strip():
+        return _tool_error("Recruitment reasoning must be non-empty")
+    reasoning = reasoning.strip()
+    if len(reasoning) > MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH:
+        return _tool_error("Recruitment reasoning must be at most 500 characters")
+    if "recruitment_decision_result" in context:
+        return _tool_error("Recruitment decision has already been recorded")
+    context["recruitment_decision_result"] = {
+        "directive_id": directive_id,
+        "mode": mode,
+        "decision": decision,
+        "reasoning": reasoning,
+    }
+    return {"content": [{"type": "text", "text": "Private decision recorded."}]}
 
 
 def make_public_roundtable_statement(
@@ -502,6 +553,23 @@ def get_player_info(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, 
 
 # Tool metadata for SDK registration
 TOOL_DEFINITIONS = {
+    "decide_recruitment": {
+        "function": decide_recruitment,
+        "description": "Privately accept or decline the active recruitment offer",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "directive_id": {"type": "string"},
+                "mode": {
+                    "type": "string",
+                    "enum": ["standard", "sole_traitor_ultimatum"],
+                },
+                "decision": {"type": "boolean"},
+                "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},
+            },
+            "required": ["directive_id", "mode", "decision", "reasoning"],
+        },
+    },
     "make_public_roundtable_statement": {
         "function": make_public_roundtable_statement,
         "description": "Make the requested public Round Table accusation or defence",

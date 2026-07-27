@@ -539,6 +539,7 @@ class PlayerAgentSDK:
                 "make_public_roundtable_statement",
                 "cast_vote",
                 "choose_murder_victim",
+                "decide_recruitment",
                 "update_suspicion",
                 "get_player_info",
             ],
@@ -611,6 +612,54 @@ class PlayerAgentSDK:
         if last_error:
             raise last_error
         return None
+
+    async def decide_recruitment_async(
+        self, mode: str, directive_id: str, night: int
+    ) -> Optional[Dict[str, Any]]:
+        """Privately answer one offer and always erase ephemeral context.
+
+        This result is advisory. The engine independently validates it and is the
+        only component allowed to apply role or elimination changes.
+        """
+        offer = {
+            "directive_id": directive_id,
+            "night": night,
+            "mode": mode,
+            "target_player_id": self.player.id,
+        }
+        self.tool_context["active_recruitment_offer"] = offer
+        self.tool_context["recruitment_offer"] = dict(offer)
+        self.tool_context.pop("recruitment_decision_result", None)
+        prompt = (
+            "You have a private host offer during the night. Call "
+            "`decide_recruitment` exactly once with directive_id "
+            f"`{directive_id}`, mode `{mode}`, a boolean decision, and concise "
+            "private reasoning. Do not use a public action for this decision."
+        )
+        fallback = {
+            "directive_id": directive_id,
+            "mode": mode,
+            "decision": mode == "sole_traitor_ultimatum",
+            "reasoning": "Deterministic mode fallback applied.",
+            "decision_status": "technical_fallback",
+        }
+        try:
+            await self._query_with_fallback(prompt)
+            result = self.tool_context.get("recruitment_decision_result")
+            if not isinstance(result, dict):
+                return fallback
+            return {
+                "directive_id": result.get("directive_id"),
+                "mode": result.get("mode"),
+                "decision": result.get("decision"),
+                "reasoning": result.get("reasoning"),
+            }
+        except Exception:
+            return fallback
+        finally:
+            self.tool_context.pop("active_recruitment_offer", None)
+            self.tool_context.pop("recruitment_offer", None)
+            self.tool_context.pop("recruitment_decision_result", None)
 
     async def cast_vote_async(self) -> Optional[str]:
         """Make Round Table voting decision using MCP tools.

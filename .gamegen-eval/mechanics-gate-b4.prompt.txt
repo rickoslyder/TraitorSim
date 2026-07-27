@@ -1,0 +1,128 @@
+You are the sole sequential source-writing owner for TraitorSim mechanics Gate B4 in this exact working tree:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Your route is pinned externally to openai-codex / gpt-5.6-sol / ultra with an empty fallback chain. Work directly in the tree. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, or any other provider/model process. Do not commit, push, deploy, install dependencies, use credentials, access production, restart services, modify the Dockerhost canonical checkout, or use the network.
+
+Accepted base and frozen inputs
+- HEAD must be 9c109eb17056225a9b3f2de66ea94f1e088c9b44.
+- Gate A, B1, B2a, B2b, and B3 are accepted and frozen.
+- The authoritative engine is src/traitorsim/core/game_engine_async.py.
+- Frozen contract: src/traitorsim/rulesets/uk_s3.json and src/traitorsim/core/rulesets.py.
+- Do not modify uk_s3.json, Gate A golden scenarios, deployment topology, or accepted mechanics except where narrowly required to integrate recruitment.
+
+Gate B4 scope only
+Implement director-triggered standard recruitment and sole-Traitor ultimatum night paths, including private target decisions, immediate role/team-knowledge refresh, murder replacement, ultimatum outcomes, B3 Shield lifecycle integration, and tests. Do not implement Seer timing repairs, tie/revote repairs, finale, winner determination, mission sabotage removal, Gate C projections, or UI/3D work.
+
+TDD is mandatory
+1. Add focused failing tests before implementation and retain the RED result.
+2. Implement the smallest coherent B4 vertical slice.
+3. Run focused GREEN and full offline engine tests excluding credential/network-sensitive parallel_reflection.
+
+Frozen uk_s3 contract to enforce literally
+- Recruitment is director/host-triggered.
+- It is NOT automatic after a Traitor banishment and must not be triggered from Traitor count, day, balance, roster size, or narrative heuristics.
+- Eligible target: an alive Faithful.
+- Standard recruitment (seduction): accept -> target becomes Traitor; decline -> remains Faithful; ordinary murder is replaced; either decision resolves with no ordinary murder.
+- Sole-Traitor ultimatum (join or die): exactly one living Traitor; accept -> target becomes Traitor immediately and the resulting pair may conduct one collaborative ordinary murder of one OTHER alive Faithful; decline -> target is murdered immediately with no additional murder.
+- Role transition timing: on acceptance.
+- Traitor-team knowledge refresh: immediate.
+
+Director directive boundary
+- Add a typed, host-ground-truth RecruitmentDirective with at least deterministic directive ID, night/day, mode, target player ID, status, and resolution fields.
+- Modes must be a closed enum/string set for `standard` and `sole_traitor_ultimatum`.
+- Provide an explicit engine/state scheduling method for a host/director to queue exactly one directive for a specific night. No contestant MCP tool may schedule or alter a directive.
+- Scheduling and execution validation must fail closed and atomically for malformed mode/day/target, duplicate directive for a night, disabled recruitment, dead/unknown/non-Faithful target, zero living Traitors, standard mode when only one living Traitor, or ultimatum mode unless exactly one living Traitor.
+- A stale/invalid runtime directive must raise/reject rather than silently becoming an ordinary murder or partially changing state.
+- If there is no valid pending directive for the current night, the ordinary B2a collaborative turret path runs unchanged.
+- Refactor the main loop through one authoritative night resolver so ordinary murder and recruitment replacement cannot both run accidentally.
+
+Private offer and agent/MCP decision boundary
+- Add a structured `decide_recruitment` MCP action and SDK wrapper, available in registration but fail-closed unless:
+  - phase is the active recruitment night phase/context;
+  - caller is exactly the directive target;
+  - caller is alive and currently Faithful;
+  - directive ID and mode match authoritative ephemeral context.
+- The action accepts a boolean decision and bounded reasoning, writes only to target-scoped ephemeral context, and cannot mutate roles/state directly.
+- Add PlayerAgentSDK.decide_recruitment_async(mode/directive context) that instructs the target to call the action exactly once and always clears ephemeral directive, offer, and result context in success/error/fallback paths.
+- If model/tool response is missing, malformed, throws, or selects impossible data, use a documented deterministic role-neutral fallback: standard defaults to decline; sole-Traitor ultimatum defaults to accept. Technical failure text, prompts, provider names, and private reasoning must not become public logs/events.
+- The engine independently validates the returned decision; the tool/agent is advisory, not authoritative state mutation.
+
+Authoritative outcome and knowledge model
+- Add structured recruitment history as host ground truth containing directive, target, prior/final role, decision, bounded reasoning/status, night path, and any murder/Shield resolution. Preserve existing recruited_players compatibility without making it authoritative.
+- On acceptance, change target.role to Traitor and target.was_recruited to true immediately, once. Add compatibility history once; no duplicate conversion.
+- Because GameState.private_knowledge_for derives from current authoritative roles, immediately prove:
+  - the recruit knows their own new role and every living Traitor teammate;
+  - every existing living Traitor knows the new recruit;
+  - living Faithful and unknown viewers do not learn the recruit’s role or recruitment identity.
+- Public logs/events for an accepted/declined offer must be generic and must not identify the private target or reveal the decision/role. Host recruitment_history may retain complete details.
+- Do not put recruitment target IDs or decision reasoning into public contestant get_game_state fields.
+
+Night outcome integration
+STANDARD
+- Both accept and decline replace ordinary murder entirely.
+- No B2a murder proposals occur, no PLAYER_MURDERED event occurs, and last_murder_victim remains None.
+- Resolve/expire every B3 Shield designated for that night as `recruitment_replaced_ordinary_murder` (or equivalently explicit reason). Future-cycle Shields remain pending.
+
+SOLE-TRAITOR ULTIMATUM ACCEPT
+- Convert target immediately.
+- Refresh teammate knowledge before any murder proposals.
+- Then invoke the same authoritative B2a collaborative murder path, not a duplicate murder implementation.
+- Both living Traitors, including the recruit, must participate/be accounted for by B2a and may target only remaining alive Faithfuls; the recruited player cannot be targeted.
+- B3 Shield resolution occurs in the reused murder path.
+- Only one post-acceptance murder may occur.
+
+SOLE-TRAITOR ULTIMATUM DECLINE
+- Target remains Faithful and is the only immediate murder target; no additional B2a ordinary murder follows.
+- Apply B3 authoritative Shield resolution because the contract classifies this as murder and Shields protect against murder. If the target has a valid current-cycle Shield, the murder is blocked, target survives Faithful, last_murder_victim is None, and record a shield-protected ultimatum-decline outcome. Otherwise mark target dead, add one murdered-player entry, set last_murder_victim for breakfast, and emit the existing PLAYER_MURDERED event.
+- Resolve/expire all current-cycle Shields and do not touch future-cycle grants.
+
+Determinism and privacy
+- Directive IDs, history order, fallbacks, and serialization must be deterministic and JSON-safe.
+- Keep all private offer context out of public transcript, Round Table history, vote history, ordinary MCP public fields, and public-safe event payloads.
+- Ephemeral context must be cleared for every agent after resolution or exception.
+- No uncontrolled randomness may choose recruitment mode, target, trigger, or fallback decision.
+
+Mandatory focused tests
+Add tests/test_gate_b4_recruitment.py and narrowly update MCP tests where required. Cover at least:
+1. no directive runs ordinary B2a turret exactly once;
+2. no automatic directive appears after a Traitor banishment or low Traitor count;
+3. valid future/current directive scheduling is deterministic and duplicate night scheduling fails atomically;
+4. disabled recruitment and malformed/stale/dead/unknown/Traitor target directives fail closed;
+5. standard requires more than one living Traitor; ultimatum requires exactly one;
+6. decision MCP action rejects wrong phase, caller, target, mode, directive ID, role, malformed boolean, empty/oversized reasoning, and calls outside active offer;
+7. standard accept converts immediately, refreshes both sides’ teammate knowledge, leaks nothing to Faithful/unknown viewers, records once, replaces murder, and expires current Shields;
+8. standard decline leaves role unchanged, replaces murder, produces no victim, and expires current Shields;
+9. standard missing/error/malformed response deterministically declines without leaking technical text;
+10. ultimatum missing/error/malformed response deterministically accepts;
+11. ultimatum accept converts before B2a proposals, includes both Traitors, excludes recruit from targets, creates at most one murder, and uses B3 Shield resolution;
+12. ultimatum decline unshielded murders only target and no additional victim;
+13. ultimatum decline shielded target survives and current grants resolve correctly;
+14. future Shields remain pending across recruitment replacement;
+15. accepted/declined public event/log serialization contains no target identity, role change, private reasoning, prompt, provider, or teammate data;
+16. host recruitment history and export are complete and JSON serializable;
+17. recruited_players compatibility is idempotent and not the authority;
+18. every ephemeral recruitment context key is cleared on success, fallback, and exception;
+19. B2a murder collaboration, B3 Shield, B2b Round Table, MCP, and integration tests remain green.
+
+Expected source surfaces
+- src/traitorsim/core/game_state.py
+- src/traitorsim/core/game_engine_async.py
+- src/traitorsim/agents/player_agent_sdk.py
+- src/traitorsim/mcp/game_tools.py
+- src/traitorsim/mcp/sdk_tools.py
+- tests/test_gate_b4_recruitment.py
+- narrowly related existing MCP/engine tests
+Do not activate agent_service.py or game_engine_containerized.py as alternate authorities.
+
+Verification before stopping
+Use the explicit interpreter `/home/hermes/.hermes/hermes-agent/venv/bin/python` for pytest/Black/Ruff/compileall so ambient venv state cannot contaminate evidence.
+- focused B4 + B2a + B3 + MCP tests
+- full offline tests with parallel_reflection explicitly excluded
+- Black check on touched Python
+- Ruff on touched Python
+- compileall
+- git diff --check
+- verify uk_s3.json is unchanged
+- list changed files and exact limitations
+
+Do not commit. Final output must include RED evidence, changed files, GREEN counts, exact standard/ultimatum outcomes, knowledge/privacy evidence, remaining later-gate mechanics, and explicit confirmation that production was untouched and no nested model process was launched.

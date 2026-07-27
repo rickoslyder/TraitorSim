@@ -17,6 +17,9 @@ from ..agents.game_master_interactions import GameMasterInteractions
 from ..core.game_state import (
     GameState,
     Player,
+    RecruitmentDirective,
+    RecruitmentMode,
+    RecruitmentStatus,
     Role,
     ShieldGrantRequest,
     ShieldVisibility,
@@ -878,11 +881,253 @@ class GameEngineAsync:
             agent.tool_context.pop("required_response_statement_ids", None)
             agent.tool_context.pop("roundtable_statement_result", None)
 
+    def schedule_recruitment_directive(
+        self, *, night: int, mode: object, target_player_id: str
+    ) -> RecruitmentDirective:
+        """Host/director boundary for explicitly scheduling one recruitment night."""
+        return self.game_state.schedule_recruitment_directive(
+            night=night,
+            mode=mode,
+            target_player_id=target_player_id,
+            enabled=self.config.enable_recruitment,
+        )
+
+    def _clear_recruitment_contexts(self) -> None:
+        """Erase every private offer/result key from every contestant agent."""
+        for agent in self.player_agents.values():
+            agent.tool_context.pop("active_recruitment_offer", None)
+            agent.tool_context.pop("recruitment_offer", None)
+            agent.tool_context.pop("recruitment_decision_result", None)
+
+    async def _resolve_night_async(self) -> None:
+        """Authoritative exclusive switch between ordinary murder and recruitment."""
+        pending = [
+            directive
+            for directive in self.game_state.recruitment_directives
+            if directive.status is RecruitmentStatus.PENDING
+        ]
+        stale = [
+            directive for directive in pending if directive.night < self.game_state.day
+        ]
+        if stale:
+            stale[0].status = RecruitmentStatus.REJECTED
+            stale[0].resolution = {"status": "rejected_stale_directive"}
+            raise ValueError("Stale recruitment directive cannot be executed")
+        current = [
+            directive for directive in pending if directive.night == self.game_state.day
+        ]
+        if len(current) > 1:
+            raise ValueError(
+                "Multiple recruitment directives exist for the current night"
+            )
+        if not current:
+            await self._run_ordinary_murder_async()
+            return
+        await self._resolve_recruitment_directive_async(current[0])
+
+    async def _resolve_recruitment_directive_async(
+        self, directive: RecruitmentDirective
+    ) -> None:
+        """Validate and resolve one private offer without partial state mutation."""
+        if not isinstance(directive, RecruitmentDirective):
+            self._clear_recruitment_contexts()
+            raise ValueError("Malformed recruitment directive")
+        if directive.status is not RecruitmentStatus.PENDING:
+            self._clear_recruitment_contexts()
+            raise ValueError("Recruitment directive is not pending")
+        if not self.config.enable_recruitment:
+            directive.status = RecruitmentStatus.REJECTED
+            directive.resolution = {"status": "rejected_disabled"}
+            self._clear_recruitment_contexts()
+            raise ValueError("Recruitment is disabled")
+        if directive.night != self.game_state.day:
+            directive.status = RecruitmentStatus.REJECTED
+            directive.resolution = {"status": "rejected_wrong_night"}
+            self._clear_recruitment_contexts()
+            raise ValueError("Recruitment directive is not for the current night")
+        try:
+            if (
+                not isinstance(directive.night, int)
+                or isinstance(directive.night, bool)
+                or not isinstance(directive.mode, RecruitmentMode)
+                or not isinstance(directive.target_player_id, str)
+                or not directive.target_player_id
+                or directive.resolution is not None
+            ):
+                raise ValueError("Recruitment directive fields are malformed")
+            mode = RecruitmentMode(directive.mode)
+            expected_id = (
+                f"recruitment-night-{directive.night:03d}-{mode.value}-"
+                f"{directive.target_player_id}"
+            )
+            if directive.directive_id != expected_id:
+                raise ValueError("Recruitment directive ID is malformed")
+            target = self.game_state._validate_recruitment_participants(
+                mode, directive.target_player_id
+            )
+        except (TypeError, ValueError) as error:
+            directive.status = RecruitmentStatus.REJECTED
+            directive.resolution = {"status": "rejected_runtime_validation"}
+            self._clear_recruitment_contexts()
+            raise ValueError(f"Invalid recruitment target or directive: {error}")
+
+        agent = self.player_agents.get(target.id)
+        candidate: Any = None
+        offer = {
+            "directive_id": directive.directive_id,
+            "night": directive.night,
+            "mode": mode.value,
+            "target_player_id": target.id,
+        }
+        if agent is not None:
+            agent.tool_context["active_recruitment_offer"] = dict(offer)
+            agent.tool_context["recruitment_offer"] = dict(offer)
+            try:
+                candidate = await agent.decide_recruitment_async(
+                    mode.value, directive.directive_id, directive.night
+                )
+            except Exception:
+                candidate = None
+        try:
+            valid = self._valid_recruitment_decision(candidate, directive)
+            if valid:
+                decision = candidate["decision"]
+                reasoning = candidate["reasoning"].strip()[:500]
+                decision_status = (
+                    "technical_fallback"
+                    if candidate.get("decision_status") == "technical_fallback"
+                    else "submitted"
+                )
+            else:
+                # Documented role-neutral deterministic fallback by path only.
+                decision = mode is RecruitmentMode.SOLE_TRAITOR_ULTIMATUM
+                reasoning = "Deterministic mode fallback applied."
+                decision_status = "technical_fallback"
+
+            prior_role = target.role.value
+            if decision:
+                target.role = Role.TRAITOR
+                target.was_recruited = True
+                if target.name not in self.game_state.recruited_players:
+                    self.game_state.recruited_players.append(target.name)
+
+            history = {
+                "directive": directive.to_dict(),
+                "target_player_id": target.id,
+                "target_name": target.name,
+                "prior_role": prior_role,
+                "final_role": target.role.value,
+                "decision": decision,
+                "reasoning": reasoning,
+                "decision_status": decision_status,
+                "night_path": None,
+                "murder_resolution": None,
+                "shield_resolution": [],
+            }
+
+            if mode is RecruitmentMode.STANDARD:
+                history["night_path"] = "standard_recruitment_no_murder"
+                self.game_state.last_murder_victim = None
+                history["shield_resolution"] = (
+                    self.game_state.resolve_shields_for_murder_cycle(
+                        self.game_state.day,
+                        None,
+                        no_attempt_reason="recruitment_replaced_ordinary_murder",
+                    )
+                )
+            elif decision:
+                history["night_path"] = "ultimatum_accept_collaborative_murder"
+                before = len(self.game_state.murder_decision_history)
+                await self._run_ordinary_murder_async()
+                if len(self.game_state.murder_decision_history) != before + 1:
+                    raise RuntimeError(
+                        "Collaborative murder resolver did not resolve once"
+                    )
+                history["murder_resolution"] = self.game_state.murder_decision_history[
+                    -1
+                ]
+                history["shield_resolution"] = history["murder_resolution"].get(
+                    "shield_resolution", []
+                )
+            else:
+                await self._resolve_ultimatum_decline_murder(target, history)
+
+            directive.status = RecruitmentStatus.RESOLVED
+            directive.resolution = {
+                "decision": decision,
+                "decision_status": decision_status,
+                "night_path": history["night_path"],
+            }
+            history["directive"] = directive.to_dict()
+            self.game_state.recruitment_history.append(history)
+            self.game_state.add_event(
+                "RECRUITMENT",
+                "turret",
+                data={"visibility": "public_safe"},
+                narrative="A private night offer was resolved.",
+            )
+            self.logger.info("A private night offer was resolved.")
+        finally:
+            self._clear_recruitment_contexts()
+
+    @staticmethod
+    def _valid_recruitment_decision(
+        candidate: Any, directive: RecruitmentDirective
+    ) -> bool:
+        if not isinstance(candidate, dict):
+            return False
+        reasoning = candidate.get("reasoning")
+        return (
+            candidate.get("directive_id") == directive.directive_id
+            and candidate.get("mode") == directive.mode.value
+            and isinstance(candidate.get("decision"), bool)
+            and isinstance(reasoning, str)
+            and bool(reasoning.strip())
+            and len(reasoning.strip()) <= 500
+        )
+
+    async def _resolve_ultimatum_decline_murder(
+        self, target: Player, history: Dict[str, Any]
+    ) -> None:
+        """Apply the one immediate, Shield-aware join-or-die murder attempt."""
+        protecting_grant = self.game_state.active_shield_grant_for(
+            target.id, self.game_state.day
+        )
+        history["shield_resolution"] = self.game_state.resolve_shields_for_murder_cycle(
+            self.game_state.day, target.id
+        )
+        if protecting_grant is not None:
+            self.game_state.last_murder_victim = None
+            history["night_path"] = "ultimatum_decline_shield_protected"
+            self.game_state.add_event(
+                "SHIELD_PROTECTED",
+                "turret",
+                data={"visibility": "public_safe"},
+                narrative="A Shield prevented a murder attempt.",
+            )
+            return
+        target.alive = False
+        self.game_state.murdered_players.append(target.name)
+        self.game_state.last_murder_victim = target.name
+        history["night_path"] = "ultimatum_decline_target_murdered"
+        self._emit_event(
+            EventType.PLAYER_MURDERED,
+            {"player_id": target.id, "player_name": target.name},
+        )
+
     async def _run_turret_phase_async(self) -> None:
-        """Turret phase: Traitors collaboratively murder a Faithful."""
+        """Enter the Turret and resolve exactly one authoritative night path."""
         self.game_state.phase = GamePhase.TURRET
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.TURRET.value})
         self.logger.info("\n--- Turret Phase ---")
+
+        try:
+            await self._resolve_night_async()
+        finally:
+            self._clear_recruitment_contexts()
+
+    async def _run_ordinary_murder_async(self) -> None:
+        """Unchanged B2a collaborative murder authority, reusable after acceptance."""
 
         alive_traitor_players = sorted(
             self.game_state.alive_traitors,
