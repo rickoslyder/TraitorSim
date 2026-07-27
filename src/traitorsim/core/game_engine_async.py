@@ -14,9 +14,16 @@ from collections import Counter
 
 from ..agents.player_agent_sdk import PlayerAgentSDK
 from ..agents.game_master_interactions import GameMasterInteractions
-from ..core.game_state import GameState, Player, Role
+from ..core.game_state import (
+    GameState,
+    Player,
+    Role,
+    ShieldGrantRequest,
+    ShieldVisibility,
+)
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
+from ..core.rulesets import load_ruleset
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
 from ..memory.memory_manager import MemoryManager
@@ -380,6 +387,17 @@ class GameEngineAsync:
         # Execute mission
         result = mission.execute()
 
+        # Missions explicitly request zero, one, or many grants. The engine only
+        # validates/applies that boundary; it does not invent an acquisition rule.
+        shield_requests = self._normalize_mission_shield_requests(result)
+        shield_maximum = load_ruleset("uk_s3")["shields"]["holders"]["maximum"]
+        self.game_state.apply_shield_grants(
+            shield_requests,
+            awarded_day=self.game_state.day,
+            maximum_holders=shield_maximum,
+            enabled=self.config.enable_shields,
+        )
+
         # Update prize pot
         self.game_state.prize_pot += result.earnings
 
@@ -406,6 +424,33 @@ class GameEngineAsync:
             f"${result.earnings:,.0f} added to pot",
         ]
         await self._parallel_reflection_async(events)
+
+    def _normalize_mission_shield_requests(
+        self, result: Any
+    ) -> List[ShieldGrantRequest]:
+        """Normalize explicit grants and the legacy single-winner boundary."""
+        requests = getattr(result, "shield_grants", [])
+        if not isinstance(requests, (list, tuple)):
+            raise ValueError("Mission Shield grants must be a list or tuple")
+        winner = getattr(result, "shield_winner", None)
+        if winner is not None:
+            if requests:
+                raise ValueError("Mission cannot mix shield_winner and shield_grants")
+            if not isinstance(winner, str) or not winner:
+                raise ValueError("Mission shield_winner must be a player ID")
+            visibility = (
+                ShieldVisibility.PUBLIC
+                if self.config.shield_visibility == "public"
+                else ShieldVisibility.PRIVATE
+            )
+            return [
+                ShieldGrantRequest(
+                    holder_id=winner,
+                    designated_murder_day=self.game_state.day,
+                    visibility=visibility,
+                )
+            ]
+        return list(requests)
 
     async def _run_social_phase_async(self) -> None:
         """Social phase: Agents reflect privately. Seer may use power."""
@@ -852,6 +897,22 @@ class GameEngineAsync:
         if not alive_traitor_players:
             self.logger.info("No traitors alive to murder.")
             self.game_state.last_murder_victim = None
+            decision = {
+                "day": self.game_state.day,
+                "living_traitor_proposer_ids": [],
+                "proposals": [],
+                "eligible_target_ids": sorted(player.id for player in alive_faithful),
+                "selected_target_id": None,
+                "resolution_method": "no_living_traitor",
+            }
+            shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
+                self.game_state.day,
+                None,
+                no_attempt_reason="cycle_completed_no_living_traitor",
+            )
+            if shield_resolution:
+                decision["shield_resolution"] = shield_resolution
+            self.game_state.murder_decision_history.append(decision)
             return
 
         death_list = None
@@ -894,6 +955,13 @@ class GameEngineAsync:
             ]
             self.game_state.murder_decision_history.append(decision)
             self.game_state.last_murder_victim = None
+            shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
+                self.game_state.day,
+                None,
+                no_attempt_reason="cycle_completed_no_eligible_target",
+            )
+            if shield_resolution:
+                decision["shield_resolution"] = shield_resolution
             self.logger.info("No eligible Faithful targets to murder.")
             return
 
@@ -966,14 +1034,34 @@ class GameEngineAsync:
         victim = self.game_state.get_player(victim_id)
         if victim is None:
             self.game_state.last_murder_victim = None
+            shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
+                self.game_state.day,
+                None,
+                no_attempt_reason="cycle_completed_invalid_target",
+            )
+            if shield_resolution:
+                decision["shield_resolution"] = shield_resolution
             return
 
-        # Keep the existing Shield resolution point intact for its later slice.
-        if getattr(victim, "has_shield", False):
-            victim.has_shield = False
-            self.logger.info(f"🛡️  {victim.name} was PROTECTED by the Shield!")
+        protecting_grant = self.game_state.active_shield_grant_for(
+            victim.id, self.game_state.day
+        )
+        shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
+            self.game_state.day, victim.id
+        )
+        if shield_resolution:
+            decision["shield_resolution"] = shield_resolution
+        if protecting_grant is not None:
+            # This log remains public-safe when the protection grant was private.
+            self.logger.info("🛡️  The selected target was PROTECTED by a Shield!")
             self.logger.info("The murder attempt failed!")
             self.game_state.last_murder_victim = None
+            self.game_state.add_event(
+                "SHIELD_PROTECTED",
+                "turret",
+                data={"visibility": "public_safe"},
+                narrative="A Shield prevented the murder attempt.",
+            )
             return
 
         victim.alive = False

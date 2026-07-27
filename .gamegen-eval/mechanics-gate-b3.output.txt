@@ -1,0 +1,123 @@
+Implemented Gate B3 directly in:
+
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+HEAD remained ec0ab0c0477ad62e8af102e5c1584ee3e723cb21. No commit was created.
+
+RED evidence
+
+Tests were added before implementation and initially failed during collection:
+
+  pytest -q tests/test_gate_b3_shields.py
+
+  ImportError: cannot import name 'ShieldGrantRequest'
+  1 error in 1.56s
+
+This established the expected RED state before Shield authority existed.
+
+Changed files
+
+- src/traitorsim/core/game_state.py
+- src/traitorsim/core/game_engine_async.py
+- src/traitorsim/mcp/game_tools.py
+- src/traitorsim/missions/base.py
+- src/traitorsim/missions/__init__.py
+- tests/test_gate_b3_shields.py
+
+The pre-existing untracked file .gamegen-eval/mechanics-gate-b3.prompt.txt was not modified.
+
+Implemented grant/protection/expiry model
+
+- Added typed ShieldVisibility values: public and private.
+- Added typed ShieldGrantStatus values: pending, consumed, and expired.
+- Added typed ShieldGrantRequest mission boundary.
+- Added authoritative ShieldGrant records containing:
+  - deterministic grant ID
+  - holder ID
+  - award day
+  - designated murder-cycle day
+  - per-grant visibility
+  - lifecycle status
+  - resolution day
+  - resolution reason
+- GameState.shield_grants is the complete host-ground-truth history.
+- Added stable pending-grant and active-holder queries.
+- Grant and export ordering is designated day, holder ID, then grant ID.
+- Grant IDs are deterministic from award day, designated day, and holder ID.
+- Explicit zero-grant batches are valid.
+- One or many simultaneous holders are supported up to the frozen UK S3 maximum.
+- Batch validation is atomic and rejects:
+  - malformed requests
+  - duplicate holder/cycle combinations
+  - unknown or dead holders
+  - invalid visibility
+  - non-integer or pre-award designated days
+  - cycle cardinality above the contract maximum
+- Disabled Shields ignore mission grants and synchronize away unsupported stale compatibility mirrors.
+- MissionResult now supports explicit shield_grants without changing legacy positional field order.
+- Legacy shield_winner deterministically normalizes to one current-day grant using configured public/private visibility.
+- Existing missions continue to award zero Shields unless they explicitly request grants.
+- No “top performer automatically wins a Shield” rule was introduced.
+- Mission batches are validated and applied immediately after mission execution.
+- A shielded Faithful remains in the authoritative B2a eligible target set.
+- Protection is checked only through an authoritative pending grant for the selected target and exact murder day.
+- A protected target survives with:
+  - no murdered_players addition
+  - no PLAYER_MURDERED event
+  - last_murder_victim set to None
+  - the protecting grant marked consumed with reason protected_murder_attempt
+- Every other pending grant for that cycle expires after resolution.
+- Current-cycle grants also expire when there is no eligible target or no living Traitor.
+- Future-cycle grants neither protect nor expire early.
+- Consumed and expired grants cannot protect later murders.
+- No Shield check was added to banishment.
+- Player.has_shield and GameState.shield_holder remain documented, synchronized compatibility mirrors only. Manually changing them cannot confer protection.
+
+Knowledge-boundary evidence
+
+The focused tests verify that:
+
+- Public pending grants are available through public_shield_grants and MCP get_game_state.
+- A private holder receives their own grant through private_knowledge_for and MCP.
+- Another Faithful, a Traitor, and an unknown viewer receive no private-holder identity in Shield-related MCP/private state.
+- Private award events use generic text and contain neither holder ID nor holder name.
+- Private protection logs/events remain generic.
+- Complete private grant and resolution details remain available in host export and murder_decision_history.
+- Host exports and every tested MCP viewer response pass json.dumps serialization.
+- B2a living-role and Traitor-team knowledge boundaries remain intact.
+
+GREEN evidence
+
+Focused Gate B3 + B2a + B2b + MCP:
+
+  69 passed, 4 warnings in 1.54s
+
+Full offline engine suite with parallel_reflection explicitly excluded:
+
+  pytest -q tests -k 'not parallel_reflection'
+  201 passed, 1 deselected, 4 warnings in 1.79s
+
+Verification
+
+- Black on all touched Python: passed; 6 files unchanged.
+- Ruff on all touched Python: passed.
+- compileall for src/traitorsim and the B3 test file: passed.
+- git diff --check: passed.
+- src/traitorsim/rulesets/uk_s3.json: byte-for-byte Git object unchanged.
+- Frozen ruleset loader/validator was not modified.
+- No commit, push, dependency installation, network access, credential use, deployment, or service restart occurred.
+
+Remaining later-gate mechanics
+
+Intentionally not implemented:
+
+- recruitment
+- Seer timing repairs
+- tie/revote repairs
+- finale flow
+- winner determination
+- mission sabotage removal
+- Gate C projection modes
+- UI or 3D work
+
+Production and the Dockerhost canonical checkout were untouched. No nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, provider, or model process was launched.

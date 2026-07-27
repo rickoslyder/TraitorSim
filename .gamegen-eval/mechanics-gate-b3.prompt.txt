@@ -1,0 +1,118 @@
+You are the sole sequential source-writing owner for TraitorSim mechanics Gate B3 in this exact working tree:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Your route is pinned externally to openai-codex / gpt-5.6-sol / ultra with an empty fallback chain. Work directly in the tree. Do not invoke nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, or any other provider/model process. Do not commit, push, deploy, install dependencies, use credentials, access production, restart services, modify the Dockerhost canonical checkout, or use the network.
+
+Accepted base and frozen inputs
+- HEAD must be ec0ab0c0477ad62e8af102e5c1584ee3e723cb21.
+- Gate A, B1, B2a, and B2b are accepted and frozen.
+- The authoritative engine is src/traitorsim/core/game_engine_async.py.
+- Frozen contract: src/traitorsim/rulesets/uk_s3.json and src/traitorsim/core/rulesets.py.
+- WORLD_BIBLE.md correctly states that a mission may produce zero, one, or many Shield holders; visibility is per grant; protection is murder-only; every grant expires after its designated murder cycle.
+- Do not modify uk_s3.json, Gate A golden scenarios, production/deployment topology, or accepted B1/B2 source behavior except where narrowly required to integrate Shields.
+
+Gate B3 scope only
+Implement authoritative Shield grant, knowledge, protection, and expiry semantics. Do not implement recruitment, Seer timing repairs, tie/revote repairs, finale, winner determination, mission sabotage removal, Gate C projection modes, or UI/3D work.
+
+TDD is mandatory
+1. Add focused failing tests first, before implementation. Run them and retain the RED result in your output.
+2. Implement the smallest coherent B3 vertical slice.
+3. Run focused GREEN and the full offline engine suite excluding credential/network-sensitive parallel_reflection.
+
+Required authoritative model
+- Replace singleton-only Shield authority with explicit typed per-grant state. Each grant must record at least:
+  - deterministic grant ID
+  - holder player ID
+  - awarded day
+  - designated murder-cycle day
+  - visibility: public or private
+  - lifecycle status such as pending, consumed/protected, or expired
+  - resolution day/reason where applicable
+- Keep legacy Player.has_shield and GameState.shield_holder only as clearly documented synchronized compatibility mirrors if existing serialization/tests require them. Murder protection MUST query authoritative grant state, not infer from those mirrors.
+- Add a complete multi-holder representation, such as shield_grants plus active/pending holder queries. Host export must remain JSON serializable.
+- Preserve zero holders as valid.
+- Support one or many simultaneous grants up to the frozen ruleset holder maximum for a designated cycle.
+- Reject invalid grant batches atomically: duplicate holder for the same designated cycle, unknown/dead holder, invalid visibility, designated day before award day, malformed grant, or cycle cardinality above contract maximum. No partial state mutation on rejection.
+- If Shields are disabled, mission grants produce no active protection and do not mutate holders.
+
+Mission boundary and acquisition
+- Extend MissionResult through a typed structured grant request boundary capable of zero, one, or many grants. Do not invent a universal acquisition rule such as “top performer always receives one”; the frozen contract explicitly leaves acquisition mission-specific.
+- Existing missions may continue to return zero grants.
+- Preserve backward compatibility for the existing optional single shield_winner field by deterministically normalizing it to one current-cycle grant using configured visibility, or deprecate it only if every caller/test is migrated safely.
+- _run_mission_phase_async must validate and apply the mission’s explicit grant batch after mission execution. Award order and IDs must be deterministic independent of input collection ordering.
+- Per-grant visibility must be retained. Public announcement/event data may identify a public holder. A private grant’s public announcement/event must not identify the holder.
+
+Knowledge boundaries
+- Host-ground-truth state/export may retain complete grant details.
+- Public contestant state/MCP data may expose all currently relevant PUBLIC grants, but not private-holder identities.
+- A player may privately know their own private grant.
+- Another Faithful, another Traitor, or an unknown viewer must not learn a private holder identity through private_knowledge_for, get_game_state, tool output, public logs, or public-safe event payloads.
+- Additive changes to GameState.private_knowledge_for and MCP get_game_state are allowed. Keep B2a living-role/team boundaries intact.
+- Do not infer Shield state from ordinary ballots, vote_history, vote explanations, suspicion, or player role.
+
+Murder-only resolution and expiry
+- A shielded Faithful remains an otherwise eligible murder target. Do not remove protected players from B2a’s authoritative eligible target set.
+- After collaborative murder selects its final target, resolve grants designated for that murder cycle.
+- If the selected target has an authoritative active grant for that cycle, the murder fails, the target survives, no murdered-player or PLAYER_MURDERED record is created, last_murder_victim is None, and that grant records consumed/protected resolution.
+- Every other unresolved grant designated for that same cycle expires after the cycle, whether the murder succeeds, is blocked, has no eligible target, or has no living Traitor.
+- A grant must never survive beyond its designated completed murder cycle.
+- Grants designated for a future cycle must not protect or expire early.
+- A Shield never protects from banishment. Do not add Shield checks to ordinary or finale banishment paths.
+- Record host-ground-truth Shield resolution alongside the murder decision without exposing private holder identity in public-safe text/events.
+- Synchronize compatibility mirrors after award and resolution so stale booleans cannot protect later murders.
+
+Events and deterministic behavior
+- If you add typed Shield event types, preserve existing event/schema compatibility.
+- Public-safe private-grant events must be generic and contain no holder ID/name. Host detail belongs in authoritative grant history.
+- Grant ordering, grant IDs, holder queries, resolution order, and export order must be stable by designated day then holder ID/grant ID, never set/dict iteration or uncontrolled randomness.
+
+Mandatory focused tests
+Add tests/test_gate_b3_shields.py (and narrowly update existing tests only where required) covering at least:
+1. explicit zero grants is valid and creates no holder;
+2. one public grant is applied, visible publicly, and privately known to its holder;
+3. multiple mixed-visibility grants are applied deterministically and remain JSON serializable;
+4. private holder identity is absent from another Faithful’s, a Traitor’s, and an unknown viewer’s state/tool output;
+5. holder privately knows their own private grant;
+6. invalid/malformed/duplicate/dead/unknown/over-maximum batches fail atomically;
+7. disabled Shields ignore/reject grants without stale holder mutation;
+8. mission-result single shield_winner compatibility normalizes deterministically;
+9. shielded Faithful remains in B2a eligible_target_ids and may be selected;
+10. selected shielded target survives, murder records no victim, and the grant is resolved consumed/protected;
+11. non-target grants for the same cycle expire after a successful murder;
+12. all designated grants expire after a no-target/no-Traitor cycle;
+13. future-cycle grants neither protect nor expire early;
+14. Shield does not block banishment and ordinary vote history does not create Shield state;
+15. a consumed/expired grant cannot protect a later murder;
+16. public-safe private-grant event/log text contains no holder identifier;
+17. compatibility has_shield/singleton fields are synchronized but cannot override authoritative grant state;
+18. host export and MCP responses are JSON serializable;
+19. existing B2a collaboration/eligible-target and B2b Round Table tests remain green.
+
+Expected source surfaces
+- src/traitorsim/missions/base.py
+- src/traitorsim/core/game_state.py
+- src/traitorsim/core/game_engine_async.py
+- src/traitorsim/mcp/game_tools.py
+- optionally src/traitorsim/events/schemas.py and narrowly related event tests
+- tests/test_gate_b3_shields.py
+- narrowly related existing tests
+Do not copy or activate the legacy game_engine_containerized.py as a second authority.
+
+Verification before you stop
+- focused B3 + B2a + MCP tests
+- full offline tests with parallel_reflection explicitly excluded
+- Black check on touched Python
+- Ruff on touched Python
+- compileall
+- git diff --check
+- verify src/traitorsim/rulesets/uk_s3.json is unchanged
+- list changed files and summarize exact semantics and limitations
+
+Do not commit. Stop after source/tests and verification. In your final output include:
+- RED evidence
+- changed files
+- GREEN counts
+- exact grant/protection/expiry model
+- knowledge-boundary evidence
+- remaining later-gate mechanics
+- explicit statement that production was untouched and no nested model process was launched.

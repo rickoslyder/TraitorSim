@@ -5,6 +5,7 @@ for trust matrix updates and strategic gameplay.
 """
 
 from .base import BaseMission, MissionResult
+from ..core.game_state import ShieldGrantRequest
 from .skill_check import SkillCheckMission
 from .funeral import FuneralMission
 from .laser_heist import LaserHeistMission
@@ -32,6 +33,7 @@ MISSION_NAMES = {
 __all__ = [
     "BaseMission",
     "MissionResult",
+    "ShieldGrantRequest",
     "SkillCheckMission",
     "FuneralMission",
     "LaserHeistMission",

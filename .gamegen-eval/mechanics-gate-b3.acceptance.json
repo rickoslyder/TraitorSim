@@ -1,0 +1,89 @@
+{
+  "gate": "mechanics_gate_b3",
+  "scope": "authoritative multi-holder Shield grants, visibility boundaries, murder-only protection, and designated-cycle expiry",
+  "status": "accepted_after_exact_writer_and_independent_verification",
+  "accepted_at_utc": "2026-07-27T08:12:43Z",
+  "branch": "mechanics/uk-s3-contract",
+  "base_commit": "ec0ab0c0477ad62e8af102e5c1584ee3e723cb21",
+  "ruleset": "uk_s3",
+  "implemented": [
+    "typed mission Shield grant requests with explicit holder, designated murder day, and public/private visibility",
+    "typed host-ground-truth Shield grant lifecycle with deterministic IDs and stable ordering",
+    "zero, one, or many holders up to the frozen ruleset maximum",
+    "atomic validation for malformed, duplicate, dead, unknown, invalid-visibility, pre-award, and over-cardinality batches",
+    "mission-specific grants without an invented universal acquisition rule",
+    "legacy single shield_winner normalization",
+    "public grant visibility and holder-only private grant knowledge",
+    "private holder redaction from other Faithful, Traitor, unknown-viewer MCP, and public-safe event text",
+    "shielded Faithful remain eligible murder targets",
+    "selected current-cycle shielded target survives and records consumed/protected resolution",
+    "all other current-cycle grants expire after successful, blocked, no-target, or no-Traitor cycles",
+    "future-cycle grants do not protect or expire early",
+    "legacy has_shield and shield_holder are synchronized compatibility mirrors only",
+    "Shield remains murder-only and cannot be inferred from votes or block banishment"
+  ],
+  "exact_route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": [],
+    "usage": ".gamegen-eval/mechanics-gate-b3.usage.json",
+    "attestation": ".gamegen-eval/mechanics-gate-b3.attestation.json",
+    "completed": true,
+    "failed": false
+  },
+  "tdd": {
+    "red": "focused collection failed because ShieldGrantRequest did not exist",
+    "writer_focused_green": "69 passed",
+    "independent_focused": "77 passed, 1 parallel_reflection deselected",
+    "independent_full_offline_engine": "201 passed, 1 parallel_reflection deselected",
+    "independent_backend": "26 passed"
+  },
+  "independent_verification": {
+    "explicit_interpreter": "/home/hermes/.hermes/hermes-agent/venv/bin/python",
+    "mixed_cycle_authority_probe": "B3_MIXED_CYCLE_AUTHORITY_PROBE_OK",
+    "black": "6 touched Python files left unchanged",
+    "ruff": "passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "frozen_ruleset_diff": "unchanged",
+    "secret_pattern_scan": "0 matches",
+    "wheel": {
+      "build": "pip wheel --no-deps --no-build-isolation passed",
+      "installed_target_probe": "B3_INSTALLED_WHEEL_OK",
+      "sha256": "b727a223871c9d4d33dfc7bf0cf07d39a7dca21ba397df1dc40617d2d975abb3"
+    }
+  },
+  "qualifications": [
+    "parallel_reflection remains excluded because it requires provider/network credentials",
+    "existing missions still issue zero Shield grants unless a mission explicitly supplies grant requests",
+    "the singleton shield_holder field is intentionally lossy compatibility state; shield_grants is authoritative",
+    "B3 does not implement director-triggered recruitment replacement nights; Gate B4 must resolve designated Shields on any night path that replaces ordinary turret execution",
+    "B3 does not repair Seer timing, tie/revote eligibility, finale, winner determination, mission sabotage, or Gate C projection modes",
+    "the first independent command used an ambient browser-use Python lacking pytest/numpy; acceptance was rerun successfully with the explicit Hermes interpreter",
+    "dependency warnings from pydub/audioop and websockets remain pre-existing"
+  ],
+  "production": {
+    "source_tree_modified": false,
+    "container_recreated": false,
+    "service_restarted": false,
+    "deployed": false,
+    "network_used_by_writer": false,
+    "public_ingress_changed": false
+  },
+  "source_sha256": {
+    "src/traitorsim/core/game_engine_async.py": "f2edcf792c7d501a29831ace77d8a06097e20a0d8320b86aaab8b0426212d644",
+    "src/traitorsim/core/game_state.py": "7e85d5a10f37647dec88a456b23e9224483f7fc1b502bfbb5c078fabbe0dbeb7",
+    "src/traitorsim/mcp/game_tools.py": "481b4af4c493c44aaf44f1988da2923bd2b15fc0a695c02a8f090319edfd1552",
+    "src/traitorsim/missions/base.py": "fb469cecc81f9574aa1a45a904934fbf5d6ce9849df1f69943f256321f6daf4b",
+    "src/traitorsim/missions/__init__.py": "701ee144911b2ee7e0207f68afdd15ba54028ff77ef48a0482b4ed23cab34162",
+    "tests/test_gate_b3_shields.py": "5e6ca38591ca53dbe5226edc4854c5e88a43172183e1dcf6fc98d410ec15c6ca"
+  },
+  "receipt_sha256": {
+    ".gamegen-eval/mechanics-gate-b3.prompt.txt": "8919338e9fb4f4c37e1f8af6394bcc87f6358ef3a31ffa9f2e7bee45ee971e91",
+    ".gamegen-eval/mechanics-gate-b3.usage.json": "3cc3fd0a76b4d5dcddeab497581b197c08a087ccc4490efacb39851877b60420",
+    ".gamegen-eval/mechanics-gate-b3.attestation.json": "de426703cb24c0d81b22e4f8d542a5609c37435eacf0da099924131398bfe0ce",
+    ".gamegen-eval/mechanics-gate-b3.output.txt": "034ccc68b5092eaa4a164390d7cfe90bde829871bb772ef1042c67bcade0303a"
+  },
+  "next": "Gate B4: director-triggered standard recruitment and sole-Traitor ultimatum night paths with immediate team-knowledge refresh"
+}

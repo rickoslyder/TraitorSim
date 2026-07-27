@@ -2,7 +2,9 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Dict, Optional
+from typing import Dict, List, Optional
+
+from ..core.game_state import ShieldGrantRequest
 
 
 @dataclass
@@ -14,6 +16,9 @@ class MissionResult:
     shield_winner: Optional[str] = None
     performance_scores: Dict[str, float] = field(default_factory=dict)
     narrative: str = ""
+    # Appended to preserve positional compatibility with the legacy result fields.
+    # Mission-specific requests imply no universal acquisition rule.
+    shield_grants: List[ShieldGrantRequest] = field(default_factory=list)
 
 
 class BaseMission(ABC):

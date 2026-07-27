@@ -144,6 +144,7 @@ def get_game_state(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, A
         "recent_banishments": (
             game_state.banished_players[-3:] if game_state.banished_players else []
         ),
+        "public_shield_grants": game_state.public_shield_grants(),
         "private_knowledge": game_state.private_knowledge_for(
             context.get("player_id", "")
         ),

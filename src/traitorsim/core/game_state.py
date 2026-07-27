@@ -13,12 +13,64 @@ Voice Integration:
 """
 
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import List, Dict, Optional, Any, Callable, Coroutine, TYPE_CHECKING
 import numpy as np
 from .enums import GamePhase, Role
 
 if TYPE_CHECKING:
     from ..voice.voice_emitter import VoiceEmitter
+
+
+class ShieldVisibility(str, Enum):
+    """Identity visibility attached to one Shield grant."""
+
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
+class ShieldGrantStatus(str, Enum):
+    """Authoritative lifecycle state for one Shield grant."""
+
+    PENDING = "pending"
+    CONSUMED = "consumed"
+    EXPIRED = "expired"
+
+
+@dataclass(frozen=True)
+class ShieldGrantRequest:
+    """Mission-to-engine request to award one Shield for a murder cycle."""
+
+    holder_id: str
+    designated_murder_day: int
+    visibility: ShieldVisibility
+
+
+@dataclass
+class ShieldGrant:
+    """Host-ground-truth record of one awarded Shield."""
+
+    grant_id: str
+    holder_id: str
+    awarded_day: int
+    designated_murder_day: int
+    visibility: ShieldVisibility
+    status: ShieldGrantStatus = ShieldGrantStatus.PENDING
+    resolution_day: Optional[int] = None
+    resolution_reason: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return a stable JSON-safe host representation."""
+        return {
+            "grant_id": self.grant_id,
+            "holder_id": self.holder_id,
+            "awarded_day": self.awarded_day,
+            "designated_murder_day": self.designated_murder_day,
+            "visibility": self.visibility.value,
+            "status": self.status.value,
+            "resolution_day": self.resolution_day,
+            "resolution_reason": self.resolution_reason,
+        }
 
 
 @dataclass
@@ -142,10 +194,14 @@ class GameState:
     )  # Players who were recruited
     # Host-ground-truth evidence. This is deliberately not a public projection.
     murder_decision_history: List[Dict[str, Any]] = field(default_factory=list)
+    # Complete per-grant history. Compatibility fields are synchronized mirrors
+    # only and never confer protection.
+    shield_grants: List[ShieldGrant] = field(default_factory=list)
 
     # Current phase data
     last_murder_victim: Optional[str] = None
-    shield_holder: Optional[str] = None  # Player who won shield this mission
+    # Lossy compatibility mirror: first pending holder name in stable order.
+    shield_holder: Optional[str] = None
     dagger_holder: Optional[str] = None  # Player who won dagger this mission
     seer_holder: Optional[str] = None  # Player who holds Seer power (UK/US S3+)
 
@@ -232,6 +288,211 @@ class GameState:
                 return player
         return None
 
+    @staticmethod
+    def _shield_sort_key(grant: ShieldGrant) -> tuple[int, str, str]:
+        return (grant.designated_murder_day, grant.holder_id, grant.grant_id)
+
+    def _synchronize_shield_mirrors(self) -> None:
+        """Derive legacy singleton/boolean fields from pending grant authority."""
+        pending_holders = {
+            grant.holder_id
+            for grant in self.shield_grants
+            if grant.status is ShieldGrantStatus.PENDING
+        }
+        for player in self.players:
+            player.has_shield = player.id in pending_holders
+        pending = sorted(
+            (
+                grant
+                for grant in self.shield_grants
+                if grant.status is ShieldGrantStatus.PENDING
+            ),
+            key=self._shield_sort_key,
+        )
+        first = self.get_player(pending[0].holder_id) if pending else None
+        self.shield_holder = first.name if first else None
+
+    def apply_shield_grants(
+        self,
+        requests: object,
+        *,
+        awarded_day: int,
+        maximum_holders: int,
+        enabled: bool = True,
+    ) -> List[ShieldGrant]:
+        """Validate then atomically append a deterministic Shield grant batch."""
+        if not enabled:
+            self._synchronize_shield_mirrors()
+            return []
+        if not isinstance(requests, (list, tuple)):
+            raise ValueError("Shield grant batch must be a list or tuple")
+        if not isinstance(awarded_day, int) or isinstance(awarded_day, bool):
+            raise ValueError("Shield award day must be an integer")
+        if not isinstance(maximum_holders, int) or maximum_holders < 0:
+            raise ValueError("Shield holder maximum must be a non-negative integer")
+
+        validated: List[ShieldGrantRequest] = []
+        seen: set[tuple[int, str]] = set()
+        existing = {
+            (grant.designated_murder_day, grant.holder_id)
+            for grant in self.shield_grants
+        }
+        for candidate in requests:
+            if not isinstance(candidate, ShieldGrantRequest):
+                raise ValueError("Malformed Shield grant request")
+            if not isinstance(candidate.holder_id, str) or not candidate.holder_id:
+                raise ValueError("Shield holder ID must be a non-empty string")
+            holder = self.get_player(candidate.holder_id)
+            if holder is None or not holder.alive:
+                raise ValueError("Shield holder must be a living known player")
+            try:
+                visibility = ShieldVisibility(candidate.visibility)
+            except (TypeError, ValueError):
+                raise ValueError("Shield visibility must be public or private")
+            designated = candidate.designated_murder_day
+            if not isinstance(designated, int) or isinstance(designated, bool):
+                raise ValueError("Designated murder day must be an integer")
+            if designated < awarded_day:
+                raise ValueError("Designated murder day cannot precede award day")
+            identity = (designated, candidate.holder_id)
+            if identity in seen or identity in existing:
+                raise ValueError("Duplicate Shield holder for designated cycle")
+            seen.add(identity)
+            validated.append(
+                ShieldGrantRequest(
+                    holder_id=candidate.holder_id,
+                    designated_murder_day=designated,
+                    visibility=visibility,
+                )
+            )
+
+        per_cycle: Dict[int, int] = {}
+        for grant in self.shield_grants:
+            if grant.status is ShieldGrantStatus.PENDING:
+                per_cycle[grant.designated_murder_day] = (
+                    per_cycle.get(grant.designated_murder_day, 0) + 1
+                )
+        for candidate in validated:
+            day = candidate.designated_murder_day
+            per_cycle[day] = per_cycle.get(day, 0) + 1
+            if per_cycle[day] > maximum_holders:
+                raise ValueError("Shield holder maximum exceeded for murder cycle")
+
+        additions = [
+            ShieldGrant(
+                grant_id=(
+                    f"shield-{awarded_day:03d}-{candidate.designated_murder_day:03d}-"
+                    f"{candidate.holder_id}"
+                ),
+                holder_id=candidate.holder_id,
+                awarded_day=awarded_day,
+                designated_murder_day=candidate.designated_murder_day,
+                visibility=candidate.visibility,
+            )
+            for candidate in sorted(
+                validated,
+                key=lambda item: (item.designated_murder_day, item.holder_id),
+            )
+        ]
+        self.shield_grants.extend(additions)
+        self.shield_grants.sort(key=self._shield_sort_key)
+        self._synchronize_shield_mirrors()
+
+        for grant in additions:
+            holder = self.get_player(grant.holder_id)
+            if grant.visibility is ShieldVisibility.PUBLIC:
+                self.add_event(
+                    "SHIELD_AWARDED",
+                    "mission",
+                    target=grant.holder_id,
+                    data={
+                        "visibility": "public",
+                        "holder_id": grant.holder_id,
+                        "holder_name": holder.name if holder else grant.holder_id,
+                        "designated_murder_day": grant.designated_murder_day,
+                    },
+                    narrative=(
+                        f"{holder.name if holder else grant.holder_id} received a Shield."
+                    ),
+                )
+            else:
+                self.add_event(
+                    "SHIELD_AWARDED",
+                    "mission",
+                    data={"visibility": "private"},
+                    narrative="A Shield was awarded privately.",
+                )
+        return additions
+
+    def active_shield_grant_for(
+        self, holder_id: str, murder_day: int
+    ) -> Optional[ShieldGrant]:
+        """Return authoritative protection for exactly one designated cycle."""
+        return next(
+            (
+                grant
+                for grant in sorted(self.shield_grants, key=self._shield_sort_key)
+                if grant.holder_id == holder_id
+                and grant.designated_murder_day == murder_day
+                and grant.status is ShieldGrantStatus.PENDING
+            ),
+            None,
+        )
+
+    def pending_shield_grants(
+        self, murder_day: Optional[int] = None
+    ) -> List[ShieldGrant]:
+        """Return stable pending authority, optionally for one murder cycle."""
+        return [
+            grant
+            for grant in sorted(self.shield_grants, key=self._shield_sort_key)
+            if grant.status is ShieldGrantStatus.PENDING
+            and (murder_day is None or grant.designated_murder_day == murder_day)
+        ]
+
+    def active_shield_holder_ids(self, murder_day: int) -> List[str]:
+        """Return stable holder IDs protected in the designated murder cycle."""
+        return [grant.holder_id for grant in self.pending_shield_grants(murder_day)]
+
+    def resolve_shields_for_murder_cycle(
+        self,
+        murder_day: int,
+        selected_target_id: Optional[str],
+        *,
+        no_attempt_reason: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Consume target protection and expire every other current-cycle grant."""
+        resolved: List[ShieldGrant] = []
+        protected = False
+        for grant in sorted(self.shield_grants, key=self._shield_sort_key):
+            if (
+                grant.status is not ShieldGrantStatus.PENDING
+                or grant.designated_murder_day != murder_day
+            ):
+                continue
+            if selected_target_id == grant.holder_id and not protected:
+                grant.status = ShieldGrantStatus.CONSUMED
+                grant.resolution_reason = "protected_murder_attempt"
+                protected = True
+            else:
+                grant.status = ShieldGrantStatus.EXPIRED
+                grant.resolution_reason = (
+                    no_attempt_reason or "cycle_completed_not_targeted"
+                )
+            grant.resolution_day = murder_day
+            resolved.append(grant)
+        self._synchronize_shield_mirrors()
+        return [grant.to_dict() for grant in resolved]
+
+    def public_shield_grants(self) -> List[Dict[str, Any]]:
+        """Return pending public grants safe for contestant/public projection."""
+        return [
+            grant.to_dict()
+            for grant in sorted(self.shield_grants, key=self._shield_sort_key)
+            if grant.status is ShieldGrantStatus.PENDING
+            and grant.visibility is ShieldVisibility.PUBLIC
+        ]
+
     def private_knowledge_for(self, viewer_id: str) -> Dict[str, Any]:
         """Return authoritative role knowledge bounded to one contestant.
 
@@ -250,6 +511,15 @@ class GameState:
                 "role": viewer.role.value,
             }
         }
+        visible_shields = self.public_shield_grants() + [
+            grant.to_dict()
+            for grant in sorted(self.shield_grants, key=self._shield_sort_key)
+            if grant.status is ShieldGrantStatus.PENDING
+            and grant.visibility is ShieldVisibility.PRIVATE
+            and grant.holder_id == viewer.id
+        ]
+        if visible_shields:
+            knowledge["shield_grants"] = visible_shields
         if viewer.alive and viewer.role == Role.TRAITOR:
             knowledge["living_traitor_teammates"] = [
                 {"id": player.id, "name": player.name}
@@ -473,6 +743,10 @@ class GameState:
             "roundtable_statement_history": self.roundtable_statement_history,
             "vote_explanation_history": self.vote_explanation_history,
             "murder_decision_history": self.murder_decision_history,
+            "shield_grants": [
+                grant.to_dict()
+                for grant in sorted(self.shield_grants, key=self._shield_sort_key)
+            ],
             "breakfast_order_history": self.breakfast_order_history,
             "trust_snapshots": self.trust_snapshots,
             "events": self.events,
