@@ -12,7 +12,6 @@ from src.traitorsim.mcp.game_tools import (
     get_player_info,
 )
 from src.traitorsim.mcp.server import GameToolServer, get_tool_server
-from src.traitorsim.memory.memory_manager import MemoryManager
 import json
 
 
@@ -222,9 +221,6 @@ def test_update_suspicion_success(tool_context, mock_game_state):
         "reason": "Defended a known traitor during Round Table.",
     }
 
-    # Get initial suspicion
-    initial = mock_game_state.trust_matrix.get_suspicion("player_00", "player_01")
-
     result = update_suspicion(args, tool_context)
 
     assert "isError" not in result or result.get("isError") is False
@@ -309,7 +305,8 @@ def test_tool_server_initialization():
     """Test GameToolServer initialization."""
     server = GameToolServer()
 
-    assert len(server.get_tool_names()) == 6
+    assert len(server.get_tool_names()) == 7
+    assert "make_public_roundtable_statement" in server.get_tool_names()
     assert "cast_vote" in server.get_tool_names()
     assert "choose_murder_victim" in server.get_tool_names()
 
@@ -319,7 +316,7 @@ def test_tool_server_get_tools_for_sdk():
     server = GameToolServer()
     tools = server.get_tools_for_sdk()
 
-    assert len(tools) == 6
+    assert len(tools) == 7
     for tool in tools:
         assert "name" in tool
         assert "function" in tool
@@ -331,11 +328,7 @@ def test_tool_server_execute_tool(tool_context):
     """Test tool execution through server."""
     server = GameToolServer()
 
-    result = server.execute_tool(
-        "get_game_state",
-        {},
-        tool_context
-    )
+    result = server.execute_tool("get_game_state", {}, tool_context)
 
     assert "content" in result
     assert "isError" not in result or result.get("isError") is False

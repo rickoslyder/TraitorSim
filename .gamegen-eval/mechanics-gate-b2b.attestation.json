@@ -1,0 +1,39 @@
+{
+  "wrapper_version": "1.0.0",
+  "timestamp_utc": "2026-07-27T07:53:12.280663+00:00",
+  "request": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": [],
+    "direct_openai_api_key_removed": true,
+    "toolsets": "terminal,file"
+  },
+  "evidence": {
+    "prompt_sha256": "f13239dfa4cba0f049324931ddd90d36790b25c6a2196d8f09197d160ea53f2c",
+    "isolated_config_sha256": "3cfc5a73505225e6c0ba93e155e1143f2d692b6179cef939091988397d530281",
+    "resolved_reasoning_effort": "ultra",
+    "provider_echoed_reasoning_effort": null,
+    "usage_sha256": "e155ee371634a280f3d8becd615b78f65627f0f420382813c6af0534a444d674",
+    "usage": {
+      "estimated_cost_usd": 0.0,
+      "cost_status": "included",
+      "cost_source": "none",
+      "input_tokens": 135525,
+      "output_tokens": 27939,
+      "cache_read_tokens": 3707904,
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 4790,
+      "total_tokens": 3871368,
+      "api_calls": 44,
+      "model": "gpt-5.6-sol",
+      "provider": "openai-codex",
+      "session_id": "20260727_074109_cc57e7",
+      "completed": true,
+      "failed": false,
+      "service_tier": null
+    }
+  },
+  "accepted": true,
+  "errors": []
+}

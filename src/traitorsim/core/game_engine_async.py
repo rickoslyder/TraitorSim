@@ -9,7 +9,7 @@ This engine orchestrates the complete game loop using:
 import asyncio
 import os
 import random
-from typing import List, Dict, Optional, Set, Tuple
+from typing import Any, List, Dict, Optional, Set, Tuple
 from collections import Counter
 
 from ..agents.player_agent_sdk import PlayerAgentSDK
@@ -75,6 +75,7 @@ class GameEngineAsync:
 
         # Player agents (created after game state init)
         self.player_agents: Dict[str, PlayerAgentSDK] = {}
+        self._latest_vote_explanations: Dict[str, str] = {}
 
         # Memory managers
         self.memory_managers: Dict[str, MemoryManager] = {}
@@ -527,12 +528,26 @@ class GameEngineAsync:
         self.logger.info("   What was revealed? Only they know for sure.")
 
     async def _run_roundtable_phase_async(self) -> None:
-        """Round Table phase: Voting and banishment."""
+        """Run Round Table mechanics and always clear ephemeral agent context."""
+        try:
+            await self._run_roundtable_phase_body_async()
+        finally:
+            self._clear_roundtable_contexts()
+
+    async def _run_roundtable_phase_body_async(self) -> None:
+        """Round Table phase: shared deliberation, private ballots, and reveal."""
         self.game_state.phase = GamePhase.ROUNDTABLE
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.ROUNDTABLE.value})
         self.logger.info("\n--- Round Table Phase ---")
 
-        # Collect votes in parallel
+        transcript = await self._run_public_deliberation_async()
+        for agent in self.player_agents.values():
+            if agent.player.alive:
+                agent.tool_context["public_roundtable_transcript"] = [
+                    dict(statement) for statement in transcript
+                ]
+
+        # Private ballots begin only after both public passes are complete.
         initial_votes = await self._collect_votes_parallel_async()
 
         # Tally votes (accounting for Dagger double-vote)
@@ -548,6 +563,7 @@ class GameEngineAsync:
 
         if not vote_counts:
             self.logger.warning("No votes were cast. Skipping banishment.")
+            self._clear_roundtable_contexts()
             return
 
         # Resolve any ties (UK/US style: revote among tied, then random fallback)
@@ -559,6 +575,7 @@ class GameEngineAsync:
         banished_player = self.game_state.get_player(banished_id)
         if not banished_player:
             self.logger.error(f"Invalid banished player: {banished_id}")
+            self._clear_roundtable_contexts()
             return
 
         # Banish player
@@ -601,6 +618,10 @@ class GameEngineAsync:
 
         # Record votes in history (for countback tie-breaking)
         self.game_state.vote_history.append(final_votes.copy())
+        public_vote_explanations = self._record_public_vote_explanations(
+            final_votes,
+            is_revote=tie_info.get("revote_triggered", False),
+        )
 
         self._emit_event(
             EventType.VOTE_COMPLETED,
@@ -609,6 +630,7 @@ class GameEngineAsync:
                 "vote_counts": dict(final_vote_counts),
                 "revote_triggered": tie_info.get("revote_triggered", False),
                 "random_resolution": tie_info.get("random_resolution", False),
+                "public_vote_explanations": public_vote_explanations,
             },
         )
         self._emit_event(
@@ -621,12 +643,19 @@ class GameEngineAsync:
             },
         )
 
-        # Log votes
-        for voter_id, target_id in final_votes.items():
+        # Public, sequential ballot reveal in stable voter order.
+        explanations_by_voter = {
+            entry["voter_id"]: entry["explanation"]
+            for entry in public_vote_explanations
+        }
+        for voter_id, target_id in sorted(final_votes.items()):
             voter = self.game_state.get_player(voter_id)
             target = self.game_state.get_player(target_id)
             if voter and target:
-                self.logger.info(f"  {voter.name} voted for {target.name}")
+                self.logger.info(
+                    f"  {voter.name} voted for {target.name}: "
+                    f"{explanations_by_voter[voter_id]}"
+                )
 
         # Agents reflect
         events = [
@@ -640,6 +669,169 @@ class GameEngineAsync:
         elif tie_info.get("revote_triggered"):
             events.append("Revote among tied players decided the banishment")
         await self._parallel_reflection_async(events)
+        self._clear_roundtable_contexts()
+
+    async def _run_public_deliberation_async(self) -> List[Dict[str, Any]]:
+        """Run stable accusation and defence passes and retain their public record."""
+        alive_players = sorted(
+            self.game_state.alive_players, key=lambda player: player.id
+        )
+        transcript: List[Dict[str, Any]] = []
+
+        for speaker in alive_players:
+            transcript.append(
+                await self._request_public_statement(
+                    speaker, "accusation", transcript, []
+                )
+            )
+
+        accused_ids = sorted(
+            {
+                statement["subject_id"]
+                for statement in transcript
+                if statement["stage"] == "accusation"
+                and self.game_state.get_player(statement["subject_id"])
+                and self.game_state.get_player(statement["subject_id"]).alive
+            }
+        )
+        for accused_id in accused_ids:
+            speaker = self.game_state.get_player(accused_id)
+            accusation_ids = [
+                statement["statement_id"]
+                for statement in transcript
+                if statement["stage"] == "accusation"
+                and statement["subject_id"] == accused_id
+            ]
+            transcript.append(
+                await self._request_public_statement(
+                    speaker, "defence", transcript, accusation_ids
+                )
+            )
+
+        self.game_state.roundtable_statement_history.extend(transcript)
+        return transcript
+
+    async def _request_public_statement(
+        self,
+        speaker: Player,
+        stage: str,
+        transcript: List[Dict[str, Any]],
+        accusation_ids: List[str],
+    ) -> Dict[str, Any]:
+        """Request, validate, or deterministically replace one public statement."""
+        agent = self.player_agents.get(speaker.id)
+        candidate: Any = None
+        if agent is not None:
+            agent.tool_context["active_roundtable_stage"] = stage
+            agent.tool_context["public_roundtable_transcript"] = [
+                dict(statement) for statement in transcript
+            ]
+            agent.tool_context["required_response_statement_ids"] = list(accusation_ids)
+            try:
+                candidate = await agent.make_public_roundtable_statement_async(
+                    stage,
+                    [dict(statement) for statement in transcript],
+                    accusation_statement_ids=list(accusation_ids),
+                )
+            except Exception:
+                candidate = None
+            finally:
+                agent.tool_context.pop("active_roundtable_stage", None)
+                agent.tool_context.pop("public_roundtable_transcript", None)
+                agent.tool_context.pop("required_response_statement_ids", None)
+                agent.tool_context.pop("roundtable_statement_result", None)
+
+        if not self._valid_public_statement_candidate(
+            speaker, stage, candidate, accusation_ids
+        ):
+            candidate = self._fallback_public_statement(speaker, stage, accusation_ids)
+
+        subject = self.game_state.get_player(candidate["subject_player_id"])
+        sequence_index = len(transcript) + 1
+        statement = {
+            "statement_id": (
+                f"roundtable-day-{self.game_state.day}-statement-{sequence_index:03d}"
+            ),
+            "day": self.game_state.day,
+            "sequence_index": sequence_index,
+            "stage": stage,
+            "speaker_id": speaker.id,
+            "speaker_name": speaker.name,
+            "subject_id": subject.id,
+            "subject_name": subject.name,
+            "text": candidate["text"].strip(),
+            "responds_to_statement_ids": list(
+                candidate.get("responds_to_statement_ids", [])
+            ),
+        }
+        self.logger.info(f"  {speaker.name} about {subject.name}: {statement['text']}")
+        return statement
+
+    def _valid_public_statement_candidate(
+        self,
+        speaker: Player,
+        stage: str,
+        candidate: Any,
+        accusation_ids: List[str],
+    ) -> bool:
+        if not isinstance(candidate, dict):
+            return False
+        text = candidate.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text.strip()) > 500:
+            return False
+        subject = self.game_state.get_player(candidate.get("subject_player_id"))
+        if subject is None or not subject.alive:
+            return False
+        response_ids = candidate.get("responds_to_statement_ids", [])
+        if not isinstance(response_ids, list) or not all(
+            isinstance(statement_id, str) for statement_id in response_ids
+        ):
+            return False
+        if stage == "accusation":
+            return subject.id != speaker.id and not response_ids
+        return subject.id == speaker.id and response_ids == accusation_ids
+
+    def _fallback_public_statement(
+        self, speaker: Player, stage: str, accusation_ids: List[str]
+    ) -> Dict[str, Any]:
+        """Build deterministic role-neutral public text from simulation concern."""
+        if stage == "defence":
+            return {
+                "subject_player_id": speaker.id,
+                "text": "I have heard the concerns and stand by my account of events.",
+                "responds_to_statement_ids": list(accusation_ids),
+            }
+        candidates = [
+            player
+            for player in self.game_state.alive_players
+            if player.id != speaker.id
+        ]
+        subject = min(
+            candidates,
+            key=lambda candidate: (
+                -(
+                    self.game_state.trust_matrix.get_suspicion(speaker.id, candidate.id)
+                    if self.game_state.trust_matrix is not None
+                    else 0.5
+                ),
+                candidate.id,
+            ),
+        )
+        return {
+            "subject_player_id": subject.id,
+            "text": (
+                f"I am concerned about {subject.name} based on my observations so far."
+            ),
+            "responds_to_statement_ids": [],
+        }
+
+    def _clear_roundtable_contexts(self) -> None:
+        """Remove non-authoritative public deliberation context from every agent."""
+        for agent in self.player_agents.values():
+            agent.tool_context.pop("active_roundtable_stage", None)
+            agent.tool_context.pop("public_roundtable_transcript", None)
+            agent.tool_context.pop("required_response_statement_ids", None)
+            agent.tool_context.pop("roundtable_statement_result", None)
 
     async def _run_turret_phase_async(self) -> None:
         """Turret phase: Traitors collaboratively murder a Faithful."""
@@ -833,51 +1025,104 @@ class GameEngineAsync:
     async def _collect_votes_parallel_async(
         self, allowed_targets: Optional[Set[str]] = None
     ) -> Dict[str, str]:
-        """Collect votes from all alive players in parallel.
+        """Collect private ballots while retaining bounded public explanations."""
+        alive_agents = sorted(
+            (
+                (pid, agent)
+                for pid, agent in self.player_agents.items()
+                if agent.player.alive
+            ),
+            key=lambda item: item[0],
+        )
+        fallback_explanation = (
+            "No valid ballot explanation was provided; this fallback vote records "
+            "a public choice from the eligible contestants."
+        )
 
-        Args:
-            allowed_targets: Optional set of valid target IDs (for revotes among tied players)
-
-        Returns:
-            Dict mapping player_id -> voted_player_id
-        """
-        alive_agents = [
-            (pid, agent)
-            for pid, agent in self.player_agents.items()
-            if agent.player.alive
-        ]
-
-        # Create vote tasks
         async def vote_with_fallback(
             player_id: str, agent: PlayerAgentSDK
-        ) -> Tuple[str, str]:
-            """Vote with error handling."""
+        ) -> Tuple[str, str, str]:
             try:
                 target = await agent.cast_vote_async()
-                if target and (allowed_targets is None or target in allowed_targets):
-                    return (player_id, target)
-                if (
-                    target
-                    and allowed_targets is not None
-                    and target not in allowed_targets
-                ):
+                ordinary_targets = {
+                    player.id
+                    for player in self.game_state.alive_players
+                    if player.id != player_id
+                }
+                eligible_targets = (
+                    ordinary_targets
+                    if allowed_targets is None
+                    else ordinary_targets.intersection(allowed_targets)
+                )
+                if target in eligible_targets:
+                    vote_result = agent.tool_context.get("vote_result", {})
+                    reasoning = vote_result.get("reasoning")
+                    if (
+                        vote_result.get("target") == target
+                        and isinstance(reasoning, str)
+                        and reasoning.strip()
+                    ):
+                        return player_id, target, reasoning.strip()[:500]
+                    return player_id, target, fallback_explanation
+                if target:
                     self.logger.info(
-                        f"{agent.player.name} voted for {target} outside tied candidates; "
-                        "selecting from tied candidates instead."
+                        f"{agent.player.name} selected outside tied candidates; "
+                        "using an eligible fallback ballot."
                     )
-                return (player_id, self._emergency_vote(player_id, allowed_targets))
-            except Exception as e:
-                self.logger.error(f"Error getting vote from {agent.player.name}: {e}")
-                return (player_id, self._emergency_vote(player_id, allowed_targets))
+            except Exception:
+                self.logger.error(
+                    f"Could not obtain a valid ballot from {agent.player.name}; "
+                    "using an eligible fallback ballot."
+                )
+            return (
+                player_id,
+                self._emergency_vote(player_id, allowed_targets),
+                fallback_explanation,
+            )
 
-        # Execute votes in parallel
-        vote_tasks = [vote_with_fallback(pid, agent) for pid, agent in alive_agents]
-        vote_results = await asyncio.gather(*vote_tasks)
+        vote_results = await asyncio.gather(
+            *(vote_with_fallback(pid, agent) for pid, agent in alive_agents)
+        )
+        self._latest_vote_explanations = {
+            player_id: explanation for player_id, _target, explanation in vote_results
+        }
+        return {player_id: target for player_id, target, _explanation in vote_results}
 
-        # Convert to dict
-        votes = {pid: target for pid, target in vote_results}
-
-        return votes
+    def _record_public_vote_explanations(
+        self, final_votes: Dict[str, str], is_revote: bool
+    ) -> List[Dict[str, Any]]:
+        """Store the final ballot reveal without changing legacy vote_history."""
+        entries: List[Dict[str, Any]] = []
+        fallback_explanation = (
+            "No valid ballot explanation was provided; this fallback vote records "
+            "a public choice from the eligible contestants."
+        )
+        for sequence_index, (voter_id, target_id) in enumerate(
+            sorted(final_votes.items()), start=1
+        ):
+            voter = self.game_state.get_player(voter_id)
+            target = self.game_state.get_player(target_id)
+            if voter is None or target is None:
+                continue
+            explanation = self._latest_vote_explanations.get(
+                voter_id, fallback_explanation
+            )
+            if not isinstance(explanation, str) or not explanation.strip():
+                explanation = fallback_explanation
+            entries.append(
+                {
+                    "day": self.game_state.day,
+                    "sequence_index": sequence_index,
+                    "voter_id": voter.id,
+                    "voter_name": voter.name,
+                    "target_id": target.id,
+                    "target_name": target.name,
+                    "explanation": explanation.strip()[:500],
+                    "is_revote": bool(is_revote),
+                }
+            )
+        self.game_state.vote_explanation_history.extend(entries)
+        return entries
 
     async def _resolve_vote_tie_async(
         self, vote_counts: Counter, initial_votes: Dict[str, str]

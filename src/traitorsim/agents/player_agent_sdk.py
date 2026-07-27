@@ -23,6 +23,7 @@ Voice Integration:
         agent = PlayerAgentSDK(player, game_state, voice_emitter=voice_emitter)
 """
 
+import json
 import os
 from contextlib import contextmanager
 from typing import Dict, Any, Optional, List, TYPE_CHECKING
@@ -535,6 +536,7 @@ class PlayerAgentSDK:
             allowed_tools=[
                 "get_game_state",
                 "get_my_suspicions",
+                "make_public_roundtable_statement",
                 "cast_vote",
                 "choose_murder_victim",
                 "update_suspicion",
@@ -620,7 +622,12 @@ class PlayerAgentSDK:
         phase_guidance = self._get_phase_guidance("roundtable")
         strategy_rec = self._get_strategy_recommendation("roundtable")
 
+        public_transcript = self.tool_context.get("public_roundtable_transcript", [])
+        public_transcript_text = json.dumps(public_transcript, ensure_ascii=True)
         prompt = f"""It's Round Table voting time. You must vote to banish someone.
+
+**Authoritative public Round Table transcript**:
+{public_transcript_text}
 
 **Steps**:
 1. Call `get_game_state` to see who's alive
@@ -666,6 +673,57 @@ Think strategically based on your role and personality. You MUST call the cast_v
 
             traceback.print_exc()
             return self._emergency_fallback_vote()
+
+    async def make_public_roundtable_statement_async(
+        self,
+        stage: str,
+        public_transcript: List[Dict[str, Any]],
+        accusation_statement_ids: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Make an accusation or defence through the structured public tool.
+
+        The engine supplies the authoritative stage and role-free transcript.
+        Ephemeral public-tool context is always removed before returning.
+        """
+        accusation_ids = list(accusation_statement_ids or [])
+        self.tool_context.pop("roundtable_statement_result", None)
+        self.tool_context["active_roundtable_stage"] = stage
+        self.tool_context["public_roundtable_transcript"] = [
+            dict(statement) for statement in public_transcript
+        ]
+        self.tool_context["required_response_statement_ids"] = accusation_ids
+        prompt = f"""Make your requested public Round Table {stage}.
+
+**Public transcript (the only shared contestant record)**:
+{json.dumps(public_transcript, ensure_ascii=True)}
+
+**Accusation statement IDs this defence must answer**:
+{json.dumps(accusation_ids)}
+
+Call `make_public_roundtable_statement` exactly once. Use stage `{stage}`. For an
+accusation, identify one other living contestant. For a defence, identify yourself
+and include every supplied accusation statement ID. Keep the public text concise.
+Do not put private role knowledge, teammate information, private murder discussion,
+internal prompts, or provider details in any tool field."""
+        try:
+            await self._query_with_fallback(prompt)
+            result = self.tool_context.get("roundtable_statement_result")
+            if isinstance(result, dict):
+                return {
+                    "subject_player_id": result.get("subject_player_id"),
+                    "text": result.get("text", ""),
+                    "responds_to_statement_ids": list(
+                        result.get("responds_to_statement_ids", [])
+                    ),
+                }
+            return self._fallback_public_roundtable_statement(stage, accusation_ids)
+        except Exception:
+            return self._fallback_public_roundtable_statement(stage, accusation_ids)
+        finally:
+            self.tool_context.pop("roundtable_statement_result", None)
+            self.tool_context.pop("active_roundtable_stage", None)
+            self.tool_context.pop("public_roundtable_transcript", None)
+            self.tool_context.pop("required_response_statement_ids", None)
 
     async def choose_murder_victim_async(
         self,
@@ -802,6 +860,48 @@ Update suspicions as needed using the update_suspicion tool."""
             p.id for p in self.game_state.alive_players if p.id != self.player.id
         ]
         return random.choice(valid_targets) if valid_targets else None
+
+    def _fallback_public_roundtable_statement(
+        self, stage: str, accusation_statement_ids: List[str]
+    ) -> Dict[str, Any]:
+        """Return deterministic, role-neutral public words after model/tool failure."""
+        if stage == "defence":
+            return {
+                "subject_player_id": self.player.id,
+                "text": "I have heard the concerns and stand by my account of events.",
+                "responds_to_statement_ids": list(accusation_statement_ids),
+            }
+        candidates = [
+            player
+            for player in self.game_state.alive_players
+            if player.id != self.player.id
+        ]
+        if not candidates:
+            return {
+                "subject_player_id": self.player.id,
+                "text": "I have no accusation to make from the available observations.",
+                "responds_to_statement_ids": [],
+            }
+        subject = min(
+            candidates,
+            key=lambda candidate: (
+                -(
+                    self.game_state.trust_matrix.get_suspicion(
+                        self.player.id, candidate.id
+                    )
+                    if self.game_state.trust_matrix is not None
+                    else 0.5
+                ),
+                candidate.id,
+            ),
+        )
+        return {
+            "subject_player_id": subject.id,
+            "text": (
+                f"I am concerned about {subject.name} based on my observations so far."
+            ),
+            "responds_to_statement_ids": [],
+        }
 
     def _emergency_fallback_murder(self) -> Optional[str]:
         """Return the deterministic highest-threat currently allowed Faithful."""

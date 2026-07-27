@@ -1,0 +1,94 @@
+Gate B2b engineering report
+
+Files changed
+- src/traitorsim/agents/player_agent_sdk.py
+- src/traitorsim/core/game_engine_async.py
+- src/traitorsim/core/game_state.py
+- src/traitorsim/mcp/game_tools.py
+- src/traitorsim/mcp/sdk_tools.py
+- tests/test_gate_b2b_roundtable.py
+- tests/test_mcp_tools.py
+
+The pre-existing untracked `.gamegen-eval/mechanics-gate-b2b.prompt.txt` was not modified. The frozen `src/traitorsim/rulesets/uk_s3.json` has no diff.
+
+RED evidence
+- Added focused deterministic tests first.
+- Command:
+  `pytest -q tests/test_gate_b2b_roundtable.py`
+- Genuine RED result:
+  collection failed with `ImportError: cannot import name 'make_public_roundtable_statement'`, proving the public statement action and associated B2b mechanics did not exist.
+
+Implementation summary
+- Added a structured `make_public_roundtable_statement` MCP action, SDK wrapper, registration, and allowed-tool entry.
+- Enforced active Round Table phase/stage, speaker identity, living subject eligibility, non-empty 500-character-bounded text, accusation rules, defence self-subject rules, and authoritative accusation-reference validation.
+- Added backwards-compatible `PlayerAgentSDK.make_public_roundtable_statement_async`.
+- Added deterministic role-neutral accusation and defence fallbacks.
+- Added stable accusation and defence passes in player-ID order before ballot collection.
+- Added deterministic statement IDs, day-local sequence indexes, public speaker/subject names and IDs, text, stage, and response references.
+- Added authoritative `roundtable_statement_history` and `vote_explanation_history` to `GameState` and host export.
+- Supplied the complete current-day public transcript to every voting agent.
+- Preserved `vote_history` as plain voter-ID → target-ID dictionaries.
+- Retained successful structured vote reasoning, bounded it for public output, and supplied explicit role-neutral fallback explanations.
+- Recorded and logged final ballots in stable voter-ID reveal order.
+- Revotes replace initial explanation state, so final explanations correspond to final targets.
+- Included explanations in the `VOTE_COMPLETED` payload.
+- Added unconditional cleanup of ephemeral statement-stage/transcript context, including early exits and exceptions.
+- Did not alter tie eligibility, Dagger weighting, random tie fallback, role reveal, or countback semantics.
+
+Focused GREEN evidence
+- Command:
+  `pytest -q tests/test_gate_b2b_roundtable.py tests/test_mcp_tools.py tests/test_gate_b2a_traitor_murder.py`
+- Result:
+  `45 passed, 4 warnings in 1.40s`
+- Warnings were existing dependency deprecations from pydub/websockets.
+
+Full offline engine evidence
+- Command:
+  `pytest -q tests -k 'not parallel_reflection'`
+- Result:
+  `177 passed, 1 deselected, 4 warnings in 1.73s`
+- The sole exclusion was `tests/test_integration_async.py::test_parallel_reflection`, explicitly excluded as the credential/network-sensitive parallel-reflection test.
+
+Backend evidence
+- Initial backend invocation `pytest -q` failed collection because the backend `app` package was absent from `PYTHONPATH`.
+- Retry `PYTHONPATH=. pytest -q` resolved `app` but failed collection because repository package `src` was absent.
+- Corrected command from `traitorsim-ui/backend`:
+  `PYTHONPATH=.:../.. pytest -q`
+- Result:
+  `26 passed in 0.37s`
+
+Formatting, lint, compile, and diff evidence
+- Command:
+  `black src/traitorsim/core/game_state.py src/traitorsim/core/game_engine_async.py src/traitorsim/agents/player_agent_sdk.py src/traitorsim/mcp/game_tools.py src/traitorsim/mcp/sdk_tools.py tests/test_gate_b2b_roundtable.py tests/test_mcp_tools.py`
+- Result:
+  `7 files left unchanged`
+- Command:
+  `ruff check` over the same seven files
+- Result:
+  `All checks passed!`
+- Command:
+  `python -m compileall -q` over the same seven files
+- Result: exit 0, no output.
+- Command:
+  `git diff --check`
+- Result: exit 0, no whitespace errors.
+- Frozen contract verification:
+  `git diff --exit-code -- src/traitorsim/rulesets/uk_s3.json`
+- Result: exit 0, unchanged.
+- HEAD remains:
+  `cc4503537f054e151d11eef3c74f49101e2a161e Model collaborative Traitor murder decisions`
+
+Later-gate boundaries retained
+- No Shield changes.
+- No recruitment changes.
+- No Seer timing changes.
+- No tie/revote semantic repair beyond final-explanation plumbing.
+- No finale, winner-logic, or projection-mode implementation.
+- Gate A contract and accepted B1/B2a mechanics were not reopened.
+
+Operational confirmation
+- No commit or push.
+- No deployment, service restart, Docker mutation, or production access.
+- No network access or dependency installation.
+- No nested Hermes/model/provider process.
+- No credential printing, logging, or exposure.

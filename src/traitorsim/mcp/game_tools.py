@@ -7,6 +7,106 @@ replacing fragile regex-based extraction with reliable tool calls.
 import json
 from typing import Dict, Any
 
+MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH = 500
+
+
+def _tool_error(message: str) -> Dict[str, Any]:
+    return {
+        "content": [{"type": "text", "text": f"Error: {message}"}],
+        "isError": True,
+    }
+
+
+def make_public_roundtable_statement(
+    args: Dict[str, Any], context: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Submit one structured statement during the active public deliberation.
+
+    The engine owns the active stage and transcript.  The caller can only submit
+    a statement matching that context; this action fails closed at all other
+    times.
+    """
+    player_id = context.get("player_id")
+    player = context.get("player")
+    game_state = context.get("game_state")
+    active_stage = context.get("active_roundtable_stage")
+    transcript = context.get("public_roundtable_transcript")
+
+    if not player_id or player is None or game_state is None:
+        return _tool_error("Player or game state not available")
+    phase = getattr(game_state.phase, "value", game_state.phase)
+    if phase != "round_table" or active_stage not in {"accusation", "defence"}:
+        return _tool_error("No active Round Table public deliberation")
+    if not isinstance(transcript, list):
+        return _tool_error("No authoritative public transcript is active")
+    if player.id != player_id or not player.alive:
+        return _tool_error("Speaker identity is not eligible")
+
+    stage = args.get("stage")
+    if stage != active_stage:
+        return _tool_error(f"Statement must match the active {active_stage} stage")
+    text = args.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return _tool_error("Public statement text must be non-empty")
+    text = text.strip()
+    if len(text) > MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH:
+        return _tool_error(
+            f"Public statement text must be at most {MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH} characters"
+        )
+
+    subject_id = args.get("subject_player_id")
+    subject = game_state.get_player(subject_id) if isinstance(subject_id, str) else None
+    if subject is None or not subject.alive:
+        return _tool_error("Statement subject must be a living contestant")
+
+    response_ids = args.get("responds_to_statement_ids", [])
+    if not isinstance(response_ids, list) or not all(
+        isinstance(statement_id, str) for statement_id in response_ids
+    ):
+        return _tool_error("Response references must be a list of statement IDs")
+
+    if active_stage == "accusation":
+        if subject_id == player_id:
+            return _tool_error("An accusation must identify another living contestant")
+        if response_ids:
+            return _tool_error(
+                "An accusation cannot contain defence response references"
+            )
+    else:
+        if subject_id != player_id:
+            return _tool_error(
+                "A defence must identify the defending speaker as subject"
+            )
+        required_ids = context.get("required_response_statement_ids")
+        if not isinstance(required_ids, list) or not required_ids:
+            return _tool_error("No accusations are active for this defence")
+        matching_ids = {
+            statement.get("statement_id")
+            for statement in transcript
+            if statement.get("stage") == "accusation"
+            and statement.get("subject_id") == player_id
+        }
+        if set(response_ids) != set(required_ids) or not set(response_ids).issubset(
+            matching_ids
+        ):
+            return _tool_error(
+                "Defence must reference all active accusations against the speaker"
+            )
+
+    context["roundtable_statement_result"] = {
+        "subject_player_id": subject_id,
+        "text": text,
+        "responds_to_statement_ids": list(response_ids),
+    }
+    return {
+        "content": [
+            {
+                "type": "text",
+                "text": f"Public {active_stage} recorded for {subject.name}.",
+            }
+        ]
+    }
+
 
 def get_game_state(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     """
@@ -118,6 +218,14 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
             ],
             "isError": True,
         }
+
+    if not isinstance(reasoning, str) or not reasoning.strip():
+        return _tool_error("Vote reasoning must be non-empty public text")
+    reasoning = reasoning.strip()
+    if len(reasoning) > MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH:
+        return _tool_error(
+            f"Vote reasoning must be at most {MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH} characters"
+        )
 
     if not player_id or not game_state:
         return {
@@ -393,6 +501,32 @@ def get_player_info(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, 
 
 # Tool metadata for SDK registration
 TOOL_DEFINITIONS = {
+    "make_public_roundtable_statement": {
+        "function": make_public_roundtable_statement,
+        "description": "Make the requested public Round Table accusation or defence",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "stage": {"type": "string", "enum": ["accusation", "defence"]},
+                "subject_player_id": {"type": "string"},
+                "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH,
+                },
+                "responds_to_statement_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+            },
+            "required": [
+                "stage",
+                "subject_player_id",
+                "text",
+                "responds_to_statement_ids",
+            ],
+        },
+    },
     "get_game_state": {
         "function": get_game_state,
         "description": "Get current game information (day, phase, alive players, prize pot)",

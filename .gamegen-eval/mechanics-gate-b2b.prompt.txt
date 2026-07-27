@@ -1,0 +1,118 @@
+You are the sole sequential source-writing owner for TraitorSim mechanics Gate B2b in this exact working tree:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Your route is pinned externally to openai-codex / gpt-5.6-sol / ultra with an empty fallback chain. Do not launch nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, or any other provider/model process. Use only local terminal and file operations. Do not expose, print, log, or retain credentials. Do not access the network. Do not install dependencies. Do not commit, push, deploy, restart services, mutate Dockerhost, or modify production. Production and /home/rkb/projects/TraitorSim are read-only and out of scope.
+
+CONTEXT
+- Branch mechanics/uk-s3-contract is clean at accepted local Gate B2a commit cc4503537f054e151d11eef3c74f49101e2a161e.
+- Gate A's frozen contract in src/traitorsim/rulesets/uk_s3.json is immutable.
+- Gates B1 and B2a are accepted and frozen. Do not reopen launch/config/mount, private team knowledge, or collaborative murder unless a direct B2b regression requires compatibility work.
+- There remains one authoritative GameEngineAsync engine.
+- This slice is B2b only: shared public Round Table accusation/defence/debate before ballots, and public vote explanations at ballot reveal.
+- Later slices own Shields, recruitment, Seer timing, tie/revote semantic repair, finale, winner logic, and projection modes. Do not implement them here.
+
+CURRENT DEFECTS TO PROVE RED
+1. _run_roundtable_phase_async changes phase and immediately calls _collect_votes_parallel_async.
+2. The preceding social phase contains only private reflection; no public accusation, defence, or response is shared among contestants.
+3. There is no structured authoritative public Round Table transcript.
+4. cast_vote_async cannot see a public debate transcript.
+5. Vote reasoning is captured transiently in an agent tool context/confessional but the authoritative engine discards it and logs only "X voted for Y".
+6. vote_history must remain compatible with existing countback/tie code, so adding explanations must not silently change its established plain voter-to-target entries.
+
+FROZEN REQUIREMENTS CONSUMED BY THIS SLICE
+- round_table.sequence starts with public_deliberation and only then private_ballot.
+- round_table.public_deliberation requires shared accusations, defence, and debate.
+- ballot reveal is public/sequential and must include vote explanations.
+- ordinary living roles remain concealed; the transcript is public contestant knowledge, not host ground truth.
+- trust/suspicion remains simulation data, not a formal TV rule; it can inform fallback behavior but must not be labeled as an authoritative television rule.
+
+TDD IS MANDATORY
+1. Add focused deterministic tests first and run them to capture genuine RED failures caused by the defects above.
+2. Implement the minimum coherent repair.
+3. Run focused tests GREEN.
+4. Run the full offline engine suite excluding only credential/network-sensitive parallel_reflection.
+5. Run backend tests because exports/reports are consumed there.
+6. Run Black, Ruff, compileall, and git diff --check for touched Python.
+7. Final output must report exact commands/results and qualifications. Do not claim tests not run.
+
+REQUIRED DESIGN
+A. Public statement tool and agent method
+- Add one structured MCP action for a contestant to make a public Round Table statement. Keep existing action/tool architecture; do not parse free-form model output with regex.
+- The authoritative engine/context, not the model, selects the active stage.
+- Support at least accusation and defence stages. A defence must reference actual earlier accusation statement IDs against the defending speaker.
+- A valid accusation identifies an alive other contestant as its subject.
+- A valid defence has the defending speaker as its subject and responds to one or more actual accusation IDs.
+- Validate non-empty bounded public text, subject eligibility, speaker identity, active Round Table phase, and active stage. Fail closed outside an active deliberation context.
+- Add the tool to the SDK wrapper and allowed tool list.
+- Add a backwards-compatible PlayerAgentSDK method for creating the required statement. Its prompt must include only the public transcript plus the speaker's authorized private context; it must never copy private teammate structures, private murder proposals, full GameState, or hidden roles into structured public fields.
+- If the model/tool fails, provide a deterministic, role-neutral public fallback statement. It may use the speaker's simulation suspicion scores to choose a subject but must describe that as concern/observation, not as an official rule or ground-truth role assertion.
+- Clear active statement-stage/transcript context after each agent call.
+
+B. Authoritative shared deliberation sequence
+- Before any ballot collection, GameEngineAsync must run a public deliberation in stable player-ID order.
+- Accusation pass: every currently alive contestant is asked exactly once for a public accusation/observation, and each later speaker receives all prior public statements.
+- Defence pass: every distinct living contestant accused in the accusation pass is asked exactly once for a defence, in stable player-ID order. The defence receives the complete public transcript and references all relevant accusation statement IDs.
+- This accusation -> response structure is the minimum shared debate; do not substitute private reflections.
+- Each accepted/fallback statement must receive a deterministic stable statement ID, day, sequence index, stage, speaker ID/name, subject ID/name, public text, and responds_to_statement_ids.
+- Store the transcript in an authoritative public GameState history grouped or filterable by day. It must be JSON-safe and included in the existing host export without role metadata.
+- Public logs may render speaker, subject, and text. They must not include role, private teammate knowledge, murder proposals, credential data, or hidden internal prompts.
+- Make the complete current-day public transcript available to every voting agent before cast_vote_async.
+- Clear ephemeral transcript context when the Round Table completes or exits early; retained GameState history is authoritative, ephemeral tool context is not.
+
+C. Public ballot explanations without breaking vote compatibility
+- Preserve existing cast_vote_async return compatibility where practical.
+- Preserve GameState.vote_history's established list of plain voter_id -> target_id dicts because tie/countback code may rely on it.
+- Add a separate structured, JSON-safe public vote-explanation history. Each final ballot reveal entry must contain day, sequence index, voter ID/name, target ID/name, explanation text, and whether it belongs to a revote.
+- The explanation for a successful tool vote is the structured cast_vote reasoning.
+- Invalid/missing/error fallback ballots must receive an explicit deterministic role-neutral fallback explanation; never expose exceptions, private role, teammate identity, private murder data, or prompt contents.
+- cast_vote_async's prompt must include the current public transcript so votes are responsive to shared debate.
+- At sequential ballot reveal, log "voter voted for target: explanation" and include bounded explanations in the existing VOTE_COMPLETED event payload or an equally authoritative public event/history surface.
+- If the existing tie resolver triggers a revote, final explanations must correspond to the final/revote ballots rather than stale initial targets. Do not otherwise alter who may vote, tied-candidate eligibility, random tie fallback, Dagger weighting, role reveal, or tie semantics in this slice.
+- If no votes are cast, return safely while still clearing ephemeral transcript state.
+
+D. Knowledge and safety boundaries
+- No public transcript/history/explanation record may contain a structured role field, known-teammate field, private murder proposal, private-knowledge object, model provider environment, or full prompt.
+- Contestants may naturally accuse someone of being a Traitor in public text; that is a claim, not authoritative role metadata.
+- Do not reveal the actual role of a living player through this implementation.
+- Keep private confessionals separate from public statements and ballot explanations.
+- Do not modify the frozen uk_s3 contract.
+
+FOCUSED TEST REQUIREMENTS
+Add deterministic offline tests proving at least:
+- ballots are not collected until public accusation and defence passes complete;
+- every alive contestant is asked once in stable order during accusation;
+- every distinct accused living contestant is asked once in stable order during defence;
+- later speakers receive prior statements and defence calls receive matching accusation IDs;
+- each transcript statement has stable sequence/ID/stage/speaker/subject/text/response fields;
+- dead players neither speak nor defend;
+- invalid/missing statement calls produce deterministic role-neutral public fallback entries;
+- the MCP public statement tool rejects use outside an active Round Table deliberation, wrong subject/stage, empty/oversized text, and invalid response references;
+- public transcript/history contains no structured living-role or teammate/murder fields;
+- voting agents receive the complete current-day transcript before voting;
+- final ballot explanations preserve tool reasoning and are logged/stored in stable reveal order;
+- fallback ballot explanation is explicit and role-neutral;
+- revote final explanations match final targets rather than stale initial ballots;
+- legacy vote_history remains plain voter-to-target mappings;
+- early no-vote exit clears ephemeral transcript/stage context;
+- host export JSON-serializes transcript and vote explanations.
+
+COMPATIBILITY AND QUALITY
+- Prefer small typed/serializable structures consistent with existing GameState code.
+- Keep method/API changes backwards-compatible through optional parameters or additional state rather than broad signature churn.
+- Do not rewrite tie resolution; add only the minimum explanation plumbing required to identify final ballots.
+- Keep tests provider-free and deterministic with fakes/mocks.
+- Avoid reformatting unrelated large files where possible.
+- No source should depend on wall-clock time for statement IDs or ordering.
+- Run focused tests, full offline engine tests, backend tests, Black, Ruff, compileall, and git diff --check.
+- Do not modify .gamegen-eval except externally managed output/usage/attestation files.
+
+FINAL RESPONSE
+Return a concise engineering report with:
+- files changed;
+- RED evidence;
+- implementation summary;
+- focused GREEN evidence;
+- full offline engine and backend evidence, with parallel_reflection exclusion explicit;
+- formatting/lint/compile/diff evidence;
+- remaining later-gate boundaries;
+- confirmation of no commit, push, deployment, network, nested model/provider process, production mutation, or credential exposure.

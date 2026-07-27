@@ -22,6 +22,25 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
         List of SdkMcpTool instances ready for use with create_sdk_mcp_server()
     """
 
+    @tool(
+        "make_public_roundtable_statement",
+        "Make the requested public Round Table accusation or defence",
+        {
+            "stage": {"type": "string", "enum": ["accusation", "defence"]},
+            "subject_player_id": {"type": "string"},
+            "text": {"type": "string", "minLength": 1, "maxLength": 500},
+            "responds_to_statement_ids": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+        },
+    )
+    async def make_public_roundtable_statement_sdk(
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Make a public Round Table statement (SDK-wrapped)."""
+        return game_tools.make_public_roundtable_statement(args, context)
+
     # Tool 1: Get game state
     @tool(
         "get_game_state",
@@ -122,6 +141,7 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
 
     # Return list of tools
     return [
+        make_public_roundtable_statement_sdk,
         get_game_state_sdk,
         get_my_suspicions_sdk,
         cast_vote_sdk,

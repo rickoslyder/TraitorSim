@@ -1,0 +1,86 @@
+{
+  "gate": "mechanics_gate_b2b",
+  "scope": "shared public Round Table accusation and defence before ballots, plus public final ballot explanations",
+  "status": "accepted_after_exact_writer_and_independent_verification",
+  "accepted_at_utc": "2026-07-27T07:54:41Z",
+  "branch": "mechanics/uk-s3-contract",
+  "base_commit": "cc4503537f054e151d11eef3c74f49101e2a161e",
+  "ruleset": "uk_s3",
+  "implemented": [
+    "structured fail-closed MCP action for active public Round Table accusation or defence",
+    "stable player-ID accusation pass for every living contestant before ballot collection",
+    "stable defence pass for every distinct living accused contestant with explicit accusation references",
+    "deterministic day-local public statement IDs and JSON-safe role-free transcript history",
+    "later speakers and every voting agent receive the complete current-day public transcript",
+    "invalid or failed statements receive deterministic role-neutral fallback public text",
+    "successful ballot tool reasoning becomes bounded public explanation",
+    "invalid or failed ballots receive explicit role-neutral fallback explanation",
+    "final ballot explanations are retained and revealed in stable voter-ID order",
+    "revote collection replaces stale initial explanation state",
+    "legacy vote_history remains plain voter-ID to target-ID mappings",
+    "VOTE_COMPLETED carries final public explanations",
+    "ephemeral statement and transcript context is cleared on success, early exit, and exception"
+  ],
+  "exact_route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": [],
+    "usage": ".gamegen-eval/mechanics-gate-b2b.usage.json",
+    "attestation": ".gamegen-eval/mechanics-gate-b2b.attestation.json",
+    "completed": true,
+    "failed": false
+  },
+  "tdd": {
+    "red": "focused test collection failed because make_public_roundtable_statement did not exist",
+    "writer_focused_green": "45 passed",
+    "independent_focused": "53 passed, 1 parallel_reflection deselected",
+    "independent_full_offline_engine": "177 passed, 1 parallel_reflection deselected",
+    "independent_backend": "26 passed"
+  },
+  "independent_verification": {
+    "phase_order_export_cleanup_probe": "B2B_PHASE_ORDER_EXPORT_CLEANUP_PROBE_OK",
+    "black": "7 touched Python files left unchanged",
+    "ruff": "passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "frozen_ruleset_diff": "unchanged",
+    "secret_pattern_scan": "0 matches",
+    "wheel": {
+      "build": "pip wheel --no-deps --no-build-isolation passed",
+      "installed_target_probe": "B2B_INSTALLED_WHEEL_OK",
+      "sha256": "df9aa1c4519c1e23dac88a7ec4187d8ec23f5f47fc7bf16d448a5b9efa0b1df5"
+    }
+  },
+  "qualifications": [
+    "parallel_reflection remains excluded because it requires provider/network credentials",
+    "B2b does not repair tie or revote eligibility/random fallback semantics; it only preserves the final revote explanations",
+    "B2b does not implement Shields, recruitment, Seer timing, finale, winner determination, mission mechanics, or projection modes",
+    "the current host export remains omniscient; Gate C must route public transcript and explanations into public views while excluding private team and murder evidence",
+    "dependency warnings from pydub/audioop and websockets remain pre-existing"
+  ],
+  "production": {
+    "source_tree_modified": false,
+    "container_recreated": false,
+    "service_restarted": false,
+    "deployed": false,
+    "network_used_by_writer": false,
+    "public_ingress_changed": false
+  },
+  "source_sha256": {
+    "src/traitorsim/agents/player_agent_sdk.py": "b591d27bbaa4a97a6d1c9cdec24a647e33261157d2080e13d0c5f5e916c67b8e",
+    "src/traitorsim/core/game_engine_async.py": "e0030de335397f400c19c64709e6a5bf1c1aca9e69ce134decbdea28275a4668",
+    "src/traitorsim/core/game_state.py": "fabeddd8cea6bd892b511cd1de473e9179e69d00a596a29d370704d7540cd42a",
+    "src/traitorsim/mcp/game_tools.py": "472d2bbf1e611cd204d3dab0a588ca82405888bcb473ab8c22cf4edcf1853567",
+    "src/traitorsim/mcp/sdk_tools.py": "525c06a11afa67df28d64039d44ce9e3058ff8c755499c5745f3da1566fce7c9",
+    "tests/test_gate_b2b_roundtable.py": "5c53ef8b028df528409d07676b24096ea75c23152207fbda0bcb7bb855a3401c",
+    "tests/test_mcp_tools.py": "32315282b9f0049098cb5dd0ff8843fabc01ef3ffd682420a1491b8f2cc9ce99"
+  },
+  "receipt_sha256": {
+    ".gamegen-eval/mechanics-gate-b2b.prompt.txt": "f13239dfa4cba0f049324931ddd90d36790b25c6a2196d8f09197d160ea53f2c",
+    ".gamegen-eval/mechanics-gate-b2b.usage.json": "e155ee371634a280f3d8becd615b78f65627f0f420382813c6af0534a444d674",
+    ".gamegen-eval/mechanics-gate-b2b.attestation.json": "3e5ac3b15c1cdd9036b892cb7612cf77e4fdffe3de8350132687bad67d947e8c",
+    ".gamegen-eval/mechanics-gate-b2b.output.txt": "07cab0bcbda0c5f5618469d660cdc0ad48f0b5a291060d2edc29794b0697e6b7"
+  },
+  "next": "Gate B3: authoritative Shield grants, cardinality, murder resolution, and one-cycle expiry"
+}
