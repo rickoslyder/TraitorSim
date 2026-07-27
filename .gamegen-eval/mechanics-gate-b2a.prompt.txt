@@ -1,0 +1,114 @@
+You are the sole sequential source-writing owner for TraitorSim mechanics Gate B2a in this exact working tree:
+/home/hermes/projects/TraitorSim-mechanics-20260726-03
+
+Your route is already pinned externally to openai-codex / gpt-5.6-sol / ultra with an empty fallback chain. Do not launch nested Hermes, Codex, Claude, Grok, Kimi, OpenRouter, or any other provider/model process. Use only local terminal and file operations. Do not expose, print, log, or retain credentials. Do not access the network. Do not install dependencies. Do not commit, push, deploy, restart services, mutate Dockerhost, or modify production. Production and /home/rkb/projects/TraitorSim are read-only and out of scope.
+
+CONTEXT
+- Branch mechanics/uk-s3-contract is clean at local Gate B1 commit d67de9559238821caa0ba2762a5a13df5051716a.
+- Gate A's frozen contract in src/traitorsim/rulesets/uk_s3.json is immutable for this slice.
+- Gate B1 is accepted and frozen. Do not reopen its runner/config/mount work unless a B2a test proves a direct regression.
+- There must remain one authoritative GameEngineAsync execution engine.
+- This slice is B2a only: informed Traitor-team knowledge and collaborative deterministic murder.
+- B2b will separately implement public Round Table accusations, defence, debate, and vote explanations.
+- Later slices own Shields, recruitment, Seer timing, tie/revote, finale, winner logic, and full projection boundaries. Do not implement those here.
+
+CURRENT DEFECTS TO PROVE RED
+1. PlayerAgentSDK's private system prompt tells a Traitor to coordinate but does not identify living Traitor teammates.
+2. MCP get_game_state does not expose the viewer's authoritative private team knowledge.
+3. The turret uses alive_traitors[0] as a unilateral decision maker.
+4. Other living Traitors never propose a target.
+5. Invalid Death List choices can fall through to random.choice, so the authoritative team decision is not deterministic.
+6. There is no structured private record showing all living Traitor proposals and the deterministic resolution.
+
+FROZEN UK S3 REQUIREMENTS CONSUMED BY THIS SLICE
+- murder.decision = collaborative_traitor_team
+- murder.traitors_know_teammates = true
+- murder.eligible_targets = alive_faithful_only
+- knowledge_views.contestant.own_role = known
+- knowledge_views.traitor_team.living_teammates = known
+- ordinary living roles remain concealed from Faithful contestant views
+
+TDD IS MANDATORY
+1. Add focused deterministic tests first and run them to capture a genuine RED caused by the defects above.
+2. Implement the minimum coherent repair.
+3. Run focused tests GREEN.
+4. Run the full offline engine suite excluding only the credential/network-sensitive parallel_reflection test.
+5. Run formatting/lint/compile/diff checks on touched Python files.
+6. In your final output, report exact RED and GREEN commands/results and any qualifications. Do not claim tests you did not run.
+
+REQUIRED DESIGN
+A. Authoritative private role knowledge
+- Put the authoritative knowledge rule in a reusable pure GameState-level API, not only in prompt string assembly.
+- A contestant always knows their own role.
+- A living Traitor knows every other currently living Traitor teammate by stable player ID and display name.
+- A Faithful must not learn any living player's role beyond their own through this API or MCP state tool.
+- Derive teammate knowledge from current authoritative roles/alive state so later recruitment automatically refreshes it without stale duplicated state.
+- Unknown viewer IDs must fail closed with no role/team disclosure.
+- PlayerAgentSDK's private system prompt must identify living Traitor teammates only for a Traitor viewer. Faithful prompts must not contain a generated teammate disclosure.
+- MCP get_game_state must expose a bounded viewer-specific private_knowledge object containing own role and, only for Traitors, living teammate IDs/names. Do not add a ground-truth roster or all living roles.
+- get_player_info must continue concealing ordinary living roles. If you allow a living Traitor viewer to query a known living teammate, reveal only that already-authorized teammate role and make the knowledge basis explicit; otherwise leave living role unknown.
+
+B. Collaborative deterministic murder
+- Replace the first-Traitor unilateral selection in GameEngineAsync.
+- Every living Traitor agent must be asked for a proposal exactly once per ordinary murder decision, in a stable order.
+- Each proposer must receive the currently eligible target IDs. Later proposers may also receive earlier team proposals so the flow represents a conference rather than unrelated private choices.
+- PlayerAgentSDK.choose_murder_victim_async may gain backwards-compatible optional parameters for allowed target IDs and prior proposals.
+- The MCP murder tool must enforce the active allowed-target set when one is supplied; a Death List restriction must not be bypassable by the model/tool.
+- Clear ephemeral allowed-target/proposal context after each decision so it cannot bleed into later phases.
+- Resolve valid proposals centrally and deterministically:
+  1. highest proposal count wins;
+  2. a count tie is resolved by highest target social_influence (largest threat);
+  3. an exact score tie is resolved by lexicographically smallest stable player ID.
+- If all proposals are missing/invalid/error, choose the deterministic highest-threat eligible target using the same score/ID order.
+- Never use random.choice for murder consensus or invalid-Death-List recovery.
+- One surviving Traitor still goes through the same proposal/resolver path; this is a one-member team, not a separate unilateral shortcut.
+- If there are no eligible alive Faithful targets, record no victim and return safely.
+- Keep the existing Shield resolution point intact; Shield correctness is a later slice.
+- Do not alter recruitment, Seer, tie, finale, winner, or mission behavior.
+
+C. Private decision evidence
+- Record one structured private/host-ground-truth murder decision entry per attempted ordinary murder decision in authoritative game state.
+- Include day, living Traitor proposer IDs, each proposal target/reasoning/status, eligible targets, selected target or null, and resolution method.
+- Do not emit proposer identities or teammate identities into public-facing log text.
+- Do not treat this private record as a public projection; Gate C will add projection modes later.
+- Existing PLAYER_MURDERED event behavior may remain, but do not add public role leaks.
+
+FOCUSED TEST REQUIREMENTS
+Add deterministic tests that prove at least:
+- own-role knowledge for Faithful and Traitor viewers;
+- Faithful cannot enumerate living Traitor identities;
+- a Traitor sees all and only other living Traitor teammates;
+- dead Traitors are not listed as living teammates;
+- unknown viewer fails closed;
+- Traitor private prompt includes teammate IDs/names while Faithful prompt does not;
+- MCP get_game_state follows the same boundary;
+- MCP murder tool rejects a living Faithful outside the active allowed-target set;
+- all living Traitor agents are called exactly once in stable order;
+- unanimous/majority proposal resolution;
+- deterministic count-tie resolution by social influence then stable ID;
+- deterministic all-invalid/error fallback;
+- Death List eligibility is authoritative and never repaired with randomness;
+- single surviving Traitor uses the common resolver path;
+- no eligible target returns safely;
+- private decision history contains all proposals without changing ordinary public murder output.
+
+COMPATIBILITY AND QUALITY
+- Prefer small typed dataclasses or plain serializable structures consistent with the existing codebase; private history must remain report/JSON safe.
+- Preserve existing public method callers where practical; optional parameters should default compatibly.
+- Avoid broad architecture rewrites.
+- Keep deterministic tests fully offline by using fakes/mocks; no provider calls.
+- Do not weaken role concealment merely to make coordination convenient.
+- Do not log secrets, provider environment values, or full environment mappings.
+- Run Black and Ruff on touched Python files, compileall, and git diff --check.
+- Do not modify .gamegen-eval except for the externally managed output/usage/attestation files.
+
+FINAL RESPONSE
+Return a concise engineering report with:
+- files changed;
+- RED evidence;
+- implementation summary;
+- focused GREEN evidence;
+- full offline test evidence with parallel_reflection exclusion explicit;
+- formatting/lint/compile/diff evidence;
+- remaining B2b/later-gate boundaries;
+- confirmation of no commit, push, deployment, network, nested model, production mutation, or credential exposure.

@@ -1,0 +1,73 @@
+Engineering report — Gate B2a complete
+
+Files changed:
+- src/traitorsim/core/game_state.py
+- src/traitorsim/core/game_engine_async.py
+- src/traitorsim/agents/player_agent_sdk.py
+- src/traitorsim/mcp/game_tools.py
+- tests/test_gate_b2a_traitor_murder.py
+
+RED evidence:
+- Command: `python -m pytest -q tests/test_gate_b2a_traitor_murder.py`
+- Result: `11 failed, 4 warnings in 1.57s`
+- Failures directly demonstrated missing GameState private knowledge, absent prompt/MCP disclosures, unenforced murder target restrictions, first-Traitor unilateral behavior, random Death List repair, missing deterministic resolver, and missing private decision history.
+
+Implementation:
+- Added pure, derived `GameState.private_knowledge_for(viewer_id)`:
+  - own role for known contestants;
+  - living teammate IDs/names only for living Traitors;
+  - dead Traitors excluded;
+  - unknown viewers fail closed;
+  - recruitment/alive changes refresh automatically.
+- Added bounded `private_knowledge` to MCP `get_game_state`; no living-role roster was exposed.
+- Added Traitor-only teammate disclosure to private SDK prompts.
+- Preserved ordinary living-role concealment in `get_player_info`.
+- Added optional eligible-target and prior-proposal parameters to `choose_murder_victim_async`.
+- Enforced active allowed-target restrictions in the MCP murder tool.
+- Replaced unilateral selection with a stable-ID, sequential Traitor conference:
+  - every living Traitor agent called once;
+  - later proposers receive earlier proposals;
+  - proposal count, social influence, then stable ID resolve deterministically;
+  - all-invalid/error fallback uses the same deterministic threat ordering;
+  - Death List restrictions cannot be randomly repaired;
+  - single-Traitor decisions use the same resolver;
+  - no eligible target returns safely.
+- Cleared ephemeral allowed-target/prior-proposal contexts.
+- Added JSON-safe host-ground-truth `murder_decision_history`, including day, proposer IDs, proposal reasoning/status, eligible IDs, selected ID/null, and resolution method.
+- Kept the existing Shield resolution point and ordinary public `PLAYER_MURDERED`/log behavior.
+
+Focused GREEN evidence:
+- Command: `python -m pytest -q tests/test_gate_b2a_traitor_murder.py`
+- Result: `12 passed, 4 warnings in 1.36s`
+
+Full offline engine suite:
+- Command: `python -m pytest -q tests -k 'not parallel_reflection'`
+- Result: `167 passed, 1 deselected, 4 warnings in 1.86s`
+- The sole deselection was the explicitly excluded credential/network-sensitive `parallel_reflection` test.
+- Warnings were existing dependency deprecations from `pydub`/`websockets`.
+
+Quality checks:
+- Black execution: 4 files reformatted, 1 unchanged.
+- Final Black check:
+  `python -m black --check src/traitorsim/core/game_state.py src/traitorsim/core/game_engine_async.py src/traitorsim/agents/player_agent_sdk.py src/traitorsim/mcp/game_tools.py tests/test_gate_b2a_traitor_murder.py`
+  Result: `5 files would be left unchanged`.
+- Ruff:
+  `python -m ruff check src/traitorsim/core/game_state.py src/traitorsim/core/game_engine_async.py src/traitorsim/agents/player_agent_sdk.py src/traitorsim/mcp/game_tools.py tests/test_gate_b2a_traitor_murder.py`
+  Result: `All checks passed!`
+- Compile:
+  `python -m compileall -q src/traitorsim tests/test_gate_b2a_traitor_murder.py`
+  Result: exit 0, no output.
+- Diff:
+  `git diff --check`
+  Result: exit 0, no output.
+- Additional untracked-test whitespace check passed.
+
+Boundaries retained:
+- No B2b accusation, defence, debate, voting-explanation, tie, or revote work.
+- No Shield correctness, recruitment behavior, Seer timing, finale, winner, mission, or projection-mode implementation.
+- Frozen `src/traitorsim/rulesets/uk_s3.json` and Gate B1 runner/config/mount work were not modified.
+- `.gamegen-eval/mechanics-gate-b2a.prompt.txt` was already externally present and remains untouched.
+
+Repository state:
+- HEAD remains `d67de9559238821caa0ba2762a5a13df5051716a`.
+- No commit, push, deployment, network access, dependency installation, nested model/provider process, service restart, Docker/production mutation, or credential exposure occurred.

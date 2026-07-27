@@ -25,31 +25,31 @@ def get_game_state(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, A
 
     if not game_state:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: Game state not available"
-            }],
-            "isError": True
+            "content": [{"type": "text", "text": "Error: Game state not available"}],
+            "isError": True,
         }
 
     state_info = {
         "day": game_state.day,
-        "phase": game_state.phase.value if hasattr(game_state.phase, 'value') else str(game_state.phase),
+        "phase": (
+            game_state.phase.value
+            if hasattr(game_state.phase, "value")
+            else str(game_state.phase)
+        ),
         "alive_players": [
-            {"id": p.id, "name": p.name}
-            for p in game_state.alive_players
+            {"id": p.id, "name": p.name} for p in game_state.alive_players
         ],
         "prize_pot": float(game_state.prize_pot),
         "last_murder_victim": game_state.last_murder_victim,
-        "recent_banishments": game_state.banished_players[-3:] if game_state.banished_players else []
+        "recent_banishments": (
+            game_state.banished_players[-3:] if game_state.banished_players else []
+        ),
+        "private_knowledge": game_state.private_knowledge_for(
+            context.get("player_id", "")
+        ),
     }
 
-    return {
-        "content": [{
-            "type": "text",
-            "text": json.dumps(state_info, indent=2)
-        }]
-    }
+    return {"content": [{"type": "text", "text": json.dumps(state_info, indent=2)}]}
 
 
 def get_my_suspicions(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
@@ -70,11 +70,10 @@ def get_my_suspicions(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str
 
     if not player_id or not game_state:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: Player ID or game state not available"
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: Player ID or game state not available"}
+            ],
+            "isError": True,
         }
 
     suspicions = {}
@@ -84,15 +83,10 @@ def get_my_suspicions(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str
             suspicions[other_player.id] = {
                 "name": other_player.name,
                 "suspicion": float(score),
-                "alive": other_player.alive
+                "alive": other_player.alive,
             }
 
-    return {
-        "content": [{
-            "type": "text",
-            "text": json.dumps(suspicions, indent=2)
-        }]
-    }
+    return {"content": [{"type": "text", "text": json.dumps(suspicions, indent=2)}]}
 
 
 def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
@@ -119,20 +113,18 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
 
     if not target_id:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: target_player_id is required"
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: target_player_id is required"}
+            ],
+            "isError": True,
         }
 
     if not player_id or not game_state:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: Player ID or game state not available"
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: Player ID or game state not available"}
+            ],
+            "isError": True,
         }
 
     # Validate target
@@ -140,31 +132,34 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
 
     if target_id not in valid_targets:
         return {
-            "content": [{
-                "type": "text",
-                "text": f"Error: {target_id} is not a valid vote target. Must be one of: {valid_targets}"
-            }],
-            "isError": True
+            "content": [
+                {
+                    "type": "text",
+                    "text": f"Error: {target_id} is not a valid vote target. Must be one of: {valid_targets}",
+                }
+            ],
+            "isError": True,
         }
 
     # Store vote in context (will be collected by game engine)
-    context["vote_result"] = {
-        "target": target_id,
-        "reasoning": reasoning
-    }
+    context["vote_result"] = {"target": target_id, "reasoning": reasoning}
 
     target_player = game_state.get_player(target_id)
     target_name = target_player.name if target_player else target_id
 
     return {
-        "content": [{
-            "type": "text",
-            "text": f"Vote recorded: {target_name} ({target_id}). Reasoning: {reasoning}"
-        }]
+        "content": [
+            {
+                "type": "text",
+                "text": f"Vote recorded: {target_name} ({target_id}). Reasoning: {reasoning}",
+            }
+        ]
     }
 
 
-def choose_murder_victim(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+def choose_murder_victim(
+    args: Dict[str, Any], context: Dict[str, Any]
+) -> Dict[str, Any]:
     """
     Choose which Faithful to murder tonight (Traitors only).
 
@@ -188,30 +183,27 @@ def choose_murder_victim(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[
 
     if not victim_id:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: victim_player_id is required"
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: victim_player_id is required"}
+            ],
+            "isError": True,
         }
 
     if not player or not game_state:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: Player or game state not available"
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: Player or game state not available"}
+            ],
+            "isError": True,
         }
 
     # Verify caller is a traitor
     if player.role.value != "traitor":
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: Only Traitors can use this tool."
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: Only Traitors can use this tool."}
+            ],
+            "isError": True,
         }
 
     # Validate target is Faithful
@@ -219,27 +211,44 @@ def choose_murder_victim(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[
 
     if victim_id not in faithful_ids:
         return {
-            "content": [{
-                "type": "text",
-                "text": f"Error: {victim_id} is not a valid murder target. Must be an alive Faithful: {faithful_ids}"
-            }],
-            "isError": True
+            "content": [
+                {
+                    "type": "text",
+                    "text": f"Error: {victim_id} is not a valid murder target. Must be an alive Faithful: {faithful_ids}",
+                }
+            ],
+            "isError": True,
+        }
+
+    allowed_target_ids = context.get("allowed_murder_target_ids")
+    if allowed_target_ids is not None and victim_id not in allowed_target_ids:
+        allowed = sorted(allowed_target_ids)
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": (
+                        f"Error: {victim_id} is outside the active allowed-target set. "
+                        f"Must be one of: {allowed}"
+                    ),
+                }
+            ],
+            "isError": True,
         }
 
     # Store murder choice in context
-    context["murder_choice"] = {
-        "victim": victim_id,
-        "reasoning": reasoning
-    }
+    context["murder_choice"] = {"victim": victim_id, "reasoning": reasoning}
 
     victim_player = game_state.get_player(victim_id)
     victim_name = victim_player.name if victim_player else victim_id
 
     return {
-        "content": [{
-            "type": "text",
-            "text": f"Murder target selected: {victim_name} ({victim_id}). Reasoning: {reasoning}"
-        }]
+        "content": [
+            {
+                "type": "text",
+                "text": f"Murder target selected: {victim_name} ({victim_id}). Reasoning: {reasoning}",
+            }
+        ]
     }
 
 
@@ -270,31 +279,31 @@ def update_suspicion(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str,
 
     if suspect_id is None or new_score is None:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: player_id and new_score are required"
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: player_id and new_score are required"}
+            ],
+            "isError": True,
         }
 
     if not observer_id or not game_state:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: Observer ID or game state not available"
-            }],
-            "isError": True
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Error: Observer ID or game state not available",
+                }
+            ],
+            "isError": True,
         }
 
     # Validate score range
     new_score = float(new_score)
     if not (0.0 <= new_score <= 1.0):
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: new_score must be between 0.0 and 1.0"
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": "Error: new_score must be between 0.0 and 1.0"}
+            ],
+            "isError": True,
         }
 
     # Get current score
@@ -312,10 +321,12 @@ def update_suspicion(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str,
     suspect_name = suspect.name if suspect else suspect_id
 
     return {
-        "content": [{
-            "type": "text",
-            "text": f"Updated suspicion of {suspect_name}: {old_score:.2f} → {new_score:.2f}. Reason: {reason}"
-        }]
+        "content": [
+            {
+                "type": "text",
+                "text": f"Updated suspicion of {suspect_name}: {old_score:.2f} → {new_score:.2f}. Reason: {reason}",
+            }
+        ]
     }
 
 
@@ -339,31 +350,24 @@ def get_player_info(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, 
 
     if not target_id:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: player_id is required"
-            }],
-            "isError": True
+            "content": [{"type": "text", "text": "Error: player_id is required"}],
+            "isError": True,
         }
 
     if not game_state:
         return {
-            "content": [{
-                "type": "text",
-                "text": "Error: Game state not available"
-            }],
-            "isError": True
+            "content": [{"type": "text", "text": "Error: Game state not available"}],
+            "isError": True,
         }
 
     player = game_state.get_player(target_id)
 
     if not player:
         return {
-            "content": [{
-                "type": "text",
-                "text": f"Error: Player {target_id} not found."
-            }],
-            "isError": True
+            "content": [
+                {"type": "text", "text": f"Error: Player {target_id} not found."}
+            ],
+            "isError": True,
         }
 
     # Build info (don't reveal role unless dead)
@@ -374,8 +378,8 @@ def get_player_info(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, 
         "stats": {
             "intellect": float(player.stats.get("intellect", 0.5)),
             "dexterity": float(player.stats.get("dexterity", 0.5)),
-            "social_influence": float(player.stats.get("social_influence", 0.5))
-        }
+            "social_influence": float(player.stats.get("social_influence", 0.5)),
+        },
     }
 
     # Only show role if banished/murdered
@@ -384,12 +388,7 @@ def get_player_info(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, 
     else:
         info["role"] = "Unknown (alive)"
 
-    return {
-        "content": [{
-            "type": "text",
-            "text": json.dumps(info, indent=2)
-        }]
-    }
+    return {"content": [{"type": "text", "text": json.dumps(info, indent=2)}]}
 
 
 # Tool metadata for SDK registration
@@ -397,20 +396,12 @@ TOOL_DEFINITIONS = {
     "get_game_state": {
         "function": get_game_state,
         "description": "Get current game information (day, phase, alive players, prize pot)",
-        "parameters": {
-            "type": "object",
-            "properties": {},
-            "required": []
-        }
+        "parameters": {"type": "object", "properties": {}, "required": []},
     },
     "get_my_suspicions": {
         "function": get_my_suspicions,
         "description": "Read your current suspicion scores for all other players",
-        "parameters": {
-            "type": "object",
-            "properties": {},
-            "required": []
-        }
+        "parameters": {"type": "object", "properties": {}, "required": []},
     },
     "cast_vote": {
         "function": cast_vote,
@@ -420,15 +411,15 @@ TOOL_DEFINITIONS = {
             "properties": {
                 "target_player_id": {
                     "type": "string",
-                    "description": "ID of player to vote for (e.g., 'player_03')"
+                    "description": "ID of player to vote for (e.g., 'player_03')",
                 },
                 "reasoning": {
                     "type": "string",
-                    "description": "Brief explanation of your vote (1-2 sentences)"
-                }
+                    "description": "Brief explanation of your vote (1-2 sentences)",
+                },
             },
-            "required": ["target_player_id", "reasoning"]
-        }
+            "required": ["target_player_id", "reasoning"],
+        },
     },
     "choose_murder_victim": {
         "function": choose_murder_victim,
@@ -438,15 +429,15 @@ TOOL_DEFINITIONS = {
             "properties": {
                 "victim_player_id": {
                     "type": "string",
-                    "description": "ID of Faithful player to murder"
+                    "description": "ID of Faithful player to murder",
                 },
                 "reasoning": {
                     "type": "string",
-                    "description": "Strategic reasoning for this choice"
-                }
+                    "description": "Strategic reasoning for this choice",
+                },
             },
-            "required": ["victim_player_id", "reasoning"]
-        }
+            "required": ["victim_player_id", "reasoning"],
+        },
     },
     "update_suspicion": {
         "function": update_suspicion,
@@ -456,21 +447,21 @@ TOOL_DEFINITIONS = {
             "properties": {
                 "player_id": {
                     "type": "string",
-                    "description": "ID of player to update suspicion for"
+                    "description": "ID of player to update suspicion for",
                 },
                 "new_score": {
                     "type": "number",
                     "minimum": 0.0,
                     "maximum": 1.0,
-                    "description": "New suspicion score (0.0=trust, 1.0=certain traitor)"
+                    "description": "New suspicion score (0.0=trust, 1.0=certain traitor)",
                 },
                 "reason": {
                     "type": "string",
-                    "description": "Why you updated this score"
-                }
+                    "description": "Why you updated this score",
+                },
             },
-            "required": ["player_id", "new_score", "reason"]
-        }
+            "required": ["player_id", "new_score", "reason"],
+        },
     },
     "get_player_info": {
         "function": get_player_info,
@@ -478,12 +469,9 @@ TOOL_DEFINITIONS = {
         "parameters": {
             "type": "object",
             "properties": {
-                "player_id": {
-                    "type": "string",
-                    "description": "ID of player to query"
-                }
+                "player_id": {"type": "string", "description": "ID of player to query"}
             },
-            "required": ["player_id"]
-        }
-    }
+            "required": ["player_id"],
+        },
+    },
 }

@@ -1,0 +1,80 @@
+{
+  "gate": "mechanics_gate_b2a",
+  "scope": "authoritative private Traitor-team knowledge and collaborative deterministic ordinary murder",
+  "status": "accepted_after_exact_writer_and_independent_verification",
+  "accepted_at_utc": "2026-07-27T07:37:58Z",
+  "branch": "mechanics/uk-s3-contract",
+  "base_commit": "d67de9559238821caa0ba2762a5a13df5051716a",
+  "ruleset": "uk_s3",
+  "implemented": [
+    "GameState derives viewer-bounded own-role and living-Traitor-teammate knowledge from current authoritative roles and alive state",
+    "unknown viewers fail closed and Faithful viewers receive no living-role enumeration",
+    "PlayerAgentSDK private prompts identify living Traitor teammates only to Traitor viewers",
+    "MCP get_game_state exposes the same bounded private_knowledge object without adding roles to the alive roster",
+    "every available living Traitor agent proposes once in stable player-ID order and later proposers receive prior team proposals",
+    "MCP murder choices obey the active authoritative eligible-target set",
+    "proposal count, social influence, and stable player ID provide deterministic consensus and fallback",
+    "Death List restrictions no longer use random repair",
+    "one-Traitor decisions use the same resolver path",
+    "authoritative JSON-safe host murder_decision_history records proposers, proposals, eligibility, selected target, and resolution",
+    "public murder log remains free of proposer and teammate identities"
+  ],
+  "exact_route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": [],
+    "usage": ".gamegen-eval/mechanics-gate-b2a.usage.json",
+    "attestation": ".gamegen-eval/mechanics-gate-b2a.attestation.json",
+    "completed": true,
+    "failed": false
+  },
+  "tdd": {
+    "red": "11 failed in tests/test_gate_b2a_traitor_murder.py before implementation",
+    "writer_green": "12 passed",
+    "independent_focused": "43 passed, 1 parallel_reflection deselected",
+    "independent_full_offline_engine": "167 passed, 1 parallel_reflection deselected",
+    "independent_backend": "26 passed"
+  },
+  "independent_verification": {
+    "black": "5 touched Python files left unchanged",
+    "ruff": "passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "secret_pattern_scan": "0 matches",
+    "host_export_json": "B2A_HOST_EXPORT_JSON_SAFE_OK",
+    "wheel": {
+      "build": "pip wheel --no-deps --no-build-isolation passed",
+      "installed_target_probe": "B2A_INSTALLED_WHEEL_OK",
+      "sha256": "e41022048103b917d72ea629e784b8040c903ab001dea301f68ca4550bb397f3"
+    }
+  },
+  "qualifications": [
+    "parallel_reflection remains excluded because it requires provider/network credentials",
+    "the host export remains omniscient and carries private murder evidence; Gate C must prevent that host-only record from entering public or contestant projections",
+    "B2a does not implement public Round Table deliberation, Shields, recruitment, Seer timing, tie/revote, finale, winner determination, mission changes, or projection modes",
+    "dependency warnings from pydub/audioop and websockets remain pre-existing"
+  ],
+  "production": {
+    "source_tree_modified": false,
+    "container_recreated": false,
+    "service_restarted": false,
+    "deployed": false,
+    "network_used_by_writer": false,
+    "public_ingress_changed": false
+  },
+  "source_sha256": {
+    "src/traitorsim/core/game_state.py": "caabcb71b734ce817fcdec7b6405b49ea3253ddc193820136de21335c087fb89",
+    "src/traitorsim/core/game_engine_async.py": "6ee1bb222c8f07e4edb915c06abcc6f186064f6cd7b3e1858ee99d48097f4493",
+    "src/traitorsim/agents/player_agent_sdk.py": "331995723f74346212f59082ee534c946d7f7ce25e9bc55cc4c768bf4e23c4b8",
+    "src/traitorsim/mcp/game_tools.py": "a43604953032dbfe1d5f5dc8d62ed125b982496eda2422f5b0164177b2c82d91",
+    "tests/test_gate_b2a_traitor_murder.py": "ecfa7dd4a324be8ee8bd084bc575a57be0f7c6a856be299d169d9fbbd46d6e34"
+  },
+  "receipt_sha256": {
+    ".gamegen-eval/mechanics-gate-b2a.prompt.txt": "0be7d505ab272cd47e1aa292a7c8cb75d24e3632f4ba24e46dc9fa22d2ffb2d6",
+    ".gamegen-eval/mechanics-gate-b2a.usage.json": "ce4f247d0617bcb05a6892fe8ef356763706c87f925cf81365e65eb8b7e47b4a",
+    ".gamegen-eval/mechanics-gate-b2a.attestation.json": "c76af2c796ac4124a8c82a4a9fc91b410f18d6e40db6bcb68711392efa863d27",
+    ".gamegen-eval/mechanics-gate-b2a.output.txt": "07486daa56f0544ce38fbe25064a80a0ff6c24e28938dae61618b9e96a515a82"
+  },
+  "next": "Gate B2b: shared public Round Table accusation, defence, debate transcript, then public vote explanations"
+}

@@ -133,7 +133,11 @@ class GameState:
     murdered_players: List[str] = field(default_factory=list)
     banished_players: List[str] = field(default_factory=list)
     vote_history: List[Dict] = field(default_factory=list)
-    recruited_players: List[str] = field(default_factory=list)  # Players who were recruited
+    recruited_players: List[str] = field(
+        default_factory=list
+    )  # Players who were recruited
+    # Host-ground-truth evidence. This is deliberately not a public projection.
+    murder_decision_history: List[Dict[str, Any]] = field(default_factory=list)
 
     # Current phase data
     last_murder_victim: Optional[str] = None
@@ -146,30 +150,40 @@ class GameState:
     dagger_available: bool = False  # Is dagger up for grabs this mission?
 
     # Breakfast order tracking (for dramatic entry patterns)
-    breakfast_order_history: List[List[str]] = field(default_factory=list)  # List of player IDs in entry order per day
-    last_murder_discussion: List[str] = field(default_factory=list)  # Player IDs discussed for murder in last Turret
+    breakfast_order_history: List[List[str]] = field(
+        default_factory=list
+    )  # List of player IDs in entry order per day
+    last_murder_discussion: List[str] = field(
+        default_factory=list
+    )  # Player IDs discussed for murder in last Turret
 
     # Trust matrix snapshots for UI visualization
-    trust_snapshots: List[Dict[str, Any]] = field(default_factory=list)  # Captured after each phase
+    trust_snapshots: List[Dict[str, Any]] = field(
+        default_factory=list
+    )  # Captured after each phase
 
     # Structured events for UI timeline
-    events: List[Dict[str, Any]] = field(default_factory=list)  # All game events with metadata
+    events: List[Dict[str, Any]] = field(
+        default_factory=list
+    )  # All game events with metadata
 
     # Voice integration (optional)
     voice_emitter: Optional["VoiceEmitter"] = None
     voice_emit_callback: Optional[Callable[[Any], Coroutine[Any, Any, None]]] = None
 
     # Event types that trigger voice emission
-    VOICE_ENABLED_EVENTS: set = field(default_factory=lambda: {
-        "MURDER",
-        "BANISHMENT",
-        "MISSION_COMPLETE",
-        "PHASE_CHANGE",
-        "RECRUITMENT",
-        "SHIELD_AWARDED",
-        "DAGGER_USED",
-        "GAME_END",
-    })
+    VOICE_ENABLED_EVENTS: set = field(
+        default_factory=lambda: {
+            "MURDER",
+            "BANISHMENT",
+            "MISSION_COMPLETE",
+            "PHASE_CHANGE",
+            "RECRUITMENT",
+            "SHIELD_AWARDED",
+            "DAGGER_USED",
+            "GAME_END",
+        }
+    )
 
     @property
     def alive_players(self) -> List[Player]:
@@ -213,6 +227,32 @@ class GameState:
             if player.name == name:
                 return player
         return None
+
+    def private_knowledge_for(self, viewer_id: str) -> Dict[str, Any]:
+        """Return authoritative role knowledge bounded to one contestant.
+
+        The result is derived from current roles and alive state rather than cached,
+        so recruitment and elimination changes are reflected immediately. Unknown
+        viewers fail closed.
+        """
+        viewer = self.get_player(viewer_id)
+        if viewer is None:
+            return {}
+
+        knowledge: Dict[str, Any] = {
+            "own_role": {
+                "id": viewer.id,
+                "name": viewer.name,
+                "role": viewer.role.value,
+            }
+        }
+        if viewer.alive and viewer.role == Role.TRAITOR:
+            knowledge["living_traitor_teammates"] = [
+                {"id": player.id, "name": player.name}
+                for player in sorted(self.alive_traitors, key=lambda player: player.id)
+                if player.id != viewer.id
+            ]
+        return knowledge
 
     def add_event(
         self,
@@ -310,6 +350,7 @@ class GameState:
             # Use callback if provided (for async contexts)
             if self.voice_emit_callback:
                 import asyncio
+
                 try:
                     loop = asyncio.get_running_loop()
                     loop.create_task(self.voice_emit_callback(voice_event))
@@ -319,6 +360,7 @@ class GameState:
             else:
                 # Try to emit directly (works if emitter.emit is sync-compatible)
                 import asyncio
+
                 try:
                     loop = asyncio.get_running_loop()
                     loop.create_task(self.voice_emitter.emit(voice_event))
@@ -349,10 +391,12 @@ class GameState:
         matrix_data = {}
         for observer in self.alive_players:
             matrix_data[observer.id] = {}
-            for target in self.players:  # Include all players (even dead) for historical context
+            for (
+                target
+            ) in self.players:  # Include all players (even dead) for historical context
                 if target.id != observer.id:
-                    matrix_data[observer.id][target.id] = self.trust_matrix.get_suspicion(
-                        observer.id, target.id
+                    matrix_data[observer.id][target.id] = (
+                        self.trust_matrix.get_suspicion(observer.id, target.id)
                     )
 
         snapshot = {
@@ -379,13 +423,15 @@ class GameState:
         """
         return {
             "day": self.day,
-            "phase": self.phase.value if hasattr(self.phase, 'value') else str(self.phase),
+            "phase": (
+                self.phase.value if hasattr(self.phase, "value") else str(self.phase)
+            ),
             "prize_pot": self.prize_pot,
             "players": {
                 p.id: {
                     "id": p.id,
                     "name": p.name,
-                    "role": p.role.value if hasattr(p.role, 'value') else str(p.role),
+                    "role": p.role.value if hasattr(p.role, "value") else str(p.role),
                     "alive": p.alive,
                     "has_shield": p.has_shield,
                     "has_dagger": p.has_dagger,
@@ -399,7 +445,9 @@ class GameState:
                     # OCEAN personality traits
                     "personality": {
                         "openness": p.personality.get("openness", 0.5),
-                        "conscientiousness": p.personality.get("conscientiousness", 0.5),
+                        "conscientiousness": p.personality.get(
+                            "conscientiousness", 0.5
+                        ),
                         "extraversion": p.personality.get("extraversion", 0.5),
                         "agreeableness": p.personality.get("agreeableness", 0.5),
                         "neuroticism": p.personality.get("neuroticism", 0.5),
@@ -418,6 +466,7 @@ class GameState:
             "banished_players": self.banished_players,
             "recruited_players": self.recruited_players,
             "vote_history": self.vote_history,
+            "murder_decision_history": self.murder_decision_history,
             "breakfast_order_history": self.breakfast_order_history,
             "trust_snapshots": self.trust_snapshots,
             "events": self.events,

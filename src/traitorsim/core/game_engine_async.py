@@ -642,72 +642,148 @@ class GameEngineAsync:
         await self._parallel_reflection_async(events)
 
     async def _run_turret_phase_async(self) -> None:
-        """Turret phase: Traitors murder a Faithful."""
+        """Turret phase: Traitors collaboratively murder a Faithful."""
         self.game_state.phase = GamePhase.TURRET
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.TURRET.value})
         self.logger.info("\n--- Turret Phase ---")
 
-        # Get alive traitors and faithful
-        alive_traitors = [
-            a
-            for a in self.player_agents.values()
-            if a.player.alive and a.player.role == Role.TRAITOR
-        ]
+        alive_traitor_players = sorted(
+            self.game_state.alive_traitors,
+            key=lambda player: player.id,
+        )
         alive_faithful = [
-            p for p in self.game_state.alive_players if p.role == Role.FAITHFUL
+            player
+            for player in self.game_state.alive_players
+            if player.role == Role.FAITHFUL
         ]
 
-        if not alive_traitors:
+        if not alive_traitor_players:
             self.logger.info("No traitors alive to murder.")
             self.game_state.last_murder_victim = None
             return
 
-        # Death List mechanic (optional)
         death_list = None
         if self.config.enable_death_list and alive_faithful:
             death_list = await self._create_death_list_async(alive_faithful)
             if death_list:
                 death_list_names = [
-                    self.game_state.get_player(pid).name
-                    for pid in death_list
-                    if self.game_state.get_player(pid)
+                    self.game_state.get_player(player_id).name
+                    for player_id in death_list
+                    if self.game_state.get_player(player_id)
                 ]
                 self.logger.info(f"📜 DEATH LIST: {', '.join(death_list_names)}")
                 self.logger.info("   Traitors can ONLY murder from this list!")
 
-        # First traitor chooses (simplified - no conferencing in MVP)
-        traitor_agent = alive_traitors[0]
+        faithful_ids = {player.id for player in alive_faithful}
+        eligible_target_ids = sorted(
+            faithful_ids
+            if death_list is None
+            else faithful_ids.intersection(death_list)
+        )
+        proposer_ids = [player.id for player in alive_traitor_players]
+        decision = {
+            "day": self.game_state.day,
+            "living_traitor_proposer_ids": proposer_ids,
+            "proposals": [],
+            "eligible_target_ids": eligible_target_ids,
+            "selected_target_id": None,
+            "resolution_method": "no_eligible_targets",
+        }
 
-        victim_id = await traitor_agent.choose_murder_victim_async()
-
-        if not victim_id:
-            self.logger.warning("No murder victim chosen")
+        if not eligible_target_ids:
+            decision["proposals"] = [
+                {
+                    "proposer_id": proposer_id,
+                    "target_id": None,
+                    "reasoning": "",
+                    "status": "not_requested_no_eligible_targets",
+                }
+                for proposer_id in proposer_ids
+            ]
+            self.game_state.murder_decision_history.append(decision)
             self.game_state.last_murder_victim = None
+            self.logger.info("No eligible Faithful targets to murder.")
             return
 
-        victim = self.game_state.get_player(victim_id)
-        if not victim:
-            self.logger.error(f"Invalid victim: {victim_id}")
-            self.game_state.last_murder_victim = None
-            return
+        allowed_targets = set(eligible_target_ids)
+        for traitor_player in alive_traitor_players:
+            proposal = {
+                "proposer_id": traitor_player.id,
+                "target_id": None,
+                "reasoning": "",
+                "status": "missing",
+            }
+            traitor_agent = self.player_agents.get(traitor_player.id)
+            if traitor_agent is None:
+                proposal["status"] = "error"
+                decision["proposals"].append(proposal)
+                continue
+            try:
+                target_id = await traitor_agent.choose_murder_victim_async(
+                    allowed_target_ids=eligible_target_ids,
+                    prior_proposals=list(decision["proposals"]),
+                )
+                proposal["target_id"] = target_id
+                proposal["reasoning"] = getattr(
+                    traitor_agent,
+                    "last_murder_reasoning",
+                    traitor_agent.tool_context.get("murder_choice", {}).get(
+                        "reasoning", ""
+                    ),
+                )
+                if target_id is not None:
+                    proposal["status"] = (
+                        "valid" if target_id in allowed_targets else "invalid"
+                    )
+            except Exception:
+                proposal["status"] = "error"
+            finally:
+                traitor_agent.tool_context.pop("allowed_murder_target_ids", None)
+                traitor_agent.tool_context.pop("prior_murder_proposals", None)
+            decision["proposals"].append(proposal)
 
-        # Validate victim is on Death List if enabled
-        if death_list and victim_id not in death_list:
-            self.logger.warning(
-                f"Victim {victim.name} not on Death List! Forcing valid selection."
+        valid_targets = [
+            proposal["target_id"]
+            for proposal in decision["proposals"]
+            if proposal["status"] == "valid"
+        ]
+        if valid_targets:
+            counts = Counter(valid_targets)
+            highest_count = max(counts.values())
+            count_winners = [
+                target_id
+                for target_id, count in counts.items()
+                if count == highest_count
+            ]
+            if len(count_winners) == 1:
+                victim_id = count_winners[0]
+                decision["resolution_method"] = "proposal_count"
+            else:
+                victim_id = self._highest_threat_target(count_winners)
+                decision["resolution_method"] = (
+                    "proposal_count_then_social_influence_then_player_id"
+                )
+        else:
+            victim_id = self._highest_threat_target(eligible_target_ids)
+            decision["resolution_method"] = (
+                "all_invalid_fallback_social_influence_then_player_id"
             )
-            victim_id = random.choice(death_list)
-            victim = self.game_state.get_player(victim_id)
 
-        # Check for Shield protection
+        decision["selected_target_id"] = victim_id
+        self.game_state.murder_decision_history.append(decision)
+        victim = self.game_state.get_player(victim_id)
+        if victim is None:
+            self.game_state.last_murder_victim = None
+            return
+
+        # Keep the existing Shield resolution point intact for its later slice.
         if getattr(victim, "has_shield", False):
-            victim.has_shield = False  # Shield consumed
+            victim.has_shield = False
             self.logger.info(f"🛡️  {victim.name} was PROTECTED by the Shield!")
             self.logger.info("The murder attempt failed!")
             self.game_state.last_murder_victim = None
             return
 
-        # Murder victim
         victim.alive = False
         self.game_state.murdered_players.append(victim.name)
         self.game_state.last_murder_victim = victim.name
@@ -716,8 +792,19 @@ class GameEngineAsync:
             EventType.PLAYER_MURDERED,
             {"player_id": victim.id, "player_name": victim.name},
         )
-
         self.logger.info(f"Traitors murdered: {victim.name}")
+
+    def _highest_threat_target(self, target_ids: List[str]) -> str:
+        """Select highest social influence, then lexicographically smallest ID."""
+        return min(
+            target_ids,
+            key=lambda target_id: (
+                -self.game_state.get_player(target_id).stats.get(
+                    "social_influence", 0.5
+                ),
+                target_id,
+            ),
+        )
 
     async def _create_death_list_async(self, faithful: List[Player]) -> List[str]:
         """Create Death List - pre-select 3-4 murder candidates.

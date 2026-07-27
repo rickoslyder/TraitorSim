@@ -23,22 +23,19 @@ Voice Integration:
         agent = PlayerAgentSDK(player, game_state, voice_emitter=voice_emitter)
 """
 
-import asyncio
 import os
 from contextlib import contextmanager
 from typing import Dict, Any, Optional, List, TYPE_CHECKING
 from dataclasses import dataclass
 
-from claude_agent_sdk import query, ClaudeAgentOptions, ResultMessage, AssistantMessage
+from claude_agent_sdk import query, ClaudeAgentOptions, ResultMessage
 
 from ..core.game_state import Player, GameState
 from ..core.config import GameConfig
 from ..memory.memory_manager import MemoryManager
-from ..mcp.sdk_tools import create_game_mcp_server
 
 if TYPE_CHECKING:
     from ..voice.voice_emitter import VoiceEmitter
-    from ..training import TrainingDataLoader, StrategyAdvisor, BehaviorModulator
 
 
 # Model provider configuration
@@ -89,6 +86,7 @@ def _get_training_components():
                 BehaviorModulator,
                 DialogueGenerator,
             )
+
             loader = TrainingDataLoader().load()
             _training_components = {
                 "loader": loader,
@@ -157,7 +155,9 @@ class PlayerAgentSDK:
 
         # Resolve model provider from config or environment
         self._model_provider = self._resolve_model_provider()
-        self._current_provider = self._model_provider  # Track active provider for fallback
+        self._current_provider = (
+            self._model_provider
+        )  # Track active provider for fallback
 
         # Create tool context (shared with MCP tools via closure)
         self.tool_context = {
@@ -200,7 +200,9 @@ class PlayerAgentSDK:
         Yields:
             The model name to use with this provider
         """
-        provider_config = MODEL_PROVIDER_CONFIG.get(provider, MODEL_PROVIDER_CONFIG["anthropic"])
+        provider_config = MODEL_PROVIDER_CONFIG.get(
+            provider, MODEL_PROVIDER_CONFIG["anthropic"]
+        )
 
         # Save original environment (only for Z.AI overrides)
         original_base_url = os.environ.get("ANTHROPIC_BASE_URL")
@@ -273,6 +275,20 @@ class PlayerAgentSDK:
             ]
         )
 
+        private_knowledge = self.game_state.private_knowledge_for(self.player.id)
+        teammate_context = ""
+        teammates = private_knowledge.get("living_traitor_teammates")
+        if teammates is not None:
+            teammate_lines = "\n".join(
+                f"- {teammate['name']} ({teammate['id']})" for teammate in teammates
+            )
+            if not teammate_lines:
+                teammate_lines = "- None; you are the only living Traitor."
+            teammate_context = (
+                "\n**Living Traitor Teammates** (private knowledge):\n"
+                f"{teammate_lines}\n"
+            )
+
         # Build persona context section
         persona_context = ""
         if self.player.backstory:
@@ -297,6 +313,7 @@ class PlayerAgentSDK:
         return f"""You are **{self.player.name}**, a contestant on "The Traitors" filmed at Ardross Castle in the Scottish Highlands.
 
 **Your Role**: {role_description[self.player.role.value]}
+{teammate_context}
 {persona_context}
 **Your Personality** (Big Five traits):
 {personality_desc}
@@ -373,6 +390,7 @@ class PlayerAgentSDK:
             return "strategic and observant play"
 
         from ..core.archetypes import get_archetype
+
         archetype = get_archetype(self.player.archetype_id)
 
         if archetype:
@@ -382,24 +400,26 @@ class PlayerAgentSDK:
 
     def _get_occupational_advantage(self) -> str:
         """Derive gameplay advantage from occupation."""
-        occupation = self.player.demographics.get('occupation', '').lower()
+        occupation = self.player.demographics.get("occupation", "").lower()
 
         # Map common occupations to advantages
-        if any(x in occupation for x in ['nurse', 'doctor', 'therapist', 'counselor']):
+        if any(x in occupation for x in ["nurse", "doctor", "therapist", "counselor"]):
             return "strong people-reading skills and empathy"
-        elif any(x in occupation for x in ['teacher', 'professor', 'lecturer']):
+        elif any(x in occupation for x in ["teacher", "professor", "lecturer"]):
             return "ability to read group dynamics and influence opinions"
-        elif any(x in occupation for x in ['engineer', 'analyst', 'programmer', 'scientist']):
+        elif any(
+            x in occupation for x in ["engineer", "analyst", "programmer", "scientist"]
+        ):
             return "logical pattern recognition and systematic analysis"
-        elif any(x in occupation for x in ['police', 'detective', 'investigator']):
+        elif any(x in occupation for x in ["police", "detective", "investigator"]):
             return "interrogation instincts (though possibly overconfident)"
-        elif any(x in occupation for x in ['lawyer', 'barrister', 'solicitor']):
+        elif any(x in occupation for x in ["lawyer", "barrister", "solicitor"]):
             return "argumentative skills and logical persuasion"
-        elif any(x in occupation for x in ['actor', 'performer', 'entertainer']):
+        elif any(x in occupation for x in ["actor", "performer", "entertainer"]):
             return "deception detection and performance skills"
-        elif any(x in occupation for x in ['sales', 'marketing', 'business']):
+        elif any(x in occupation for x in ["sales", "marketing", "business"]):
             return "persuasion and reading buying signals"
-        elif any(x in occupation for x in ['military', 'soldier', 'officer']):
+        elif any(x in occupation for x in ["military", "soldier", "officer"]):
             return "strategic thinking and discipline (but may be rigid)"
         else:
             return "a unique perspective on human behavior"
@@ -419,6 +439,7 @@ class PlayerAgentSDK:
 
         try:
             from ..training.training_data_loader import OCEANTraits
+
             ocean = OCEANTraits.from_dict(self.player.personality)
 
             modulator = components["modulator"]
@@ -433,11 +454,13 @@ class PlayerAgentSDK:
             )
 
             if guidance:
-                return f"\n**Phase Guidance for {phase.title()}**:\n{guidance.personality_summary}\n\nExpected behaviors:\n" + \
-                       "\n".join(f"- {b}" for b in guidance.expected_behaviors[:3]) + \
-                       "\n\nAvoid:\n" + \
-                       "\n".join(f"- {b}" for b in guidance.avoid_behaviors[:3])
-        except Exception as e:
+                return (
+                    f"\n**Phase Guidance for {phase.title()}**:\n{guidance.personality_summary}\n\nExpected behaviors:\n"
+                    + "\n".join(f"- {b}" for b in guidance.expected_behaviors[:3])
+                    + "\n\nAvoid:\n"
+                    + "\n".join(f"- {b}" for b in guidance.avoid_behaviors[:3])
+                )
+        except Exception:
             pass  # Silently fall back to no guidance
 
         return ""
@@ -457,6 +480,7 @@ class PlayerAgentSDK:
 
         try:
             from ..training.training_data_loader import OCEANTraits
+
             ocean = OCEANTraits.from_dict(self.player.personality)
 
             advisor = components["advisor"]
@@ -566,12 +590,18 @@ class PlayerAgentSDK:
 
             except Exception as e:
                 last_error = e
-                provider_name = "Z.AI GLM-4.7" if provider == "zai" else "Anthropic Claude"
+                provider_name = (
+                    "Z.AI GLM-4.7" if provider == "zai" else "Anthropic Claude"
+                )
                 print(f"Warning: {provider_name} failed for {self.player.name}: {e}")
 
                 if provider != providers_to_try[-1]:
-                    next_provider = providers_to_try[providers_to_try.index(provider) + 1]
-                    next_name = "Z.AI GLM-4.7" if next_provider == "zai" else "Anthropic Claude"
+                    next_provider = providers_to_try[
+                        providers_to_try.index(provider) + 1
+                    ]
+                    next_name = (
+                        "Z.AI GLM-4.7" if next_provider == "zai" else "Anthropic Claude"
+                    )
                     print(f"  Falling back to {next_name}...")
                 continue
 
@@ -625,34 +655,53 @@ Think strategically based on your role and personality. You MUST call the cast_v
                 return target
             else:
                 # Fallback: emergency random vote
-                print(f"Warning: {self.player.name} didn't call cast_vote tool, using fallback")
+                print(
+                    f"Warning: {self.player.name} didn't call cast_vote tool, using fallback"
+                )
                 return self._emergency_fallback_vote()
 
         except Exception as e:
             print(f"Error in cast_vote_async for {self.player.name}: {e}")
             import traceback
+
             traceback.print_exc()
             return self._emergency_fallback_vote()
 
-    async def choose_murder_victim_async(self) -> Optional[str]:
-        """Choose murder victim (Traitors only).
+    async def choose_murder_victim_async(
+        self,
+        allowed_target_ids: Optional[List[str]] = None,
+        prior_proposals: Optional[List[Dict[str, Any]]] = None,
+    ) -> Optional[str]:
+        """Choose a murder proposal as part of the Traitor team conference.
+
+        Args:
+            allowed_target_ids: Optional authoritative target restriction.
+            prior_proposals: Earlier proposals in the current conference.
 
         Returns:
-            Player ID of murder victim, or None if failed/not traitor
+            Player ID of proposed murder victim, or None if failed/not traitor.
         """
         if self.player.role.value != "traitor":
             return None
 
-        # Get training-data-driven guidance
         phase_guidance = self._get_phase_guidance("turret")
         strategy_rec = self._get_strategy_recommendation("turret")
+        allowed_text = (
+            ", ".join(allowed_target_ids)
+            if allowed_target_ids is not None
+            else "all currently alive Faithfuls"
+        )
+        proposals_text = prior_proposals or []
 
-        prompt = f"""It's the Turret phase. You must choose a Faithful to murder tonight.
+        prompt = f"""It's the Turret phase. Propose a Faithful to murder tonight as part of the Traitor team conference.
+
+**Authoritative eligible target IDs**: {allowed_text}
+**Earlier team proposals**: {proposals_text}
 
 **Steps**:
-1. Call `get_game_state` to see alive Faithfuls
+1. Call `get_game_state` to see who's alive
 2. Call `get_my_suspicions` to see who suspects you
-3. Call `choose_murder_victim` with victim_player_id and strategic reasoning
+3. Call `choose_murder_victim` with an eligible victim_player_id and strategic reasoning
 {phase_guidance}
 {strategy_rec}
 
@@ -660,36 +709,39 @@ Consider: Who is the biggest threat? Who suspects you? What creates chaos?
 You MUST call the choose_murder_victim tool."""
 
         try:
-            # Clear previous results
             self.tool_context.pop("murder_choice", None)
+            self.tool_context["allowed_murder_target_ids"] = (
+                None if allowed_target_ids is None else set(allowed_target_ids)
+            )
+            self.tool_context["prior_murder_proposals"] = list(prior_proposals or [])
+            self.last_murder_reasoning = ""
 
-            # Query with automatic fallback support
             await self._query_with_fallback(prompt)
-
-            # Extract murder choice from shared context
             murder_choice = self.tool_context.get("murder_choice")
 
             if murder_choice:
                 victim = murder_choice["victim"]
                 reasoning = murder_choice.get("reasoning", "Strategic elimination")
-
-                # Emit confessional voice event with reasoning (Traitor-only)
+                self.last_murder_reasoning = reasoning
                 await self._emit_confessional(
                     text=reasoning,
                     action="murder",
                     target=victim,
                 )
-
                 return victim
-            else:
-                print(f"Warning: {self.player.name} didn't call choose_murder_victim tool, using fallback")
-                return self._emergency_fallback_murder()
+
+            print(f"Warning: {self.player.name} didn't call choose_murder_victim tool")
+            return None
 
         except Exception as e:
             print(f"Error in choose_murder_victim_async for {self.player.name}: {e}")
             import traceback
+
             traceback.print_exc()
-            return self._emergency_fallback_murder()
+            return None
+        finally:
+            self.tool_context.pop("allowed_murder_target_ids", None)
+            self.tool_context.pop("prior_murder_proposals", None)
 
     async def reflect_on_day_async(self, events: List[str]) -> None:
         """Reflect on day's events and update suspicions.
@@ -752,12 +804,19 @@ Update suspicions as needed using the update_suspicion tool."""
         return random.choice(valid_targets) if valid_targets else None
 
     def _emergency_fallback_murder(self) -> Optional[str]:
-        """Emergency fallback: Random Faithful for murder.
-
-        Returns:
-            Random Faithful player ID
-        """
-        import random
-
-        faithfuls = [p.id for p in self.game_state.alive_faithful]
-        return random.choice(faithfuls) if faithfuls else None
+        """Return the deterministic highest-threat currently allowed Faithful."""
+        allowed_target_ids = self.tool_context.get("allowed_murder_target_ids")
+        faithfuls = [
+            player
+            for player in self.game_state.alive_faithful
+            if allowed_target_ids is None or player.id in allowed_target_ids
+        ]
+        if not faithfuls:
+            return None
+        return min(
+            faithfuls,
+            key=lambda player: (
+                -player.stats.get("social_influence", 0.5),
+                player.id,
+            ),
+        ).id
