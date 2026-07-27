@@ -50,6 +50,41 @@ def test_player_initialization():
     assert engine.game_state.trust_matrix is not None
 
 
+def test_player_initialization_replaces_roster_derived_state(monkeypatch):
+    """Reinitialization replaces the roster without replacing game history."""
+    monkeypatch.setattr(
+        "src.traitorsim.core.game_engine_async.MemoryManager.initialize",
+        lambda self: None,
+    )
+    config = GameConfig(
+        total_players=5,
+        num_traitors=2,
+        personality_generation="random",
+    )
+    engine = GameEngineAsync(config)
+    game_state = engine.game_state
+    game_state.vote_history.append({"day": 1, "sentinel": True})
+
+    engine._initialize_players()
+    engine._initialize_players()
+
+    player_ids = [player.id for player in game_state.players]
+    expected_ids = {f"player_{index:02d}" for index in range(config.total_players)}
+    assert engine.game_state is game_state
+    assert len(game_state.players) == config.total_players
+    assert len(player_ids) == len(set(player_ids))
+    assert set(player_ids) == expected_ids
+    assert set(engine.player_agents) == expected_ids
+    assert set(engine.memory_managers) == expected_ids
+    assert game_state.trust_matrix is not None
+    assert game_state.trust_matrix.player_ids == player_ids
+    assert game_state.trust_matrix.matrix.shape == (
+        config.total_players,
+        config.total_players,
+    )
+    assert game_state.vote_history == [{"day": 1, "sentinel": True}]
+
+
 def test_agent_creation():
     """Test that player agents are created correctly."""
     config = GameConfig(total_players=3, num_traitors=1)

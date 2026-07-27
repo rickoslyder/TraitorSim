@@ -17,6 +17,17 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
+try:
+    from app.engine_paths import discover_engine_root
+except ModuleNotFoundError as exc:
+    # Some core tests load this router directly from its file path.
+    if exc.name != "app":
+        raise
+    backend_root = Path(__file__).resolve().parents[2]
+    if str(backend_root) not in sys.path:
+        sys.path.insert(0, str(backend_root))
+    from app.engine_paths import discover_engine_root
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -24,37 +35,16 @@ router = APIRouter()
 # Session ids are filename stems; reject anything that could traverse paths.
 SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_\-]+$")
 
-# Candidate project roots, mirroring runner.py: Docker mount, local dev,
-# and the repo root relative to this file (traitorsim-ui/backend/app/routers/).
-def _project_root_candidates():
-    """Roots that may contain src/traitorsim/events (lazy — safe in /app image)."""
-    roots = [
-        Path("/app/traitorsim"),
-        Path("/home/rkb/projects/TraitorSim"),
-    ]
-    try:
-        roots.append(Path(__file__).resolve().parents[4])
-    except IndexError:
-        pass
-    return roots
-
 
 def _import_projection_builder():
     """Import build_world_projection from the core package, extending
     sys.path with the project root if needed."""
-    try:
-        from src.traitorsim.events.projection import build_world_projection
-        return build_world_projection
-    except ImportError:
-        pass
-
-    for root in _project_root_candidates():
-        if (root / "src" / "traitorsim" / "events").is_dir():
-            if str(root) not in sys.path:
-                sys.path.insert(0, str(root))
-            break
+    root = discover_engine_root(cwd=Path.cwd())
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
 
     from src.traitorsim.events.projection import build_world_projection
+
     return build_world_projection
 
 
@@ -64,20 +54,19 @@ def _resolve_data_dirs() -> tuple:
     REPORTS_DIR matches the existing games router convention. SESSIONS_DIR
     defaults to the data/sessions sibling of the project root when unset.
     """
-    reports_dir = Path(os.environ.get("REPORTS_DIR", "/app/reports"))
+    reports_dir = Path(
+        os.environ.get("REPORTS_DIR")
+        or os.environ.get("TRAITORSIM_REPORTS_DIR")
+        or "/app/reports"
+    )
 
-    sessions_env = os.environ.get("SESSIONS_DIR")
+    sessions_env = os.environ.get("TRAITORSIM_SESSIONS_DIR") or os.environ.get(
+        "SESSIONS_DIR"
+    )
     if sessions_env:
         sessions_dir = Path(sessions_env)
     else:
-        sessions_dir = None
-        for root in _project_root_candidates():
-            candidate = root / "data" / "sessions"
-            if candidate.is_dir():
-                sessions_dir = candidate
-                break
-        if sessions_dir is None:
-            sessions_dir = Path("/app/data/sessions")
+        sessions_dir = discover_engine_root(cwd=Path.cwd()) / "data" / "sessions"
 
     return reports_dir, sessions_dir
 

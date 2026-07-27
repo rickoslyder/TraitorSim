@@ -21,17 +21,16 @@ Model Provider Support:
 
 import argparse
 import logging
-import sys
-from pathlib import Path
-from dotenv import load_dotenv
 import os
+import sys
+from collections.abc import Mapping
 
 from .core.config import GameConfig
 from .core.game_engine_async import GameEngineAsync
 from .utils.logger import setup_logger
 
 
-def parse_args():
+def parse_args(argv=None):
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(
         description="TraitorSim - AI Reality TV Social Deduction Simulator",
@@ -41,7 +40,7 @@ Examples:
     python -m traitorsim                              # Auto mode (Claude → GLM fallback)
     python -m traitorsim --agent-provider anthropic   # Claude only (no fallback)
     python -m traitorsim --agent-provider zai         # GLM-4.7 only (cheaper)
-        """
+        """,
     )
 
     # Model provider options
@@ -49,47 +48,61 @@ Examples:
         "--agent-provider",
         choices=["anthropic", "zai", "auto"],
         default=os.environ.get("TRAITORSIM_AGENT_PROVIDER", "auto"),
-        help="Model provider for player agents (default: auto)"
+        help="Model provider for player agents (default: auto)",
     )
     parser.add_argument(
         "--agent-model",
         default=os.environ.get("TRAITORSIM_AGENT_MODEL", "claude-sonnet-4-5-20250929"),
-        help="Model name for player agents (default: claude-sonnet-4-5-20250929)"
+        help="Model name for player agents (default: claude-sonnet-4-5-20250929)",
     )
     parser.add_argument(
         "--agent-fallback",
         action="store_true",
         default=os.environ.get("TRAITORSIM_AGENT_FALLBACK", "").lower() == "true",
-        help="Enable fallback to Z.AI GLM if primary provider fails"
+        help="Enable fallback to Z.AI GLM if primary provider fails",
     )
-    parser.add_argument(
-        "--zai-api-key",
-        default=os.environ.get("ZAI_API_KEY"),
-        help="Z.AI API key (can also set ZAI_API_KEY env var)"
-    )
-
     # Game configuration
+    parser.add_argument(
+        "--ruleset",
+        default="uk_s3",
+        help="Versioned mechanics ruleset (default: uk_s3)",
+    )
     parser.add_argument(
         "--players",
         type=int,
-        default=10,
-        help="Total number of players (default: 10)"
+        default=None,
+        help="Roster override; must match the selected ruleset",
     )
     parser.add_argument(
         "--traitors",
         type=int,
-        default=3,
-        help="Number of traitors (default: 3)"
+        default=None,
+        help="Initial Traitor override; must match the selected ruleset",
     )
 
-    return parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def build_config(args, environ: Mapping[str, str] | None = None) -> GameConfig:
+    """Build the effective config without constructing an engine or doing I/O."""
+    environment = os.environ if environ is None else environ
+    return GameConfig.from_ruleset(
+        args.ruleset,
+        total_players=args.players,
+        num_traitors=args.traitors,
+        gemini_api_key=environment.get("GEMINI_API_KEY"),
+        anthropic_api_key=environment.get("ANTHROPIC_API_KEY"),
+        personality_generation="archetype",
+        persona_library_path="data/personas/library",
+        agent_model_provider=args.agent_provider,
+        agent_model=args.agent_model,
+        agent_fallback_enabled=args.agent_fallback,
+        zai_api_key=environment.get("ZAI_API_KEY"),
+    )
 
 
 def main():
     """Main entry point for TraitorSim."""
-
-    # Load environment variables
-    load_dotenv()
 
     # Parse command line args
     args = parse_args()
@@ -98,30 +111,18 @@ def main():
     setup_logger(verbose=True, save_to_file=True)
     logger = logging.getLogger(__name__)
 
-    logger.info("\n" + "="*60)
+    logger.info("\n" + "=" * 60)
     logger.info("TRAITORS SIMULATION - MVP")
-    logger.info("="*60 + "\n")
+    logger.info("=" * 60 + "\n")
 
-    # Create config with model provider settings
-    config = GameConfig(
-        total_players=args.players,
-        num_traitors=args.traitors,
-        gemini_api_key=os.getenv("GEMINI_API_KEY"),
-        anthropic_api_key=os.getenv("ANTHROPIC_API_KEY"),
-        personality_generation="archetype",
-        persona_library_path="data/personas/library",
-        # Model provider settings
-        agent_model_provider=args.agent_provider,
-        agent_model=args.agent_model,
-        agent_fallback_enabled=args.agent_fallback,
-        zai_api_key=args.zai_api_key,
-    )
+    # Ruleset validation happens before the production engine is constructed.
+    config = build_config(args)
 
     # Log model provider configuration
     provider_name = {
         "anthropic": "Anthropic Claude",
         "zai": "Z.AI GLM-4.7",
-        "auto": "Auto (Claude → GLM fallback)"
+        "auto": "Auto (Claude → GLM fallback)",
     }.get(config.agent_model_provider, config.agent_model_provider)
 
     logger.info(f"🤖 Agent Model Provider: {provider_name}")
@@ -146,20 +147,26 @@ def main():
         if has_agent_auth:
             logger.info("✅ Using Anthropic Claude via CLAUDE_CODE_OAUTH_TOKEN")
         else:
-            logger.warning("⚠️  CLAUDE_CODE_OAUTH_TOKEN not set. Using fallback decisions.")
+            logger.warning(
+                "⚠️  CLAUDE_CODE_OAUTH_TOKEN not set. Using fallback decisions."
+            )
     else:  # auto
         has_claude = bool(os.getenv("CLAUDE_CODE_OAUTH_TOKEN"))
         has_zai = bool(config.zai_api_key)
         has_agent_auth = has_claude or has_zai
         if has_claude:
-            logger.info("✅ Auto mode: Will try Claude first (CLAUDE_CODE_OAUTH_TOKEN set)")
+            logger.info(
+                "✅ Auto mode: Will try Claude first (CLAUDE_CODE_OAUTH_TOKEN set)"
+            )
         if has_zai:
             logger.info("✅ Auto mode: Z.AI fallback available (ZAI_API_KEY set)")
         if not has_agent_auth:
             logger.warning("⚠️  No agent auth configured for auto mode")
 
     if not config.gemini_api_key and not has_agent_auth:
-        logger.error("❌ No API keys set. The simulation will run but use fallback logic.")
+        logger.error(
+            "❌ No API keys set. The simulation will run but use fallback logic."
+        )
         logger.error("   Set GEMINI_API_KEY and CLAUDE_CODE_OAUTH_TOKEN in .env file")
         logger.error("   Or use --agent-provider zai with ZAI_API_KEY\n")
 

@@ -52,9 +52,11 @@ class GameEngineAsync:
 
         # Create voice emitter if enabled
         self.voice_emitter = create_voice_emitter(
-            mode=VoiceMode(self.config.voice_mode)
-            if self.config.voice_mode != "disabled"
-            else VoiceMode.DISABLED
+            mode=(
+                VoiceMode(self.config.voice_mode)
+                if self.config.voice_mode != "disabled"
+                else VoiceMode.DISABLED
+            )
         )
         if self.voice_emitter.is_enabled():
             self.logger.info(f"🎤 Voice mode: {self.config.voice_mode}")
@@ -77,7 +79,9 @@ class GameEngineAsync:
         # Memory managers
         self.memory_managers: Dict[str, MemoryManager] = {}
 
-    def _emit_event(self, event_type: EventType, payload: Optional[Dict] = None) -> None:
+    def _emit_event(
+        self, event_type: EventType, payload: Optional[Dict] = None
+    ) -> None:
         """Emit a typed event and refresh the world snapshot. Never raises:
         event logging must not be able to change game outcomes."""
         if not self.event_bus:
@@ -100,6 +104,13 @@ class GameEngineAsync:
         import random
         from ..persona.persona_loader import PersonaLoader
 
+        # Replace only roster-derived state while preserving this GameState instance
+        # and its game history (the Game Master retains a reference to the state).
+        self.game_state.players = []
+        self.game_state.trust_matrix = None
+        self.player_agents = {}
+        self.memory_managers = {}
+
         # Load personas from library
         if self.config.personality_generation == "archetype":
             try:
@@ -107,7 +118,7 @@ class GameEngineAsync:
                 personas = loader.sample_personas(
                     count=self.config.total_players,
                     ensure_diversity=True,
-                    max_per_archetype=2
+                    max_per_archetype=2,
                 )
                 self.logger.info(f"Loaded {len(personas)} personas from library")
 
@@ -117,18 +128,24 @@ class GameEngineAsync:
                         id=f"player_{i:02d}",
                         name=persona.get("name", f"Player{i+1}"),
                         role=Role.FAITHFUL,  # Default, will reassign
-                        personality=persona.get("personality", {
-                            "openness": 0.5,
-                            "conscientiousness": 0.5,
-                            "extraversion": 0.5,
-                            "agreeableness": 0.5,
-                            "neuroticism": 0.5,
-                        }),
-                        stats=persona.get("stats", {
-                            "intellect": 0.5,
-                            "dexterity": 0.5,
-                            "social_influence": 0.5,
-                        }),
+                        personality=persona.get(
+                            "personality",
+                            {
+                                "openness": 0.5,
+                                "conscientiousness": 0.5,
+                                "extraversion": 0.5,
+                                "agreeableness": 0.5,
+                                "neuroticism": 0.5,
+                            },
+                        ),
+                        stats=persona.get(
+                            "stats",
+                            {
+                                "intellect": 0.5,
+                                "dexterity": 0.5,
+                                "social_influence": 0.5,
+                            },
+                        ),
                         archetype_id=persona.get("archetype"),
                         archetype_name=persona.get("archetype_name"),
                         demographics=persona.get("demographics", {}),
@@ -165,7 +182,9 @@ class GameEngineAsync:
             self.memory_managers[player.id] = memory_manager
 
             # Create agent with config for model provider settings
-            agent = PlayerAgentSDK(player, self.game_state, memory_manager, config=self.config)
+            agent = PlayerAgentSDK(
+                player, self.game_state, memory_manager, config=self.config
+            )
             self.player_agents[player.id] = agent
 
         self.logger.info(f"Initialized {len(self.game_state.players)} players")
@@ -175,7 +194,9 @@ class GameEngineAsync:
 
         # Log archetype distribution if using personas
         if self.config.personality_generation == "archetype":
-            archetypes = [p.archetype_name for p in self.game_state.players if p.archetype_name]
+            archetypes = [
+                p.archetype_name for p in self.game_state.players if p.archetype_name
+            ]
             if archetypes:
                 self.logger.info(f"Archetypes in play: {set(archetypes)}")
 
@@ -218,8 +239,12 @@ class GameEngineAsync:
 
         # Game start announcement
         all_names = [p.name for p in self.game_state.players]
-        traitor_names = [p.name for p in self.game_state.players if p.role == Role.TRAITOR]
-        faithful_names = [p.name for p in self.game_state.players if p.role == Role.FAITHFUL]
+        traitor_names = [
+            p.name for p in self.game_state.players if p.role == Role.TRAITOR
+        ]
+        faithful_names = [
+            p.name for p in self.game_state.players if p.role == Role.FAITHFUL
+        ]
 
         opening = await self.gm.announce_game_start_async(
             all_names, traitor_names, faithful_names
@@ -286,7 +311,11 @@ class GameEngineAsync:
         winner = self.game_state.check_win_condition()
         if not winner:
             self.logger.warning(f"Game reached max days ({self.config.max_days})")
-            winner = Role.FAITHFUL if len(self.game_state.alive_traitors) == 0 else Role.TRAITOR
+            winner = (
+                Role.FAITHFUL
+                if len(self.game_state.alive_traitors) == 0
+                else Role.TRAITOR
+            )
 
         survivors = [p.name for p in self.game_state.alive_players]
         finale = await self.gm.announce_finale_async(winner.value.upper(), survivors)
@@ -364,7 +393,10 @@ class GameEngineAsync:
         self.logger.info(f"Prize pot: ${self.game_state.prize_pot:,.0f}")
 
         # Award Seer power if available (UK/US style - top performer)
-        if self.config.enable_seer and self.game_state.day >= self.config.seer_available_day:
+        if (
+            self.config.enable_seer
+            and self.game_state.day >= self.config.seer_available_day
+        ):
             await self._award_seer_power(result.performance_scores)
 
         # Agents reflect on mission
@@ -382,7 +414,7 @@ class GameEngineAsync:
 
         # Check if anyone has Seer power and wants to use it
         for player in self.game_state.alive_players:
-            if getattr(player, 'has_seer', False):
+            if getattr(player, "has_seer", False):
                 # Seer holder can use their power during social phase
                 await self._use_seer_power_async(player)
 
@@ -404,16 +436,14 @@ class GameEngineAsync:
         if self.game_state.day < self.config.seer_available_day:
             return
         # Only award if no one currently has Seer
-        if getattr(self.game_state, 'seer_holder', None):
+        if getattr(self.game_state, "seer_holder", None):
             return
         if len(performance_scores) < 1:
             return
 
         # Top performer gets Seer
         sorted_performers = sorted(
-            performance_scores.items(),
-            key=lambda x: x[1],
-            reverse=True
+            performance_scores.items(), key=lambda x: x[1], reverse=True
         )
 
         winner_id = sorted_performers[0][0]
@@ -425,7 +455,7 @@ class GameEngineAsync:
         self.game_state.seer_holder = winner.name
 
         self.logger.info(f"👁️  {winner.name} won the SEER POWER!")
-        self.logger.info(f"   They can privately confirm one player's true role.")
+        self.logger.info("   They can privately confirm one player's true role.")
 
     async def _use_seer_power_async(self, seer_player: Player) -> None:
         """Allow Seer holder to use their power.
@@ -443,17 +473,24 @@ class GameEngineAsync:
 
         if agent:
             # Use agent's suspicion to pick target
-            suspicions = agent.memory_manager.suspicion_levels if agent.memory_manager else {}
+            suspicions = (
+                agent.memory_manager.suspicion_levels if agent.memory_manager else {}
+            )
             if suspicions:
                 # Pick player with highest suspicion that we're uncertain about (0.3-0.7 range)
-                uncertain = {pid: sus for pid, sus in suspicions.items()
-                            if 0.3 <= sus <= 0.7 and pid != seer_player.id}
+                uncertain = {
+                    pid: sus
+                    for pid, sus in suspicions.items()
+                    if 0.3 <= sus <= 0.7 and pid != seer_player.id
+                }
                 if uncertain:
                     target_id = max(uncertain, key=uncertain.get)
 
         # Fallback: random target
         if not target_id:
-            valid_targets = [p.id for p in self.game_state.alive_players if p.id != seer_player.id]
+            valid_targets = [
+                p.id for p in self.game_state.alive_players if p.id != seer_player.id
+            ]
             target_id = random.choice(valid_targets) if valid_targets else None
 
         if not target_id:
@@ -467,21 +504,27 @@ class GameEngineAsync:
 
         # Reveal the truth to the Seer
         true_role = target_player.role.value.upper()
-        self.logger.info(f"👁️  {seer_player.name} learns: {target_player.name} is a {true_role}")
+        self.logger.info(
+            f"👁️  {seer_player.name} learns: {target_player.name} is a {true_role}"
+        )
 
         # Update agent's suspicion based on truth
         if agent and agent.memory_manager:
             new_suspicion = 1.0 if true_role == "TRAITOR" else 0.0
             agent.memory_manager.update_suspicion(target_id, new_suspicion)
-            self.logger.info(f"   Updated suspicion of {target_player.name} to {new_suspicion}")
+            self.logger.info(
+                f"   Updated suspicion of {target_player.name} to {new_suspicion}"
+            )
 
         # Consume the Seer power (one-time use)
         seer_player.has_seer = False
         self.game_state.seer_holder = None
 
         # Public announcement (vague - both can fabricate)
-        self.logger.info(f"   {seer_player.name} and {target_player.name} had a private meeting...")
-        self.logger.info(f"   What was revealed? Only they know for sure.")
+        self.logger.info(
+            f"   {seer_player.name} and {target_player.name} had a private meeting..."
+        )
+        self.logger.info("   What was revealed? Only they know for sure.")
 
     async def _run_roundtable_phase_async(self) -> None:
         """Round Table phase: Voting and banishment."""
@@ -497,10 +540,10 @@ class GameEngineAsync:
         for voter_id, target_id in initial_votes.items():
             voter = self.game_state.get_player(voter_id)
             # Dagger gives double vote weight
-            vote_weight = 2 if (voter and getattr(voter, 'has_dagger', False)) else 1
+            vote_weight = 2 if (voter and getattr(voter, "has_dagger", False)) else 1
             vote_counts[target_id] += vote_weight
 
-            if voter and getattr(voter, 'has_dagger', False):
+            if voter and getattr(voter, "has_dagger", False):
                 self.logger.info(f"🗡️  {voter.name} used the DAGGER for double vote!")
 
         if not vote_counts:
@@ -524,7 +567,7 @@ class GameEngineAsync:
 
         # Consume all Daggers after use
         for player in self.game_state.players:
-            if getattr(player, 'has_dagger', False):
+            if getattr(player, "has_dagger", False):
                 player.has_dagger = False
 
         # Determine if we should reveal role (2025 rule: no reveal in endgame)
@@ -551,7 +594,9 @@ class GameEngineAsync:
                 self.game_state.day,
                 banished_id=banished_player.id,
             )
-            self.logger.info(f"🔒 2025 RULE: {banished_player.name}'s role is NOT revealed!")
+            self.logger.info(
+                f"🔒 2025 RULE: {banished_player.name}'s role is NOT revealed!"
+            )
         self.logger.info(narrative)
 
         # Record votes in history (for countback tie-breaking)
@@ -603,8 +648,14 @@ class GameEngineAsync:
         self.logger.info("\n--- Turret Phase ---")
 
         # Get alive traitors and faithful
-        alive_traitors = [a for a in self.player_agents.values() if a.player.alive and a.player.role == Role.TRAITOR]
-        alive_faithful = [p for p in self.game_state.alive_players if p.role == Role.FAITHFUL]
+        alive_traitors = [
+            a
+            for a in self.player_agents.values()
+            if a.player.alive and a.player.role == Role.TRAITOR
+        ]
+        alive_faithful = [
+            p for p in self.game_state.alive_players if p.role == Role.FAITHFUL
+        ]
 
         if not alive_traitors:
             self.logger.info("No traitors alive to murder.")
@@ -616,7 +667,11 @@ class GameEngineAsync:
         if self.config.enable_death_list and alive_faithful:
             death_list = await self._create_death_list_async(alive_faithful)
             if death_list:
-                death_list_names = [self.game_state.get_player(pid).name for pid in death_list if self.game_state.get_player(pid)]
+                death_list_names = [
+                    self.game_state.get_player(pid).name
+                    for pid in death_list
+                    if self.game_state.get_player(pid)
+                ]
                 self.logger.info(f"📜 DEATH LIST: {', '.join(death_list_names)}")
                 self.logger.info("   Traitors can ONLY murder from this list!")
 
@@ -638,12 +693,14 @@ class GameEngineAsync:
 
         # Validate victim is on Death List if enabled
         if death_list and victim_id not in death_list:
-            self.logger.warning(f"Victim {victim.name} not on Death List! Forcing valid selection.")
+            self.logger.warning(
+                f"Victim {victim.name} not on Death List! Forcing valid selection."
+            )
             victim_id = random.choice(death_list)
             victim = self.game_state.get_player(victim_id)
 
         # Check for Shield protection
-        if getattr(victim, 'has_shield', False):
+        if getattr(victim, "has_shield", False):
             victim.has_shield = False  # Shield consumed
             self.logger.info(f"🛡️  {victim.name} was PROTECTED by the Shield!")
             self.logger.info("The murder attempt failed!")
@@ -681,9 +738,7 @@ class GameEngineAsync:
 
         # Simple selection: pick most threatening Faithfuls by social influence
         sorted_faithful = sorted(
-            faithful,
-            key=lambda p: p.stats.get('social_influence', 0.5),
-            reverse=True
+            faithful, key=lambda p: p.stats.get("social_influence", 0.5), reverse=True
         )
 
         return [p.id for p in sorted_faithful[:num_candidates]]
@@ -706,13 +761,19 @@ class GameEngineAsync:
         ]
 
         # Create vote tasks
-        async def vote_with_fallback(player_id: str, agent: PlayerAgentSDK) -> Tuple[str, str]:
+        async def vote_with_fallback(
+            player_id: str, agent: PlayerAgentSDK
+        ) -> Tuple[str, str]:
             """Vote with error handling."""
             try:
                 target = await agent.cast_vote_async()
                 if target and (allowed_targets is None or target in allowed_targets):
                     return (player_id, target)
-                if target and allowed_targets is not None and target not in allowed_targets:
+                if (
+                    target
+                    and allowed_targets is not None
+                    and target not in allowed_targets
+                ):
                     self.logger.info(
                         f"{agent.player.name} voted for {target} outside tied candidates; "
                         "selecting from tied candidates instead."
@@ -745,9 +806,17 @@ class GameEngineAsync:
         """
         top_votes = vote_counts.most_common()
         highest_count = top_votes[0][1]
-        tied_ids = [player_id for player_id, count in vote_counts.items() if count == highest_count]
+        tied_ids = [
+            player_id
+            for player_id, count in vote_counts.items()
+            if count == highest_count
+        ]
 
-        tie_info: Dict = {"revote_triggered": False, "random_resolution": False, "tied_names": []}
+        tie_info: Dict = {
+            "revote_triggered": False,
+            "random_resolution": False,
+            "tied_names": [],
+        }
 
         # No tie - return winner directly
         if len(tied_ids) == 1:
@@ -756,7 +825,11 @@ class GameEngineAsync:
         # TIE DETECTED - Initiate revote among tied players
         tie_info["revote_triggered"] = True
         tied_names = [
-            self.game_state.get_player(pid).name if self.game_state.get_player(pid) else pid
+            (
+                self.game_state.get_player(pid).name
+                if self.game_state.get_player(pid)
+                else pid
+            )
             for pid in tied_ids
         ]
         tie_info["tied_names"] = tied_names
@@ -772,20 +845,29 @@ class GameEngineAsync:
 
         top_revotes = revote_counts.most_common()
         highest_revote = top_revotes[0][1]
-        still_tied_ids = [player_id for player_id, count in revote_counts.items() if count == highest_revote]
+        still_tied_ids = [
+            player_id
+            for player_id, count in revote_counts.items()
+            if count == highest_revote
+        ]
 
         # Check if tie persists after revote
         if len(still_tied_ids) > 1:
             tie_info["random_resolution"] = True
             banished_id = random.choice(still_tied_ids)
             still_tied_names = [
-                self.game_state.get_player(pid).name if self.game_state.get_player(pid) else pid
+                (
+                    self.game_state.get_player(pid).name
+                    if self.game_state.get_player(pid)
+                    else pid
+                )
                 for pid in still_tied_ids
             ]
             tie_info["tied_names"] = still_tied_names
             banished_name = (
                 self.game_state.get_player(banished_id).name
-                if self.game_state.get_player(banished_id) else banished_id
+                if self.game_state.get_player(banished_id)
+                else banished_id
             )
             self.logger.info(
                 f"⚖️  Tie persisted after revote between {', '.join(still_tied_names)}. "
@@ -807,7 +889,9 @@ class GameEngineAsync:
         ]
 
         # Create reflection tasks
-        reflection_tasks = [agent.reflect_on_day_async(events) for agent in alive_agents]
+        reflection_tasks = [
+            agent.reflect_on_day_async(events) for agent in alive_agents
+        ]
 
         # Execute in parallel
         await asyncio.gather(*reflection_tasks, return_exceptions=True)
@@ -827,7 +911,8 @@ class GameEngineAsync:
         valid_targets = [
             p.id
             for p in self.game_state.alive_players
-            if p.id != player_id and (allowed_targets is None or p.id in allowed_targets)
+            if p.id != player_id
+            and (allowed_targets is None or p.id in allowed_targets)
         ]
         return random.choice(valid_targets) if valid_targets else player_id
 

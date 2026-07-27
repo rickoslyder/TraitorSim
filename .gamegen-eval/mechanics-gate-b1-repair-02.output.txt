@@ -1,0 +1,54 @@
+Implemented Gate B1 repair 02 without modifying canonical checkout permissions or deploying.
+
+TDD evidence
+
+RED command:
+`PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests/test_engine_deployment_contract.py traitorsim-ui/backend/tests/test_runner_config.py::test_process_spec_derives_engine_and_data_paths_without_argv_credentials -q`
+
+Exact result: `5 failed in 0.29s`
+
+Failures:
+1. Missing explicit `/app/engine` subpath mounts.
+2. Backend image missing `/app/engine` mount-target hierarchy.
+3. `ModuleNotFoundError: No module named 'app.engine_paths'`.
+4. Projection lacked shared discovery/configured data-directory handling.
+5. `KeyError: 'TRAITORSIM_ENGINE_ROOT'` in the child process environment.
+
+An initial backend-directory invocation also produced a setup-only collection error because repository `src` was not on `PYTHONPATH`; the canonical RED run above used the repository verification environment.
+
+GREEN:
+- Focused repair tests: `17 passed in 0.25s`
+- B1 authoritative launch tests: `9 passed, 4 warnings in 1.40s`
+- `python -m pytest tests -q -k 'not parallel_reflection'`: `155 passed, 1 deselected, 4 warnings in 1.89s`
+- `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests -q`: `26 passed in 0.36s`
+
+Verification:
+- Black: 5 edited Python files unchanged after formatting.
+- Ruff: all checks passed.
+- compileall: passed.
+- Compose YAML parsed successfully; backend service validated.
+- `git diff --check`: passed.
+- No stale `/app/traitorsim` mount/reference remains in production compose, runner, or projection.
+
+Implemented:
+- Replaced the repository-root bind mount with all required explicit read-only and writable mounts.
+- Added the required production environment paths.
+- Created a container-owned, traversable `/app/engine` hierarchy owned by `gamerunner`, without host permission mutation.
+- Added `app/engine_paths.py` as the shared root-discovery control plane.
+- Updated runner and projection to use shared discovery.
+- Added deterministic engine/session/report paths to the child allowlist.
+- Preserved shell-free discrete argv, absolute `/usr/sbin/runuser`, and credentials exclusively in child environment values.
+- Preserved direct-file projection test compatibility without duplicating engine-root discovery.
+
+Changed files:
+- `traitorsim-ui/docker-compose.prod.yml`
+- `traitorsim-ui/backend/Dockerfile`
+- `traitorsim-ui/backend/app/engine_paths.py`
+- `traitorsim-ui/backend/app/routers/runner.py`
+- `traitorsim-ui/backend/app/routers/projection.py`
+- `traitorsim-ui/backend/tests/test_runner_config.py`
+- `traitorsim-ui/backend/tests/test_engine_deployment_contract.py`
+
+Final `git status --short` also shows pre-existing Gate A/B1/B1-repair-01 modifications and `.gamegen-eval` artifacts; they were preserved and not edited by this repair.
+
+No nested provider/model process, real game process, network access, dependency installation, credential access, chmod/chown operation on the repository, deployment, commit, push, or out-of-allowlist source write was performed. I do not claim the undeployed live-container smoke passes.

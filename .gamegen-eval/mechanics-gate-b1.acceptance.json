@@ -1,0 +1,121 @@
+{
+  "gate": "mechanics_gate_b1",
+  "scope": "authoritative launch and configuration vertical slice only",
+  "status": "accepted_after_repair_01_and_repair_02",
+  "accepted_at_utc": "2026-07-27T07:18:14Z",
+  "branch": "mechanics/uk-s3-contract",
+  "base_commit": "fbf2f5a01e382151a71c0f5f136b791c1c9aa619",
+  "production_revision_audited": "7e6d51169e9fec32281a91a735b91721e6130ff8",
+  "ruleset": "uk_s3",
+  "effective_configuration": {
+    "active_contestants": 22,
+    "initial_traitors": 3,
+    "engine_module": "traitorsim",
+    "engine_class": "GameEngineAsync"
+  },
+  "implemented": [
+    "GameConfig.from_ruleset validates and propagates the frozen uk_s3 roster",
+    "CLI accepts --ruleset/--players/--traitors and rejects ruleset mismatches",
+    "backend request accepts canonical ruleset_id plus legacy rule_variant alias and reports effective configuration",
+    "runner launches one authoritative python -m traitorsim path with discrete argv and no shell",
+    "credential values are absent from argv and restricted to an allowlisted child environment",
+    "player initialization replaces roster-derived state instead of appending duplicate rosters",
+    "runner and projection share one engine-root discovery implementation",
+    "production compose replaces the inaccessible repository-root bind mount with explicit least-privilege subpath mounts under /app/engine",
+    "production source, world bible, personas, and training mounts are read-only; sessions, memories, game logs, and reports are explicitly writable"
+  ],
+  "exact_route": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "ultra",
+    "fallback_chain": [],
+    "runs": [
+      {
+        "name": "mechanics-gate-b1",
+        "usage": ".gamegen-eval/mechanics-gate-b1.usage.json",
+        "attestation": ".gamegen-eval/mechanics-gate-b1.attestation.json",
+        "completed": true,
+        "failed": false
+      },
+      {
+        "name": "mechanics-gate-b1-repair-01",
+        "usage": ".gamegen-eval/mechanics-gate-b1-repair-01.usage.json",
+        "attestation": ".gamegen-eval/mechanics-gate-b1-repair-01.attestation.json",
+        "completed": true,
+        "failed": false
+      },
+      {
+        "name": "mechanics-gate-b1-repair-02",
+        "usage": ".gamegen-eval/mechanics-gate-b1-repair-02.usage.json",
+        "attestation": ".gamegen-eval/mechanics-gate-b1-repair-02.attestation.json",
+        "completed": true,
+        "failed": false
+      }
+    ]
+  },
+  "independent_verification": {
+    "focused_authoritative_launch_and_integration": "17 passed, 1 parallel_reflection deselected",
+    "focused_runner_and_deployment": "17 passed",
+    "core_offline_suite": "155 passed, 1 parallel_reflection deselected",
+    "backend_suite": "26 passed",
+    "win_condition_stress": "50/50 consecutive independent runs passed after idempotent initialization repair",
+    "compose_yaml": "parsed successfully",
+    "black": "passed for 10 Gate B1 Python files",
+    "ruff": "passed for 10 Gate B1 Python files",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "secret_pattern_scan": "0 matches",
+    "wheel": {
+      "build": "pip wheel --no-deps --no-build-isolation passed",
+      "installed_target_cli": "python -m traitorsim --help passed",
+      "installed_target_ruleset": "GameConfig.from_ruleset('uk_s3') produced uk_s3/22/3",
+      "sha256": "3577a14c3b4f015ff600beabd16255947d8eef6fd0c8f6ca4d12cfaddc154bb6"
+    },
+    "network_disabled_container_smoke": {
+      "sandbox": "/tmp/traitorsim-b1-sandbox-20260727T071231Z",
+      "network": "none",
+      "ports_published": false,
+      "base_image": "traitorsim-ui-backend",
+      "source": "candidate backend app and explicit candidate engine mounts",
+      "result": "AUTHORITATIVE_PROCESS_SPEC_SMOKE_OK",
+      "proved": [
+        "candidate build_process_spec uses absolute runuser and UID 1000 gamerunner",
+        "traitorsim.__main__ imports from /app/engine/src",
+        "GameEngineAsync is the selected engine",
+        "frozen uk_s3 roster loads as 22/3",
+        "world bible, persona library, and training inputs are readable",
+        "sessions, memories, game logs, engine reports, and API reports are writable"
+      ]
+    }
+  },
+  "verification_caveats": [
+    "parallel_reflection remains excluded because it requires provider/network credentials",
+    "the full candidate Dockerfile rebuild was attempted with --network=none and stopped at the uncached pre-existing apt dependency layer; no network fallback was used",
+    "container smoke reused the currently deployed dependency-complete backend image while overlaying the candidate backend app and explicit candidate mounts",
+    "the smoke emitted the pre-existing pydub ffmpeg availability warning; no audio path was exercised",
+    "sandbox source permissions were normalized to Git index mode 100644 because rsync initially preserved the isolated LXC working tree's owner-only mode for a new Gate A file",
+    "no real game or model call was started"
+  ],
+  "production": {
+    "source_tree_modified": false,
+    "container_recreated": false,
+    "service_restarted": false,
+    "deployed": false,
+    "public_ingress_changed": false
+  },
+  "source_sha256": {
+    "src/traitorsim/__main__.py": "dbd0f2b97ceed7bb4fc239927312b637bd3e8ef3e50084caea88b215daa8124b",
+    "src/traitorsim/core/config.py": "709854ee476397f5519645da8035b80af28ccb6f6e5fdb2d65018c5e5a6fc2b9",
+    "src/traitorsim/core/game_engine_async.py": "9244c28ccf5542813ef7d05019601abd4c1928a1bbbbfa6ae3aa1b96d07d4dd3",
+    "tests/test_authoritative_launch_config.py": "b90d84cf7a3e10b89e006c1213178f9e93564906463cbfdcf9d897f4d83775fa",
+    "tests/test_integration_async.py": "c1ba042756927b194cee5b14fc89de16f80f6b9a6be93b8b5a0eb3cc7a4bdb4d",
+    "traitorsim-ui/backend/Dockerfile": "eebe26546c16e6fff250547614bfe4d8a0b577ba1d8d3d4df76b12a60ab49a06",
+    "traitorsim-ui/backend/app/engine_paths.py": "c0bb096329eba67523c813c0c25aa9463448d00751d23e506e3dd869db2aab36",
+    "traitorsim-ui/backend/app/routers/runner.py": "a10d45087ecd77d4566192adbe15c813b52c2891f2a171ec2aa303525b1f3349",
+    "traitorsim-ui/backend/app/routers/projection.py": "45c42197589a3fe39a75e3fd35a4a6470dacfed5e9cb685f5ca785d8f31a33dd",
+    "traitorsim-ui/backend/tests/test_runner_config.py": "894964e1c5b46705148fe1833edc5b51a779e0d463fc39e166f04f0f6ec13b7d",
+    "traitorsim-ui/backend/tests/test_engine_deployment_contract.py": "6710cb1410042cb7eb408185d868ce520ddf2d872babbe65938d644cc0a22f3d",
+    "traitorsim-ui/docker-compose.prod.yml": "f16511eb87b67824b20c1f9dbc9819bc19bf1480c959ec5bb01f6f820351e9da"
+  },
+  "next": "Gate B2: role knowledge, public Round Table deliberation, and collaborative Traitor murder"
+}

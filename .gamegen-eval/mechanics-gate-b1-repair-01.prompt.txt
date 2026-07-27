@@ -1,0 +1,57 @@
+# TraitorSim Gate B1 repair 01 — launchable runuser + idempotent roster init
+
+You are the sole source writer. Do not launch nested model/provider processes. Do not commit, push, deploy, install, access credentials, use network, or start a real game subprocess/model call.
+
+Workdir: `/home/hermes/projects/TraitorSim-mechanics-20260726-03`
+Current candidate: exact-route Gate B1 output on accepted Gate A commit `fbf2f5a01e382151a71c0f5f136b791c1c9aa619`.
+Preserve all valid B1 work.
+
+## Independently reproduced blockers
+
+### 1. Runner executable cannot be found
+On Debian/Python slim, `runuser` is `/usr/sbin/runuser` (also `/sbin/runuser`). The candidate child environment PATH is `/usr/local/bin:/usr/bin:/bin`, while argv[0] is bare `runuser`. `create_subprocess_exec` resolves against the supplied environment, so production launch can fail before Python starts.
+
+Required fix: use the explicit absolute executable `/usr/sbin/runuser` in the shell-free argv. Keep the child runtime PATH narrow; do not reintroduce a shell. Add a test that fails on the current bare argv and asserts the production Debian path is absolute and explicit.
+
+### 2. `_initialize_players()` appends duplicate rosters
+Independent stress run of `tests/test_integration_async.py::test_win_condition_detection` failed on run 11/20. Calling `_initialize_players()` twice appends another roster, leaves duplicate IDs/stale agents, and makes role/winner assertions probabilistic.
+
+Required fix: make player initialization idempotent as an initialization boundary. Before constructing a new roster, clear/replace only roster-derived state:
+- `game_state.players`
+- `game_state.trust_matrix`
+- `player_agents`
+- `memory_managers`
+
+Do not reset unrelated game history or alter winner mechanics in this repair. Keep the same `GameState` object because the Game Master holds its reference.
+
+## Strict TDD
+1. FIRST add:
+   - a runner test that expects `/usr/sbin/runuser` and fails against current bare `runuser`;
+   - a deterministic engine test that calls `_initialize_players()` twice and asserts exactly configured roster size, unique IDs, exact agent/memory keysets, and trust-matrix dimensions. It must fail against the current append behavior.
+   - a contract-drift guard asserting API effective 22/3 defaults match `load_ruleset("uk_s3")["roster"]`.
+2. Run those focused tests and record exact RED failures.
+3. Make the minimal source fixes.
+4. Run focused and full offline suites.
+5. Stress-run `test_win_condition_detection` at least 30 consecutive times; every run must pass.
+
+## Exact write allowlist
+- `traitorsim-ui/backend/app/routers/runner.py`
+- `traitorsim-ui/backend/tests/test_runner_config.py`
+- `src/traitorsim/core/game_engine_async.py`
+- `tests/test_integration_async.py`
+
+Everything else is read-only, including the existing B1 files/tests and `.gamegen-eval/`.
+
+## Verification
+- New focused RED then GREEN with exact reasons.
+- Existing B1 focused tests:
+  - `python -m pytest tests/test_authoritative_launch_config.py tests/test_integration_async.py -q -k 'not parallel_reflection'`
+  - `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests/test_runner_config.py -q`
+- 30 consecutive runs of `tests/test_integration_async.py::test_win_condition_detection`.
+- `python -m pytest tests -q -k 'not parallel_reflection'`
+- `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests -q`
+- Black and Ruff on the four allowlisted files.
+- compileall on edited source.
+- `git diff --check`; `git status --short`.
+
+Report RED/Green details, stress count, changed files, and confirm no nested provider, real subprocess/model, network, secret access, deployment, commit, or out-of-allowlist write.

@@ -1,0 +1,91 @@
+Implemented and verified Gate B1 repair 01.
+
+RED phase
+
+Focused command produced:
+
+- 3 failed, 1 passed, 17 deselected.
+- Runner full-argv assertion failed:
+  - actual argv[0]: `runuser`
+  - expected argv[0]: `/usr/sbin/runuser`
+- Dedicated Debian runner-path test failed for the same exact mismatch.
+- Idempotent initialization test failed:
+  - actual roster after two calls: 10
+  - configured roster: 5
+- API/ruleset contract-drift guard passed.
+
+Source fixes
+
+- `build_process_spec()` now uses the explicit shell-free executable:
+  - `/usr/sbin/runuser`
+- `_initialize_players()` now replaces only roster-derived state before reconstruction:
+  - `game_state.players`
+  - `game_state.trust_matrix`
+  - `player_agents`
+  - `memory_managers`
+- The existing `GameState` object and unrelated history remain intact.
+- No winner mechanics were changed.
+
+GREEN phase
+
+New focused tests:
+
+- 4 passed, 17 deselected.
+
+Existing B1 focused suites:
+
+- Core/authoritative launch:
+  - 17 passed, 1 deselected
+- Backend runner:
+  - 12 passed
+
+Stress verification
+
+- Two consecutive 30-run stress sequences were executed.
+- Final sequence: 30/30 passed.
+- Overall post-fix stress result: 60/60 passed.
+- Target:
+  - `tests/test_integration_async.py::test_win_condition_detection`
+
+Full offline suites
+
+- Core:
+  - 155 passed, 1 deselected
+- Backend:
+  - 21 passed
+
+Static verification
+
+- Black: 4 files passed.
+- Ruff: all checks passed.
+- `compileall` on both edited source files: passed.
+- `git diff --check`: passed.
+- Black reformatted the allowlisted engine file; Ruff also removed two redundant pre-existing f-string prefixes there.
+
+Changed allowlisted files
+
+- `traitorsim-ui/backend/app/routers/runner.py`
+- `traitorsim-ui/backend/tests/test_runner_config.py`
+- `src/traitorsim/core/game_engine_async.py`
+- `tests/test_integration_async.py`
+
+Final `git status --short`
+
+```text
+ M src/traitorsim/__main__.py
+ M src/traitorsim/core/config.py
+ M src/traitorsim/core/game_engine_async.py
+ M tests/test_integration_async.py
+ M traitorsim-ui/backend/app/routers/runner.py
+?? .gamegen-eval/mechanics-gate-b1-repair-01.prompt.txt
+?? .gamegen-eval/mechanics-gate-b1.attestation.json
+?? .gamegen-eval/mechanics-gate-b1.output.txt
+?? .gamegen-eval/mechanics-gate-b1.prompt.txt
+?? .gamegen-eval/mechanics-gate-b1.usage.json
+?? tests/test_authoritative_launch_config.py
+?? traitorsim-ui/backend/tests/test_runner_config.py
+```
+
+The out-of-allowlist entries above were already present in the initial status and were not modified.
+
+No nested provider/model process, real game subprocess, model call, network access, credential access, installation, deployment, commit, push, or out-of-allowlist write was performed.

@@ -1,0 +1,93 @@
+# TraitorSim Gate B1 repair 02 — traversable non-root engine mount
+
+You are the sole source writer. Do not launch nested model/provider processes. Do not commit, push, deploy, install, access credentials, use network, chmod/chown the canonical repository, or start a real game/model process.
+
+Workdir: `/home/hermes/projects/TraitorSim-mechanics-20260726-03`
+Preserve Gate A, B1, and B1 repair 01.
+
+## Independently verified production blocker
+
+The live backend image has `/usr/sbin/runuser`, UID 1000 `gamerunner`, Python at `/usr/local/bin/python3`, and the source subdirectory mounted. The exact shell-free import smoke nevertheless failed:
+
+`ModuleNotFoundError: No module named 'traitorsim.__main__'`
+
+Follow-up proved `PYTHONPATH=/app/traitorsim/src` was preserved, but `gamerunner` received `PermissionError` traversing `/app/traitorsim/src/traitorsim` because the bind-mounted repository root is mode 0700. The source subdirectory itself is 0775. The canonical host checkout root is also 0700 and has anomalous unrelated ownership. Do not mutate its permissions.
+
+## Required architecture
+
+Replace the production repo-root bind mount with a container-owned root `/app/engine` and explicit subpath mounts:
+
+Read-only:
+- `../src:/app/engine/src:ro`
+- `../WORLD_BIBLE.md:/app/engine/WORLD_BIBLE.md:ro`
+- `../data/personas:/app/engine/data/personas:ro`
+- `../data/training:/app/engine/data/training:ro`
+
+Writable:
+- `../data/sessions:/app/engine/data/sessions`
+- `../data/memories:/app/engine/data/memories`
+- `../data/games:/app/engine/data/games`
+- `../data/reports:/app/engine/data/reports`
+- retain `../data/reports:/app/reports` for the backend API
+
+Remove `../:/app/traitorsim` entirely. Do not add any broad/root checkout mount.
+
+The backend image must create `/app/engine` and required target directories as traversable/owned by `gamerunner` before volumes attach. Do not chmod the bind-mounted host paths.
+
+Add `TRAITORSIM_ENGINE_ROOT=/app/engine` to production environment. Set:
+- `PYTHONPATH=/app/engine:/app` for the backend's existing `src.traitorsim` lazy import
+- `SESSIONS_DIR=/app/engine/data/sessions`
+- `TRAITORSIM_SESSIONS_DIR=/app/engine/data/sessions`
+- `REPORTS_DIR=/app/reports`
+- `TRAITORSIM_REPORTS_DIR=/app/reports`
+
+## One discovery control plane
+
+Create a small backend module `app/engine_paths.py` that is the single root-discovery implementation for runner and projection:
+- first candidate: `TRAITORSIM_ENGINE_ROOT` when non-empty, otherwise `/app/engine`
+- local development fallback: `/home/rkb/projects/TraitorSim`
+- supplied/current working-directory-derived fallback as needed by existing tests/dev
+- validate a root by `root/src/traitorsim` directory existence
+- return an explicit failure when no valid root exists
+
+Update both runner and projection to use this module. Remove their duplicated `/app/traitorsim` candidate logic and stale error text.
+
+Update `build_process_spec()` so the allowlisted child env includes the deterministic non-secret paths derived from `project_root`/parent environment:
+- `TRAITORSIM_ENGINE_ROOT`
+- `TRAITORSIM_SESSIONS_DIR`
+- `TRAITORSIM_REPORTS_DIR`
+- `REPORTS_DIR`
+Keep discrete argv, absolute `/usr/sbin/runuser`, no shell, and credential values only in the child environment.
+
+## Strict TDD
+
+FIRST add tests that fail against the current candidate and prove:
+1. Production compose contains every explicit mount above, has required read-only flags, and has no repo-root `/app/traitorsim` mount/reference.
+2. The image contract creates a traversable `/app/engine` hierarchy for `gamerunner` without a host chmod/chown strategy.
+3. Shared discovery selects a valid env-provided `/app/engine`-shaped root and both runner/projection use shared discovery.
+4. Process spec cwd/PYTHONPATH/path envs derive from that root, with no credentials in argv.
+5. Projection root candidates include the shared env root and data dirs resolve to the configured locations.
+
+Record exact RED failures, then implement the minimal fix.
+
+## Exact write allowlist
+- `traitorsim-ui/docker-compose.prod.yml`
+- `traitorsim-ui/backend/Dockerfile`
+- `traitorsim-ui/backend/app/engine_paths.py` (new)
+- `traitorsim-ui/backend/app/routers/runner.py`
+- `traitorsim-ui/backend/app/routers/projection.py`
+- `traitorsim-ui/backend/tests/test_runner_config.py`
+- `traitorsim-ui/backend/tests/test_engine_deployment_contract.py` (new)
+
+Everything else is read-only, including `.gamegen-eval/`.
+
+## Verification
+- Focused new tests RED then GREEN.
+- All B1/backend tests.
+- `python -m pytest tests -q -k 'not parallel_reflection'`
+- `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests -q`
+- Black/Ruff/compileall for edited Python.
+- Parse/validate compose using available local tooling if already installed; do not install or fetch.
+- `git diff --check`; `git status --short`.
+
+Do not claim the live container smoke passes: no deployment is allowed. Report exact tests, changed files, and confirm no nested provider, game/model subprocess, network, secret access, chmod/chown, deployment, commit, or out-of-allowlist write.

@@ -1,0 +1,106 @@
+# TraitorSim mechanics Gate B1 — authoritative launch/config vertical slice
+
+You are the sole source writer for this bounded pass. Do not launch any nested provider/model process. Do not commit, push, deploy, install packages, access credentials, or use the network.
+
+Workdir: `/home/hermes/projects/TraitorSim-mechanics-20260726-03`
+Base commit: `fbf2f5a01e382151a71c0f5f136b791c1c9aa619` (accepted Gate A).
+Read `ARCHITECTURE.md`, the frozen `uk_s3` contract, and current source before editing.
+
+## One observable goal
+A production runner request must launch exactly `traitorsim.__main__` / `GameEngineAsync` with an explicit versioned `uk_s3` configuration. The runner must not interpolate secrets, user input, or paths into a shell command.
+
+This is only launch/config Gate B1. Do not repair winner logic, phases, recruitment, Shields, Seer, murder, or projections in this pass.
+
+## Threat model / invariants
+- `RunGameRequest` is untrusted HTTP input.
+- API credentials are sensitive child-environment data, never argv or log data.
+- Project paths may contain spaces or shell metacharacters and must remain a discrete `cwd`/environment value.
+- No `shell=True`, `su -c`, command string, `export ...`, or user-controlled interpolation.
+- Production module is `traitorsim`, imported from `<project_root>/src`; it instantiates `GameEngineAsync`.
+- `GameEngineContainerized`, arena, HITL, and legacy engines remain untouched/dormant.
+- Existing callers using JSON field `rule_variant` must remain accepted as a legacy validation alias; the canonical field/output is `ruleset_id`.
+- Only `uk_s3` exists in this slice. Its active roster is 22 and initial Traitors are 3. Mismatched API or CLI overrides fail closed; they must never launch a mislabeled `uk_s3` run.
+
+## Strict TDD, in this order
+1. Add focused tests first in the two new test files below.
+2. Run the focused tests and capture a genuine RED against current behavior. Required RED coverage:
+   - CLI currently defaults to 10 players and has no `--ruleset` contract path;
+   - runner currently constructs `su -c`/a shell string and omits request configuration;
+   - invalid/mismatched request configuration is not rejected.
+3. Implement the minimum code to turn those tests GREEN.
+4. Run focused, root, and backend suites.
+
+## Required behavior
+
+### `GameConfig`
+- Add explicit `ruleset_id: Optional[str]` (legacy/synthetic direct constructors may remain `None`; do not pretend existing 3/5/10-player unit fixtures are `uk_s3`).
+- Add a small constructor/helper such as `GameConfig.from_ruleset(...)` that:
+  - calls the Gate A loader;
+  - derives 22/3 from the selected contract;
+  - rejects a supplied player/Traitor override that differs from the contract;
+  - stores `ruleset_id="uk_s3"`;
+  - accepts the existing model/auth/persona keyword settings needed by the CLI.
+- Keep legacy direct construction working for existing tests. Do not create a second rules engine.
+
+### CLI `src/traitorsim/__main__.py`
+- Make `parse_args(argv=None)` testable.
+- Add `--ruleset` with default `uk_s3`.
+- Change `--players`/`--traitors` defaults to `None`; effective defaults come from the frozen contract, not hardcoded 10/3.
+- Extract a pure/testable config builder that uses `GameConfig.from_ruleset` and fails clearly on mismatch.
+- Main still instantiates only `GameEngineAsync`.
+- Never print or log credential values.
+
+### API request/status
+- Canonical request field: `ruleset_id`, default `uk_s3`; accept legacy input alias `rule_variant`.
+- Forbid unknown fields.
+- Keep `num_players` and `num_traitors` for compatibility, default 22/3, but reject values that do not match `uk_s3` before creating a game task.
+- Record/expose the effective `ruleset_id`, `num_players`, and `num_traitors` in `GameRun`, start response, and status response so metadata cannot diverge from execution.
+
+### Process launch
+- Extract a pure/testable process-spec helper.
+- Use discrete argv equivalent to:
+  `runuser --user gamerunner --preserve-environment -- python3 -m traitorsim --ruleset uk_s3 --players 22 --traitors 3`
+  (exact long/short runuser flags may vary, but no shell boundary).
+- `cwd` is the discovered project root.
+- Child `PYTHONPATH` is `<project_root>/src`.
+- Child environment is a newly constructed allowlist, not `os.environ.copy()`. It may include only required runtime values and explicitly allowlisted model credentials (`GEMINI_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `ZAI_API_KEY`) when present.
+- Secrets must be in child env only, absent from argv/log output.
+- Preserve process-group stop behavior using `start_new_session=True` rather than `preexec_fn` if compatible.
+- No real subprocess or model call in tests.
+
+## Required adversarial tests
+- canonical `ruleset_id` request works;
+- legacy `rule_variant` alias works;
+- unknown field rejected;
+- unknown ruleset rejected;
+- 21 players or 2 Traitors with `uk_s3` rejected;
+- argv contains the exact effective values and module `traitorsim`;
+- argv contains no secret values, `-c`, `export`, `&&`, or assembled project path;
+- a project root containing spaces/metacharacters remains a single `cwd`/`PYTHONPATH` value;
+- unrelated parent-environment secrets are not inherited;
+- explicit allowed credential sentinels appear only in child env;
+- CLI defaults build 22/3 `uk_s3` config;
+- CLI mismatches fail before engine construction;
+- engine owner remains `GameEngineAsync`.
+
+## Exact write allowlist
+- `src/traitorsim/core/config.py`
+- `src/traitorsim/__main__.py`
+- `traitorsim-ui/backend/app/routers/runner.py`
+- `tests/test_authoritative_launch_config.py` (new)
+- `traitorsim-ui/backend/tests/test_runner_config.py` (new)
+
+Everything else is read-only, including Gate A source/evidence and `.gamegen-eval/`.
+
+## Verification
+- Show focused RED then GREEN.
+- `python -m pytest tests/test_authoritative_launch_config.py -q`
+- `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests/test_runner_config.py -q`
+- `python -m pytest tests -q -k 'not parallel_reflection'`
+- `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests -q`
+- Black and Ruff on all five allowlisted Python files.
+- `python -m compileall -q` on edited source.
+- `git diff --check`
+- `git status --short`
+
+Return exact RED reasons, final counts, changed paths, and confirmation of no nested provider, network, credential access, real subprocess, deployment, or out-of-allowlist write.

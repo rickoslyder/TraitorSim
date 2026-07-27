@@ -5,7 +5,9 @@ Supports UK, US, Australia, Canada, and other international rule variants.
 """
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple
+
+from .rulesets import RulesetError, load_ruleset
 
 
 @dataclass
@@ -87,7 +89,9 @@ class GameConfig:
     # MISSION SETTINGS
     # ===========================================
     mission_base_reward: float = 10000.0  # UK: £2,000-10,000, US: $5,000-30,000
-    mission_difficulty: float = 0.3  # Lower = easier (0.5 was too hard, caused ~25% success)
+    mission_difficulty: float = (
+        0.3  # Lower = easier (0.5 was too hard, caused ~25% success)
+    )
     enable_dramatic_entry: bool = True  # Breakfast order tells
 
     # ===========================================
@@ -175,3 +179,39 @@ class GameConfig:
     # SAFETY LIMITS
     # ===========================================
     max_days: int = 20  # Typical season is 10-12 days
+
+    # Legacy and synthetic direct constructors intentionally leave this unset.
+    ruleset_id: Optional[str] = None
+
+    @classmethod
+    def from_ruleset(
+        cls,
+        ruleset_id: str,
+        *,
+        total_players: Optional[int] = None,
+        num_traitors: Optional[int] = None,
+        **settings: Any,
+    ) -> "GameConfig":
+        """Build a config whose roster is derived from a validated ruleset contract."""
+        contract = load_ruleset(ruleset_id)
+        roster = contract["roster"]
+        contract_players = roster["active_contestants"]
+        contract_traitors = roster["initial_traitors"]
+
+        if total_players is not None and total_players != contract_players:
+            raise RulesetError(
+                f"players override {total_players} does not match "
+                f"{ruleset_id} roster {contract_players}"
+            )
+        if num_traitors is not None and num_traitors != contract_traitors:
+            raise RulesetError(
+                f"traitors override {num_traitors} does not match "
+                f"{ruleset_id} roster {contract_traitors}"
+            )
+
+        return cls(
+            total_players=contract_players,
+            num_traitors=contract_traitors,
+            ruleset_id=contract["identity"]["id"],
+            **settings,
+        )

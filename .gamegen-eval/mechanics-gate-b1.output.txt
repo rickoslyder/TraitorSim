@@ -1,0 +1,94 @@
+Implemented Gate B1 launch/config vertical slice at base commit `fbf2f5a01e382151a71c0f5f136b791c1c9aa619`.
+
+RED evidence
+
+CLI focused suite:
+- Result: `8 failed, 1 passed`
+- `parse_args([])` failed because `parse_args()` accepted no `argv`.
+- `GameConfig.from_ruleset` did not exist.
+- `GameConfig.ruleset_id` did not exist.
+- Baseline CLI source hardcoded `--players=10`, `--traitors=3`, and had no `--ruleset` path.
+
+Backend focused suite:
+- Result: `10 failed`
+- Canonical `ruleset_id` was absent; only `rule_variant="uk"` existed.
+- Unknown fields, unknown rulesets, 21 players, and 2 Traitors were accepted.
+- `build_process_spec` did not exist.
+- Start/status responses omitted effective ruleset and roster metadata.
+- Baseline runner constructed `su -c` with a shell command, `cd`, `export`, interpolated paths and credentials, inherited `os.environ.copy()`, launched `src.traitorsim`, and used `preexec_fn=os.setsid`.
+
+Implemented behavior
+
+- Added `GameConfig.ruleset_id`, defaulting to `None` for legacy/synthetic direct construction.
+- Added `GameConfig.from_ruleset(...)`, deriving 22 players and 3 initial Traitors from the frozen Gate A contract.
+- Rejects unknown rulesets and mismatched roster overrides.
+- CLI now:
+  - accepts `parse_args(argv=None)`;
+  - defaults `--ruleset` to `uk_s3`;
+  - defaults `--players` and `--traitors` to `None`;
+  - builds configuration through the pure `build_config`;
+  - instantiates only `GameEngineAsync`;
+  - obtains credentials exclusively from environment data, not credential argv options;
+  - no longer loads arbitrary `.env` contents into the allowlisted production child environment.
+- API now:
+  - uses canonical `ruleset_id="uk_s3"`;
+  - accepts `rule_variant` as a validation alias;
+  - emits canonical `ruleset_id`;
+  - forbids unknown fields;
+  - rejects unknown rulesets and any roster other than 22/3;
+  - records and exposes effective configuration in `GameRun`, start response, status response, and WebSocket status data.
+- Runner now launches discrete argv:
+  `runuser --user gamerunner --preserve-environment -- python3 -m traitorsim --ruleset uk_s3 --players 22 --traitors 3`
+- No shell command boundary, `-c`, `export`, `&&`, `su -c`, `shell=True`, path interpolation, or `os.environ.copy()`.
+- `cwd` remains a discrete project-root value.
+- `PYTHONPATH` is exactly `<project_root>/src`.
+- Child environment is newly allowlisted and includes only required runtime values plus present allowlisted credentials:
+  - `GEMINI_API_KEY`
+  - `CLAUDE_CODE_OAUTH_TOKEN`
+  - `ANTHROPIC_API_KEY`
+  - `ZAI_API_KEY`
+- Process-group behavior uses `start_new_session=True`.
+
+GREEN and verification
+
+- `python -m pytest tests/test_authoritative_launch_config.py -q`
+  - `9 passed, 4 warnings`
+- `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests/test_runner_config.py -q`
+  - `10 passed`
+- `python -m pytest tests -q -k 'not parallel_reflection'`
+  - Final: `154 passed, 1 deselected, 4 warnings`
+- `PYTHONPATH=traitorsim-ui/backend python -m pytest traitorsim-ui/backend/tests -q`
+  - `19 passed`
+- Black:
+  - `5 files would be left unchanged`
+- Ruff:
+  - `All checks passed`
+- `python -m compileall -q` on edited source:
+  - passed
+- `git diff --check`:
+  - passed
+
+The root suite encountered the existing randomized `test_win_condition_detection` failure on two intermediate runs, then passed on the final required run. The failure comes from repeated player initialization retaining prior dead players and randomly reassigning roles. I did not modify that out-of-scope winner/initialization behavior.
+
+Changed paths
+
+- `src/traitorsim/core/config.py`
+- `src/traitorsim/__main__.py`
+- `traitorsim-ui/backend/app/routers/runner.py`
+- `tests/test_authoritative_launch_config.py`
+- `traitorsim-ui/backend/tests/test_runner_config.py`
+
+Final `git status --short`
+
+```text
+ M src/traitorsim/__main__.py
+ M src/traitorsim/core/config.py
+ M traitorsim-ui/backend/app/routers/runner.py
+?? .gamegen-eval/mechanics-gate-b1.prompt.txt
+?? tests/test_authoritative_launch_config.py
+?? traitorsim-ui/backend/tests/test_runner_config.py
+```
+
+`.gamegen-eval/mechanics-gate-b1.prompt.txt` was already untracked before this pass and was not modified.
+
+No nested provider/model process, network use, package installation, credential-value access or display, real game subprocess/model call, deployment, commit, push, or out-of-allowlist source write occurred.

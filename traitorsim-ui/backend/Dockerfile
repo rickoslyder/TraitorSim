@@ -31,8 +31,16 @@ RUN mkdir -p data
 # Create non-root user for running game simulations
 # Claude Agent SDK's bypassPermissions mode requires non-root
 RUN useradd -m -s /bin/bash gamerunner && \
-    mkdir -p /home/gamerunner/.cache /home/gamerunner/.claude && \
-    chown -R gamerunner:gamerunner /home/gamerunner
+    mkdir -p /home/gamerunner/.cache /home/gamerunner/.claude \
+        /app/engine/src \
+        /app/engine/data/personas \
+        /app/engine/data/training \
+        /app/engine/data/sessions \
+        /app/engine/data/memories \
+        /app/engine/data/games \
+        /app/engine/data/reports && \
+    chown -R gamerunner:gamerunner /home/gamerunner && \
+    chown -R gamerunner:gamerunner /app/engine
 
 # Ensure Claude CLI is in PATH for all users
 ENV PATH="/usr/local/bin:/usr/bin:${PATH}"
