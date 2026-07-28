@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -17,6 +18,7 @@ from src.traitorsim.core.game_state import (
 )
 from src.traitorsim.mcp.game_tools import get_game_state
 from src.traitorsim.missions.base import MissionResult
+from src.traitorsim.missions.skill_check import SkillCheckMission
 
 
 def make_state(day=4):
@@ -70,6 +72,59 @@ def make_engine(state, target="faithful_a", *, shields=True):
         player.id: MurderAgent(player, target) for player in state.players
     }
     return engine
+
+
+def test_skill_check_awards_unique_high_score_role_neutrally(monkeypatch):
+    state = make_state()
+    uniform = Mock(side_effect=[1.3, 0.7, 0.8, 0.9])
+    monkeypatch.setattr("src.traitorsim.missions.skill_check.random.uniform", uniform)
+
+    result = SkillCheckMission(state, GameConfig(enable_shields=True)).execute()
+
+    assert result.shield_winner == "traitor"
+    assert result.shield_grants == []
+    assert "dead" not in result.performance_scores
+    assert uniform.call_args_list == [call(0.7, 1.3)] * 4
+
+
+def test_skill_check_rounded_score_tie_uses_smallest_player_id(monkeypatch):
+    state = make_state()
+    monkeypatch.setattr(
+        "src.traitorsim.missions.skill_check.random.uniform",
+        Mock(side_effect=[0.7, 1.01, 1.02, 0.8]),
+    )
+
+    result = SkillCheckMission(state, GameConfig(enable_shields=True)).execute()
+
+    assert result.performance_scores["faithful_a"] == 0.43
+    assert result.performance_scores["faithful_b"] == 0.43
+    assert result.shield_winner == "faithful_a"
+
+
+def test_skill_check_does_not_award_when_shields_disabled(monkeypatch):
+    state = make_state()
+    uniform = Mock(return_value=1.0)
+    monkeypatch.setattr("src.traitorsim.missions.skill_check.random.uniform", uniform)
+
+    result = SkillCheckMission(state, GameConfig(enable_shields=False)).execute()
+
+    assert result.shield_winner is None
+    assert len(result.performance_scores) == 4
+    assert uniform.call_args_list == [call(0.7, 1.3)] * 4
+
+
+def test_skill_check_empty_roster_is_safe_and_awards_no_shield(monkeypatch):
+    state = GameState(day=4)
+    uniform = Mock()
+    monkeypatch.setattr("src.traitorsim.missions.skill_check.random.uniform", uniform)
+
+    result = SkillCheckMission(state, GameConfig(enable_shields=True)).execute()
+
+    assert result.shield_winner is None
+    assert result.performance_scores == {}
+    assert result.earnings == 0
+    assert result.success is False
+    uniform.assert_not_called()
 
 
 def test_explicit_zero_grants_is_valid_and_creates_no_holder():
@@ -313,6 +368,37 @@ def test_host_export_and_all_mcp_views_are_json_serializable():
     json.dumps(state.to_export_dict())
     for viewer in ("faithful_a", "faithful_b", "traitor", "unknown"):
         json.dumps(decode_tool(state, viewer))
+
+
+@pytest.mark.asyncio
+async def test_real_skill_check_public_winner_becomes_authoritative_grant(monkeypatch):
+    state = make_state()
+    engine = make_engine(state)
+    engine.config.shield_visibility = "public"
+    engine.gm = SimpleNamespace(
+        describe_mission_async=lambda *_args: _async_value("mission"),
+        announce_mission_result_async=lambda *_args: _async_value("result"),
+    )
+    engine._parallel_reflection_async = lambda *_args: _async_value(None)
+    monkeypatch.setattr(
+        "src.traitorsim.core.game_engine_async.MISSION_TYPES", [SkillCheckMission]
+    )
+    monkeypatch.setattr(
+        "src.traitorsim.core.game_engine_async.MISSION_NAMES",
+        {SkillCheckMission: "Skill Check"},
+    )
+    monkeypatch.setattr(
+        "src.traitorsim.missions.skill_check.random.uniform",
+        Mock(side_effect=[0.7, 0.8, 1.3, 0.9]),
+    )
+
+    await engine._run_mission_phase_async()
+
+    assert len(state.shield_grants) == 1
+    grant = state.shield_grants[0]
+    assert grant.holder_id == "faithful_b"
+    assert grant.visibility is ShieldVisibility.PUBLIC
+    assert state.public_shield_grants() == [grant.to_dict()]
 
 
 @pytest.mark.asyncio
