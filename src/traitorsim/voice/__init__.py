@@ -85,6 +85,27 @@ from .elevenlabs_client import (
     quick_synthesize,
 )
 
+# Provider-neutral TTS boundary + Fish Audio (non-authoritative)
+from .tts_boundary import (
+    AudioAsset,
+    AudioAssetCache,
+    ProviderSynthesisResult,
+    TimingProvenance,
+    TTSSynthesizer,
+    VoiceAdapterError,
+    VoiceErrorClassification,
+    WordTiming,
+    estimate_word_timings,
+    synthesis_cache_key,
+)
+from .fish_audio_client import (
+    FISH_AUDIO_DEFAULT_MODEL,
+    FISH_AUDIO_PROVIDER,
+    FISH_AUDIO_TTS_URL,
+    FishAudioClient,
+    create_fish_client,
+)
+
 # Audio assembler
 from .audio_assembler import (
     EpisodeAudioAssembler,
@@ -310,6 +331,22 @@ __all__ = [
     "UsageStats",
     "create_client",
     "quick_synthesize",
+    # Provider-neutral TTS + Fish Audio
+    "AudioAsset",
+    "AudioAssetCache",
+    "ProviderSynthesisResult",
+    "TimingProvenance",
+    "TTSSynthesizer",
+    "VoiceAdapterError",
+    "VoiceErrorClassification",
+    "WordTiming",
+    "estimate_word_timings",
+    "synthesis_cache_key",
+    "FISH_AUDIO_DEFAULT_MODEL",
+    "FISH_AUDIO_PROVIDER",
+    "FISH_AUDIO_TTS_URL",
+    "FishAudioClient",
+    "create_fish_client",
     # Audio assembler
     "EpisodeAudioAssembler",
     "AudioTimeline",

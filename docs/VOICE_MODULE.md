@@ -144,6 +144,73 @@ server = create_hitl_server(game, host="0.0.0.0", port=8765)
 await run_hitl_server(server)
 ```
 
+### Fish Audio S2.1 Pro (optional, non-authoritative Round Table demo)
+
+Fish is a **selectable secondary TTS provider** for replay/demo only. It does
+**not** replace ElevenLabs in Episode/HITL paths and never blocks core game
+logic unless you invoke the explicit batch/demo CLI.
+
+**Setup**
+
+```bash
+export FISH_API_KEY=<token>   # never commit; fail-closed without this
+```
+
+You also need consented Fish voice **reference IDs** (cloned/public voices you
+are allowed to use). Live synthesis is deferred until both the key and those
+IDs are available.
+
+**Command**
+
+```bash
+python -m src.traitorsim.voice.fish_roundtable_demo \
+  --voice narrator=<fish_reference_id> \
+  --voice alice=<fish_reference_id> \
+  --voice bob=<fish_reference_id> \
+  --out-dir ./fish-roundtable-out \
+  --model s2.1-pro-free \
+  --latency balanced
+```
+
+Without `FISH_API_KEY`, the CLI exits non-zero with a setup message and writes
+**no** audio/manifest artifacts. Explicit `--dry-run` is allowed; it is marked
+in the manifest and produces **no** real WAV claiming to be live audio.
+
+**Programmatic**
+
+```python
+from traitorsim.voice import FishAudioClient, DialogueSegment
+
+client = FishAudioClient(api_key=os.environ["FISH_API_KEY"], out_dir="./fish-cache")
+seg = DialogueSegment(
+    speaker_id="alice",
+    voice_id="<fish_reference_id>",
+    text="I've been watching closely.",
+    emotion_tags=["suspicious"],
+)
+result = client.synthesize(seg.to_tagged_text(), seg.voice_id)
+# result.asset: path, sha256, duration from true WAV, cache_hit, estimated timings
+```
+
+**Privacy / commercial warnings (honest)**
+
+- Free tier (**S2.1 Pro Free**): same model quality as paid S2.1 Pro, but **no
+  TTFA/SLA guarantees** and **no DPA**. The public data-processing terms are
+  not clear enough for sensitive inputs, so assume requests may be retained or
+  used unless Fish confirms otherwise. Do **not** send secrets, private
+  correspondence, Meta work material, or gbrain content.
+- Commercial-rights / likeness rights for cloned voices are **uncertain** —
+  only use consented reference IDs.
+- Residual gap: live Fish call is intentionally deferred until `FISH_API_KEY`
+  + consented Fish voice reference IDs are provided in the runtime environment.
+  Unit tests use an injected fake HTTP transport only.
+
+**Cache / assets**
+
+Content-addressed WAV under `--out-dir` / `out_dir`. Cache key binds
+provider/model/voice/text/config. Word timings are **estimated** across true
+RIFF duration (Fish does not return timestamps).
+
 ---
 
 ## Episode Mode
