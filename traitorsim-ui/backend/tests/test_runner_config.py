@@ -72,7 +72,7 @@ def test_process_spec_has_discrete_authoritative_argv_and_safe_paths() -> None:
         "gamerunner",
         "--preserve-environment",
         "--",
-        "python3",
+        "/opt/venv/bin/python3",
         "-m",
         "traitorsim",
         "--ruleset",
@@ -88,8 +88,26 @@ def test_process_spec_has_discrete_authoritative_argv_and_safe_paths() -> None:
     assert spec.env["PYTHONPATH"] == str(root / "src")
     assert str(root) not in spec.argv
 
-    forbidden = {"-c", "export", "&&"}
+    forbidden = {"-c", "export", "&&", "python3", "sh", "bash", "/bin/sh"}
     assert forbidden.isdisjoint(spec.argv)
+
+
+def test_process_spec_uses_immutable_venv_python_not_path_lookup() -> None:
+    """Production image installs engine deps in /opt/venv; bare python3 is wrong."""
+    spec = runner.build_process_spec(
+        Path("/safe/root"),
+        _request(),
+        session_id="game_safe",
+        parent_env={"PATH": "/usr/local/bin:/usr/bin:/bin"},
+    )
+
+    assert "/opt/venv/bin/python3" in spec.argv
+    interpreter = spec.argv[spec.argv.index("--") + 1]
+    assert interpreter == "/opt/venv/bin/python3"
+    assert Path(interpreter).is_absolute()
+    assert "python3" not in spec.argv
+    assert spec.env["PATH"] == "/usr/local/bin:/usr/bin:/bin"
+    assert "/opt/venv/bin" not in spec.env["PATH"]
 
 
 def test_process_spec_derives_engine_and_data_paths_without_argv_credentials() -> None:

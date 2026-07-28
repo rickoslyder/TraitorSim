@@ -155,13 +155,16 @@ def build_process_spec(
         if value:
             env[key] = value
 
+    # Absolute venv interpreter: sanitized child PATH deliberately omits
+    # /opt/venv/bin (credential/env boundary). Bare python3 resolves to the
+    # system interpreter and cannot import claude_agent_sdk from the image venv.
     argv = (
         "/usr/sbin/runuser",
         "--user",
         "gamerunner",
         "--preserve-environment",
         "--",
-        "python3",
+        "/opt/venv/bin/python3",
         "-m",
         "traitorsim",
         "--ruleset",
