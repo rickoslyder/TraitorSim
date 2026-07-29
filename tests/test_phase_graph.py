@@ -146,26 +146,46 @@ def test_opening_mission_skips_turret_when_no_murder_already_active() -> None:
     assert cursor.next_node == PhaseNode.FINAL_FIREPIT.value
 
 
-def test_winner_after_breakfast_terminates() -> None:
+def test_breakfast_round_table_turret_ignore_has_winner_flag() -> None:
+    """Early-day has_winner is non-canon; only FINAL_FIREPIT leads to GAME_END."""
     cursor = initial_cursor()
     for node in OPENING_EXECUTABLE:
         cursor = advance_cursor(cursor, completed_node=node, max_days=10)
     cursor = advance_cursor(
         cursor, completed_node=PhaseNode.DAY_START.value, max_days=10
     )
-    cursor = advance_cursor(
+    after_breakfast = advance_cursor(
         cursor,
         completed_node=PhaseNode.BREAKFAST.value,
         has_winner=True,
         max_days=10,
     )
-    assert cursor.status == CursorStatus.READY.value
-    assert cursor.next_node == PhaseNode.GAME_END.value
-    cursor = advance_cursor(
-        cursor, completed_node=PhaseNode.GAME_END.value, max_days=10
+    assert after_breakfast.status == CursorStatus.READY.value
+    assert after_breakfast.next_node == PhaseNode.MISSION.value
+
+    cursor = after_breakfast
+    for node in (
+        PhaseNode.MISSION.value,
+        PhaseNode.PUBLIC_SOCIAL_DELIBERATION.value,
+    ):
+        cursor = advance_cursor(cursor, completed_node=node, max_days=10)
+    after_rt = advance_cursor(
+        cursor,
+        completed_node=PhaseNode.ROUND_TABLE.value,
+        has_winner=True,
+        max_days=10,
     )
-    assert cursor.status == CursorStatus.COMPLETED.value
-    assert cursor.next_node == PhaseNode.GAME_END.value
+    assert after_rt.next_node == PhaseNode.TURRET.value
+
+    after_turret = advance_cursor(
+        after_rt,
+        completed_node=PhaseNode.TURRET.value,
+        has_winner=True,
+        max_days=10,
+    )
+    assert after_turret.status == CursorStatus.READY.value
+    assert after_turret.next_node == PhaseNode.DAY_START.value
+    assert after_turret.day == 3
 
 
 def test_max_days_unresolved_once() -> None:
@@ -341,27 +361,39 @@ def test_validate_cursor_accepts_graph_reachable_ready_and_terminal() -> None:
     )
     assert ok.next_node == PhaseNode.ROUND_TABLE.value
 
-    # GAME_END READY after breakfast win on day 2: steps after breakfast = 3+2 = 5
+    # GAME_END READY only after FINAL_FIREPIT on day 2: RT complete -> FF ready
+    # at base+5 (=8), FF complete -> GAME_END ready at base+6 (=9)
     ge = validate_cursor(
         _cursor_payload(
             day=2,
             next_node=PhaseNode.GAME_END.value,
-            completed_step_count=5,
+            completed_step_count=9,
             status=CursorStatus.READY.value,
         )
     )
     assert ge.next_node == PhaseNode.GAME_END.value
 
-    # COMPLETED only after GAME_END
+    # COMPLETED only after GAME_END (ready steps + 1)
     done = validate_cursor(
         _cursor_payload(
             day=2,
             next_node=PhaseNode.GAME_END.value,
-            completed_step_count=6,
+            completed_step_count=10,
             status=CursorStatus.COMPLETED.value,
         )
     )
     assert done.status == CursorStatus.COMPLETED.value
+
+    # Day-1 GAME_END READY after FINAL_FIREPIT (opening no-murder path)
+    ge_d1 = validate_cursor(
+        _cursor_payload(
+            day=1,
+            next_node=PhaseNode.GAME_END.value,
+            completed_step_count=3,
+            status=CursorStatus.READY.value,
+        )
+    )
+    assert ge_d1.next_node == PhaseNode.GAME_END.value
 
     # MAX_DAYS_UNRESOLVED READY at day1 (max_days=1 boundary)
     md = validate_cursor(
@@ -385,22 +417,69 @@ def test_validate_cursor_accepts_graph_reachable_ready_and_terminal() -> None:
     assert unresolved.status == CursorStatus.UNRESOLVED.value
 
 
-def test_advance_winner_paths_go_through_game_end() -> None:
+def test_validate_cursor_rejects_forged_early_win_game_end_cursors() -> None:
+    """Historical READY GAME_END after breakfast/RT/turret is unreachable."""
+    # day2 after breakfast would be steps=5; that is not a GAME_END boundary
+    with pytest.raises(PhaseGraphError, match="reachable|impossible|invariant"):
+        validate_cursor(
+            _cursor_payload(
+                day=2,
+                next_node=PhaseNode.GAME_END.value,
+                completed_step_count=5,
+                status=CursorStatus.READY.value,
+            )
+        )
+    # day2 after round table without firepit: steps=8 is FINAL_FIREPIT ready, not GAME_END
+    with pytest.raises(PhaseGraphError, match="reachable|impossible|invariant"):
+        validate_cursor(
+            _cursor_payload(
+                day=2,
+                next_node=PhaseNode.GAME_END.value,
+                completed_step_count=8,
+                status=CursorStatus.READY.value,
+            )
+        )
+    # day2 after turret: steps=9 is day3 DAY_START ready structurally as 3+6=9.
+    # GAME_END at base+6 after turret-only path is no longer valid when it wasn't via FF.
+    # base+6 (=9) IS valid for GAME_END after FINAL_FIREPIT — so use day2 completed=2
+    # which was the old "breakfast win" adjacent nonsense at wrong day scale.
+    with pytest.raises(PhaseGraphError, match="reachable|impossible|invariant"):
+        validate_cursor(
+            _cursor_payload(
+                day=3,
+                next_node=PhaseNode.GAME_END.value,
+                completed_step_count=5,
+                status=CursorStatus.READY.value,
+            )
+        )
+
+
+def test_advance_winner_paths_go_through_final_firepit_then_game_end() -> None:
     cursor = initial_cursor()
     for node in OPENING_EXECUTABLE:
         cursor = advance_cursor(cursor, completed_node=node, max_days=10)
-    cursor = advance_cursor(
-        cursor, completed_node=PhaseNode.DAY_START.value, max_days=10
-    )
+    for node in (
+        PhaseNode.DAY_START.value,
+        PhaseNode.BREAKFAST.value,
+        PhaseNode.MISSION.value,
+        PhaseNode.PUBLIC_SOCIAL_DELIBERATION.value,
+        PhaseNode.ROUND_TABLE.value,
+    ):
+        cursor = advance_cursor(
+            cursor,
+            completed_node=node,
+            max_days=10,
+            no_murder_final_active=(node == PhaseNode.ROUND_TABLE.value),
+        )
+    assert cursor.next_node == PhaseNode.FINAL_FIREPIT.value
     cursor = advance_cursor(
         cursor,
-        completed_node=PhaseNode.BREAKFAST.value,
+        completed_node=PhaseNode.FINAL_FIREPIT.value,
         has_winner=True,
         max_days=10,
     )
     assert cursor.status == CursorStatus.READY.value
     assert cursor.next_node == PhaseNode.GAME_END.value
-    # Completing GAME_END is the only path to COMPLETED with a winner.
     finished = advance_cursor(
         cursor, completed_node=PhaseNode.GAME_END.value, max_days=10
     )

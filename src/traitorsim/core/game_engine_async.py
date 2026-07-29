@@ -478,15 +478,6 @@ class GameEngineAsync:
                         self._lifecycle_winner = Role(fw.lower())
                     except ValueError:
                         pass
-        elif node in {
-            PhaseNode.BREAKFAST.value,
-            PhaseNode.ROUND_TABLE.value,
-            PhaseNode.TURRET.value,
-        }:
-            checked = self.game_state.check_win_condition()
-            if checked is not None:
-                has_winner = True
-                self._lifecycle_winner = checked
         elif node == PhaseNode.GAME_END.value:
             # Finalization node does not re-evaluate winner edges.
             has_winner = False
@@ -513,6 +504,8 @@ class GameEngineAsync:
             self.game_state.finale.status is FinaleStatus.UNRESOLVED
             and self.game_state.finale.unresolved_reason == "max_days_without_valid_end"
         ):
+            self.game_state.lifecycle_result = "UNRESOLVED"
+            self._lifecycle_result = "UNRESOLVED"
             return
         self.logger.warning(f"Game reached max days ({self.config.max_days})")
         self.game_state.mark_finale_unresolved("max_days_without_valid_end")
@@ -527,46 +520,72 @@ class GameEngineAsync:
             EventType.FINALE_UNRESOLVED,
             {"winner": None, "reason": "max_days_without_valid_end"},
         )
+        self.game_state.lifecycle_result = "UNRESOLVED"
         self._lifecycle_result = "UNRESOLVED"
+
+    def _authoritative_lifecycle_winner(self) -> Optional[Role]:
+        """Derive winner from persisted authoritative state (not engine-private)."""
+        checked = self.game_state.check_win_condition()
+        if checked is not None:
+            return checked
+        fw = self.game_state.finale.winner
+        if isinstance(fw, Role):
+            return fw
+        if isinstance(fw, str) and fw:
+            try:
+                return Role(fw.lower())
+            except ValueError:
+                return None
+        if self.game_state.lifecycle_result in {"FAITHFUL", "TRAITOR"}:
+            return Role(self.game_state.lifecycle_result.lower())
+        if self._lifecycle_winner is not None:
+            return self._lifecycle_winner
+        return None
 
     async def _run_game_end_async(self) -> None:
         """Result finalization: GM finale announcement + GAME_ENDED.
 
         Cursor remains READY at GAME_END until this handler returns successfully;
-        only then does advance_cursor mark COMPLETED. Partial side effects inside
-        this node are not rolled back.
+        only then does advance_cursor mark COMPLETED. Publication microstate is
+        persisted on GameState so retries and fresh engines are exactly-once.
         """
-        winner = self._lifecycle_winner or self.game_state.check_win_condition()
-        if winner is None:
-            # Firepit may have set finale.winner without check_win_condition.
-            fw = self.game_state.finale.winner
-            if isinstance(fw, Role):
-                winner = fw
-            elif isinstance(fw, str):
-                try:
-                    winner = Role(fw.lower())
-                except ValueError:
-                    winner = None
+        winner = self._authoritative_lifecycle_winner()
         if winner is None:
             raise PhaseGraphError(
                 "GAME_END requires an authoritative winner before finalization"
             )
+        winner = self._ensure_finale_ended_published()
+        result = winner.value.upper()
+        existing_result = self.game_state.lifecycle_result
+        if existing_result is not None and existing_result != result:
+            raise PhaseGraphError("Persisted lifecycle result conflicts with finale winner")
+        self.game_state.restore_lifecycle_authority(
+            lifecycle_result=existing_result,
+            game_end_announcement_completed=self.game_state.game_end_announcement_completed,
+            game_ended_published=self.game_state.game_ended_published,
+        )
+        self.game_state.lifecycle_result = result
         self._lifecycle_winner = winner
+        self._lifecycle_result = result
         survivors = [p.name for p in self.game_state.alive_players]
-        finale = await self.gm.announce_finale_async(winner.value.upper(), survivors)
-        self.logger.info(f"\n{'='*60}")
-        self.logger.info(finale)
-        self.logger.info(f"{'='*60}\n")
+
+        if not self.game_state.game_end_announcement_completed:
+            finale = await self.gm.announce_finale_async(result, survivors)
+            self.logger.info(f"\n{'='*60}")
+            self.logger.info(finale)
+            self.logger.info(f"{'='*60}\n")
+            self.game_state.game_end_announcement_completed = True
+
         self.game_state.phase = GamePhase.ENDED
-        self._emit_event(
-            EventType.GAME_ENDED,
-            {
+        if not self.game_state.game_ended_published:
+            payload = {
                 "winner": winner.value,
                 "survivors": survivors,
                 "prize_pot": self.game_state.prize_pot,
-            },
-        )
-        self._lifecycle_result = winner.value.upper()
+            }
+            if not self._publish_event_once(EventType.GAME_ENDED, payload):
+                raise RuntimeError("GAME_ENDED publication failed before durability")
+            self.game_state.game_ended_published = True
 
     async def _announce_completed_winner_async(self) -> None:
         """Deprecated path kept for any external callers; prefer GAME_END node."""
@@ -574,22 +593,22 @@ class GameEngineAsync:
 
     def _finalize_lifecycle_result(self, cursor) -> str:
         if cursor.status == CursorStatus.UNRESOLVED.value:
-            return "UNRESOLVED"
+            persisted = self.game_state.lifecycle_result or "UNRESOLVED"
+            self._lifecycle_result = persisted
+            return persisted
         if cursor.status == CursorStatus.FAILED.value:
             raise PhaseGraphError(
                 f"lifecycle failed at node {cursor.next_node!r} "
                 f"(completed_step_count={cursor.completed_step_count})"
             )
+        if self.game_state.lifecycle_result:
+            self._lifecycle_result = self.game_state.lifecycle_result
+            return self.game_state.lifecycle_result
         if self._lifecycle_result:
             return self._lifecycle_result
-        winner = self._lifecycle_winner or self.game_state.check_win_condition()
+        winner = self._authoritative_lifecycle_winner()
         if winner is not None:
             return winner.value.upper()
-        fw = self.game_state.finale.winner
-        if isinstance(fw, Role):
-            return fw.value.upper()
-        if isinstance(fw, str) and fw:
-            return fw.upper()
         return "UNRESOLVED"
 
     async def _run_breakfast_phase_async(self) -> None:
@@ -2507,19 +2526,31 @@ class GameEngineAsync:
             "draw": None,
         }
 
+    def _ensure_finale_ballot_published(self, record: Dict[str, Any]) -> None:
+        marker = record.get("publication_complete", False)
+        if type(marker) is not bool:
+            raise ValueError("Finale ballot publication marker must be boolean")
+        if marker:
+            return
+        public_record = self._public_finale_record(record)
+        if not self._publish_event_once(
+            EventType.FINALE_BALLOT_ROUND_PUBLISHED,
+            {"ballot_round": public_record},
+        ):
+            raise RuntimeError("Finale ballot publication failed before durability")
+        record["publication_complete"] = True
+
     def _publish_finale_ballot(self, record: Dict[str, Any]) -> None:
         """Publish sequential ballots before runoff request or liveness mutation."""
+        record["publication_complete"] = False
         self.game_state.finale.banishment_rounds.append(record)
         self.game_state.add_event(
             "FINALE_BALLOT_ROUND_PUBLISHED",
             GamePhase.FINAL_FIREPIT.value,
-            data={"ballot_round": copy.deepcopy(record)},
+            data={"ballot_round": self._public_finale_record(record)},
             narrative="A final-firepit banishment ballot was published.",
         )
-        self._emit_event(
-            EventType.FINALE_BALLOT_ROUND_PUBLISHED,
-            {"ballot_round": copy.deepcopy(record)},
-        )
+        self._ensure_finale_ballot_published(record)
 
     def _finale_draw(
         self,
@@ -2556,10 +2587,47 @@ class GameEngineAsync:
             "selected_id": ordered[index],
         }
 
+    def _ensure_finale_ended_published(self) -> Role:
+        finale = self.game_state.finale
+        finale_contract = load_ruleset("uk_s3")["finale"]
+        minimum_roster = finale_contract["minimum_roster"]
+        target_roster = finale_contract["target_roster"]
+        winner = self._validate_ended_finale_resume(
+            minimum_roster=minimum_roster,
+            target_roster=target_roster,
+        )
+        if finale.ended_emitted:
+            return winner
+        payload = {
+            "terminal_condition": finale.terminal_condition,
+            "winner": winner.value,
+        }
+        already = any(
+            event.get("type") == "FINALE_ENDED"
+            and (event.get("data") or {}).get("terminal_condition")
+            == finale.terminal_condition
+            for event in self.game_state.events
+        )
+        if not already:
+            self.game_state.add_event(
+                "FINALE_ENDED",
+                GamePhase.FINAL_FIREPIT.value,
+                data=payload,
+                narrative="The final firepit ended under an authoritative condition.",
+            )
+        if not self._publish_event_once(EventType.FINALE_ENDED, payload):
+            raise RuntimeError("FINALE_ENDED publication failed before durability")
+        finale.ended_emitted = True
+        return winner
+
     def _terminate_finale(self, condition: str) -> Role:
         if condition not in {"unanimous_end", "minimum_roster_reached"}:
             raise ValueError("Invalid authoritative finale terminal condition")
         finale = self.game_state.finale
+        if finale.status is FinaleStatus.ENDED:
+            if finale.terminal_condition != condition:
+                raise ValueError("Ended finale terminal condition cannot change")
+            return self._ensure_finale_ended_published()
         finale.status = FinaleStatus.ENDED
         finale.terminal_condition = condition
         finale.unresolved_reason = None
@@ -2567,17 +2635,7 @@ class GameEngineAsync:
             Role.TRAITOR if self.game_state.alive_traitors else Role.FAITHFUL
         )
         self.game_state.no_murder_final_transition.winner = finale.winner.value
-        self.game_state.add_event(
-            "FINALE_ENDED",
-            GamePhase.FINAL_FIREPIT.value,
-            data={"terminal_condition": condition, "winner": finale.winner.value},
-            narrative="The final firepit ended under an authoritative condition.",
-        )
-        self._emit_event(
-            EventType.FINALE_ENDED,
-            {"terminal_condition": condition, "winner": finale.winner.value},
-        )
-        return finale.winner
+        return self._ensure_finale_ended_published()
 
     def _require_uk_s3_terminal_policy_pack(
         self, finale_contract: Mapping[str, Any] | Dict[str, Any]
@@ -2671,8 +2729,561 @@ class GameEngineAsync:
                 f"{step.resolution.value}"
             )
 
+    @staticmethod
+    def _decision_round_is_unanimous_end(record: Mapping[str, Any]) -> bool:
+        decisions = record.get("decisions") or []
+        return bool(decisions) and all(
+            isinstance(item, Mapping) and item.get("decision") == "end"
+            for item in decisions
+        )
+
+    def _validate_restored_finale_decision_record(
+        self, record: Mapping[str, Any], expected_voter_ids: List[str]
+    ) -> None:
+        if (
+            record.get("eligible_voter_ids") != expected_voter_ids
+            or record.get("allowed_options") != ["end", "banish"]
+        ):
+            raise ValueError("Malformed ACTIVE finale decision authority")
+        decisions = record.get("decisions")
+        if not isinstance(decisions, list) or len(decisions) != len(expected_voter_ids):
+            raise ValueError("Malformed ACTIVE finale decision authority")
+        seen: List[str] = []
+        for item in decisions:
+            if not isinstance(item, Mapping):
+                raise ValueError("Malformed ACTIVE finale decision authority")
+            voter_id = item.get("voter_id")
+            player = self.game_state.get_player(voter_id) if isinstance(voter_id, str) else None
+            if (
+                player is None
+                or voter_id not in expected_voter_ids
+                or voter_id in seen
+                or item.get("voter_name") != player.name
+                or item.get("decision") not in {"end", "banish"}
+                or not self._valid_finale_explanation(item.get("explanation"))
+            ):
+                raise ValueError("Malformed ACTIVE finale decision authority")
+            seen.append(voter_id)
+        if seen != expected_voter_ids:
+            raise ValueError("Malformed ACTIVE finale decision authority")
+
+    def _validate_restored_finale_ballot_record(
+        self,
+        record: Mapping[str, Any],
+        *,
+        expected_voter_ids: List[str],
+        expected_target_ids: List[str],
+    ) -> None:
+        ballots = record.get("ballots")
+        if (
+            record.get("eligible_voter_ids") != expected_voter_ids
+            or record.get("eligible_target_ids") != expected_target_ids
+            or not isinstance(ballots, list)
+            or len(ballots) != len(expected_voter_ids)
+        ):
+            raise ValueError("Malformed ACTIVE finale ballot authority")
+        seen: List[str] = []
+        tally: Counter[str] = Counter()
+        for index, item in enumerate(ballots, start=1):
+            if not isinstance(item, Mapping):
+                raise ValueError("Malformed ACTIVE finale ballot authority")
+            voter_id = item.get("voter_id")
+            target_id = item.get("target_id")
+            voter = self.game_state.get_player(voter_id) if isinstance(voter_id, str) else None
+            target = self.game_state.get_player(target_id) if isinstance(target_id, str) else None
+            if (
+                voter is None
+                or target is None
+                or voter_id not in expected_voter_ids
+                or voter_id in seen
+                or target_id not in expected_target_ids
+                or target_id == voter_id
+                or item.get("sequence_index") != index
+                or item.get("voter_name") != voter.name
+                or item.get("target_name") != target.name
+                or not self._valid_finale_explanation(item.get("explanation"))
+            ):
+                raise ValueError("Malformed ACTIVE finale ballot authority")
+            seen.append(voter_id)
+            tally[target_id] += 1
+        if seen != expected_voter_ids:
+            raise ValueError("Malformed ACTIVE finale ballot authority")
+        expected_tally = {target: tally[target] for target in sorted(tally)}
+        highest = max(tally.values()) if tally else 0
+        expected_leaders = sorted(
+            target for target, count in tally.items() if count == highest
+        )
+        if (
+            record.get("tally") != expected_tally
+            or record.get("highest_tied_ids") != expected_leaders
+        ):
+            raise ValueError("Malformed ACTIVE finale ballot authority")
+
+    def _validate_active_finale_resume(
+        self,
+        *,
+        minimum_roster: int,
+        target_roster: int,
+        allow_ended: bool = False,
+    ) -> None:
+        state = self.game_state
+        finale = state.finale
+        expected_status = FinaleStatus.ENDED if allow_ended else FinaleStatus.ACTIVE
+        if finale.status is not expected_status:
+            raise ValueError(
+                f"Finale resume validation requires {expected_status.value.upper()} status"
+            )
+        living_ids = sorted(player.id for player in state.alive_players)
+        initial = list(finale.initial_roster_ids)
+        if (
+            not finale.b6a_consumed
+            or type(finale.started_emitted) is not bool
+            or type(finale.b6a_consumed) is not bool
+            or type(finale.ended_emitted) is not bool
+            or (
+                not finale.started_emitted
+                and bool(
+                    finale.decision_rounds
+                    or finale.banishment_rounds
+                    or finale.banished_player_ids
+                )
+            )
+            or not isinstance(finale.entry_day, int)
+            or finale.entry_day != state.day
+            or (
+                not allow_ended
+                and state.phase is not GamePhase.FINAL_FIREPIT
+            )
+            or (
+                allow_ended
+                and state.phase not in {GamePhase.FINAL_FIREPIT, GamePhase.ENDED}
+            )
+            or sorted(initial) != initial
+            or not initial
+            or len(initial) != len(set(initial))
+            or not (minimum_roster <= len(initial) <= target_roster)
+            or (
+                not allow_ended
+                and (
+                    finale.terminal_condition is not None
+                    or finale.winner is not None
+                    or finale.unresolved_reason is not None
+                    or finale.ended_emitted
+                )
+            )
+            or (
+                allow_ended
+                and (
+                    finale.terminal_condition
+                    not in {"unanimous_end", "minimum_roster_reached"}
+                    or finale.winner is None
+                    or finale.unresolved_reason is not None
+                )
+            )
+            or type(finale.round_number) is not int
+            or finale.round_number < 0
+            or finale.round_number != len(finale.decision_rounds)
+            or any(pid not in initial for pid in living_ids)
+            or any(pid not in initial for pid in finale.banished_player_ids)
+            or set(living_ids) | set(finale.banished_player_ids) != set(initial)
+            or set(living_ids).intersection(finale.banished_player_ids)
+            or set(finale.banished_true_roles) != set(finale.banished_player_ids)
+            or len(finale.banished_emitted_ids) != len(
+                set(finale.banished_emitted_ids)
+            )
+            or not set(finale.banished_emitted_ids).issubset(
+                set(finale.banished_player_ids)
+            )
+            or any(
+                not isinstance(role, str) or role not in {item.value for item in Role}
+                for role in finale.banished_true_roles.values()
+            )
+        ):
+            raise ValueError("Malformed or inconsistent ACTIVE finale resume state")
+
+        for player_id, stored_role in finale.banished_true_roles.items():
+            player = state.get_player(player_id)
+            if player is None or stored_role != player.role.value:
+                raise ValueError("Malformed banished role authority")
+
+        # Decision / ballot stable IDs and round numbering must be mutual.
+        seen_decision_rounds: set[int] = set()
+        for index, record in enumerate(finale.decision_rounds, start=1):
+            if not isinstance(record, Mapping):
+                raise ValueError("Malformed ACTIVE finale resume state")
+            rn = record.get("finale_round")
+            stable = record.get("stable_round_id")
+            if (
+                type(rn) is not int
+                or rn != index
+                or record.get("day") != state.day
+                or rn in seen_decision_rounds
+                or stable != f"finale-day-{state.day}-round-{rn}-decision"
+                or type(record.get("publication_complete", False)) is not bool
+                or not isinstance(record.get("decisions"), list)
+                or not record.get("decisions")
+            ):
+                raise ValueError("Malformed ACTIVE finale resume state")
+            expected_voter_ids = sorted(
+                set(initial).difference(finale.banished_player_ids[: index - 1])
+            )
+            self._validate_restored_finale_decision_record(
+                record, expected_voter_ids
+            )
+            seen_decision_rounds.add(rn)
+
+        non_end_rounds = {
+            record["finale_round"]
+            for record in finale.decision_rounds
+            if not self._decision_round_is_unanimous_end(record)
+        }
+        for ballot in finale.banishment_rounds:
+            ballot_round = ballot.get("finale_round") if isinstance(ballot, Mapping) else None
+            if (
+                not isinstance(ballot, Mapping)
+                or type(ballot_round) is not int
+                or ballot_round < 1
+                or ballot_round > len(finale.decision_rounds)
+                or ballot_round not in non_end_rounds
+                or ballot.get("day") != state.day
+                or type(ballot.get("publication_complete", False)) is not bool
+                or ballot.get("subround") not in {"initial", "runoff"}
+            ):
+                raise ValueError("Malformed ACTIVE finale resume state")
+
+        banished_index = 0
+        for record in finale.decision_rounds:
+            rn = int(record["finale_round"])
+            ballots = [
+                b
+                for b in finale.banishment_rounds
+                if isinstance(b, Mapping) and b.get("finale_round") == rn
+            ]
+            if self._decision_round_is_unanimous_end(record):
+                if ballots or banished_index != len(finale.banished_player_ids):
+                    raise ValueError("Malformed ACTIVE finale resume state")
+                if record is not finale.decision_rounds[-1]:
+                    raise ValueError("Malformed ACTIVE finale resume state")
+                continue
+            initials = [b for b in ballots if b.get("subround") == "initial"]
+            runoffs = [b for b in ballots if b.get("subround") == "runoff"]
+            if len(initials) > 1 or len(runoffs) > 1:
+                raise ValueError("Malformed ACTIVE finale resume state")
+            if not initials:
+                if runoffs or banished_index != len(finale.banished_player_ids):
+                    raise ValueError("Malformed ACTIVE finale resume state")
+                if record is not finale.decision_rounds[-1]:
+                    raise ValueError("Malformed ACTIVE finale resume state")
+                continue
+            initial = initials[0]
+            if initial.get("stable_round_id") != (
+                f"finale-day-{state.day}-round-{rn}-initial"
+            ):
+                raise ValueError("Malformed ACTIVE finale resume state")
+            round_living_ids = sorted(
+                set(finale.initial_roster_ids).difference(
+                    finale.banished_player_ids[: rn - 1]
+                )
+            )
+            self._validate_restored_finale_ballot_record(
+                initial,
+                expected_voter_ids=round_living_ids,
+                expected_target_ids=round_living_ids,
+            )
+            if initial.get("draw") is not None:
+                raise ValueError("Malformed ACTIVE finale resume state")
+            leaders = initial.get("highest_tied_ids") or []
+            if not isinstance(leaders, list) or not leaders:
+                raise ValueError("Malformed ACTIVE finale resume state")
+            if len(leaders) == 1:
+                expected_id = leaders[0]
+                if runoffs:
+                    raise ValueError("Malformed ACTIVE finale resume state")
+            else:
+                if not runoffs:
+                    if banished_index != len(finale.banished_player_ids):
+                        raise ValueError("Malformed ACTIVE finale resume state")
+                    if record is not finale.decision_rounds[-1]:
+                        raise ValueError("Malformed ACTIVE finale resume state")
+                    continue
+                runoff = runoffs[0]
+                if runoff.get("stable_round_id") != (
+                    f"finale-day-{state.day}-round-{rn}-runoff"
+                ):
+                    raise ValueError("Malformed ACTIVE finale resume state")
+                self._validate_restored_finale_ballot_record(
+                    runoff,
+                    expected_voter_ids=sorted(
+                        set(round_living_ids).difference(leaders)
+                    ),
+                    expected_target_ids=sorted(leaders),
+                )
+                runoff_leaders = runoff.get("highest_tied_ids") or list(leaders)
+                if len(runoff_leaders) == 1:
+                    if runoff.get("draw") is not None:
+                        raise ValueError("Malformed ACTIVE finale resume state")
+                    expected_id = runoff_leaders[0]
+                else:
+                    draw = runoff.get("draw")
+                    expected_draw = self._finale_draw(
+                        rn, dict(initial), dict(runoff), list(runoff_leaders)
+                    )
+                    if not isinstance(draw, Mapping) or draw != expected_draw:
+                        raise ValueError("Malformed ACTIVE finale resume state")
+                    expected_id = draw.get("selected_id")
+                    if not expected_id:
+                        raise ValueError("Malformed ACTIVE finale resume state")
+            if banished_index >= len(finale.banished_player_ids):
+                if record is not finale.decision_rounds[-1]:
+                    raise ValueError("Malformed ACTIVE finale resume state")
+                continue
+            if finale.banished_player_ids[banished_index] != expected_id:
+                raise ValueError("Malformed ACTIVE finale resume state")
+            banished_index += 1
+        if banished_index != len(finale.banished_player_ids):
+            raise ValueError("Malformed ACTIVE finale resume state")
+
+        transition = state.no_murder_final_transition
+        if transition.active:
+            raise ValueError("Malformed ACTIVE finale resume state")
+
+    def _validate_ended_finale_resume(
+        self, *, minimum_roster: int, target_roster: int
+    ) -> Role:
+        self._validate_active_finale_resume(
+            minimum_roster=minimum_roster,
+            target_roster=target_roster,
+            allow_ended=True,
+        )
+        finale = self.game_state.finale
+        living = self.game_state.alive_players
+        if (
+            not finale.started_emitted
+            or any(
+                record.get("publication_complete") is not True
+                for record in [*finale.decision_rounds, *finale.banishment_rounds]
+            )
+            or finale.banished_emitted_ids != finale.banished_player_ids
+        ):
+            raise ValueError("Malformed ENDED finale publication authority")
+
+        if finale.terminal_condition == "unanimous_end":
+            if (
+                len(living) <= minimum_roster
+                or not finale.decision_rounds
+                or not self._decision_round_is_unanimous_end(
+                    finale.decision_rounds[-1]
+                )
+            ):
+                raise ValueError("Malformed ENDED finale terminal proof")
+        elif finale.terminal_condition == "minimum_roster_reached":
+            if len(living) != minimum_roster or (
+                finale.decision_rounds
+                and self._decision_round_is_unanimous_end(
+                    finale.decision_rounds[-1]
+                )
+            ):
+                raise ValueError("Malformed ENDED finale terminal proof")
+        else:
+            raise ValueError("Malformed ENDED finale terminal condition")
+
+        winner = finale.winner
+        if isinstance(winner, str):
+            try:
+                winner = Role(winner.lower())
+            except ValueError as exc:
+                raise ValueError("Ended finale is missing a valid winner") from exc
+        expected_winner = (
+            Role.TRAITOR if self.game_state.alive_traitors else Role.FAITHFUL
+        )
+        if winner is not expected_winner:
+            raise ValueError("Ended finale winner conflicts with authoritative roster")
+        return expected_winner
+
+    def _emit_finale_started_once(self, roster: List[str]) -> None:
+        finale = self.game_state.finale
+        if finale.started_emitted:
+            return
+        already = any(event.get("type") == "FINALE_STARTED" for event in self.game_state.events)
+        if not already:
+            self.game_state.add_event(
+                "FINALE_STARTED",
+                GamePhase.FINAL_FIREPIT.value,
+                data={"entry_day": self.game_state.day, "initial_roster_ids": roster},
+                narrative="The final firepit began.",
+            )
+        if not self._publish_event_once(
+            EventType.FINALE_STARTED,
+            {"entry_day": self.game_state.day, "initial_roster_ids": roster},
+        ):
+            raise RuntimeError("FINALE_STARTED publication failed before durability")
+        finale.started_emitted = True
+
+    @staticmethod
+    def _public_finale_record(record: Mapping[str, Any]) -> Dict[str, Any]:
+        """Strip host-only publication microstate from a public round record."""
+        return {
+            key: copy.deepcopy(value)
+            for key, value in record.items()
+            if key != "publication_complete"
+        }
+
+    def _ensure_finale_decision_published(self, record: Dict[str, Any]) -> None:
+        marker = record.get("publication_complete", False)
+        if type(marker) is not bool:
+            raise ValueError("Finale decision publication marker must be boolean")
+        if marker:
+            return
+        public_record = self._public_finale_record(record)
+        if not self._publish_event_once(
+            EventType.FINALE_DECISION_ROUND_PUBLISHED,
+            {"decision_round": public_record},
+        ):
+            raise RuntimeError("Finale decision publication failed before durability")
+        record["publication_complete"] = True
+
+    def _commit_finale_decision_round(
+        self, number: int, living: List[Player], decisions: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        state = self.game_state
+        decision_record = {
+            "day": state.day,
+            "finale_round": number,
+            "stable_round_id": f"finale-day-{state.day}-round-{number}-decision",
+            "eligible_voter_ids": [player.id for player in living],
+            "allowed_options": ["end", "banish"],
+            "decisions": decisions,
+            "publication_complete": False,
+        }
+        # Mutation boundary: round_number + append only after full collection.
+        state.finale.round_number = number
+        state.finale.decision_rounds.append(decision_record)
+        state.add_event(
+            "FINALE_DECISION_ROUND_PUBLISHED",
+            GamePhase.FINAL_FIREPIT.value,
+            data={"decision_round": self._public_finale_record(decision_record)},
+            narrative="The final-firepit End/Banish decisions were published.",
+        )
+        self._ensure_finale_decision_published(decision_record)
+        return decision_record
+
+    def _ensure_finalist_banishment_published(self, banished: Player) -> None:
+        finale = self.game_state.finale
+        if banished.id in finale.banished_emitted_ids:
+            return
+        payload = {
+            "player_id": banished.id,
+            "player_name": banished.name,
+            "role_revealed": False,
+        }
+        if not self._publish_event_once(EventType.FINALIST_BANISHED, payload):
+            raise RuntimeError("Finalist banishment publication failed before durability")
+        finale.banished_emitted_ids.append(banished.id)
+
+    def _apply_finale_banishment(self, banished_id: str) -> None:
+        state = self.game_state
+        banished = state.get_player(banished_id)
+        if banished_id in state.finale.banished_player_ids:
+            if banished is None or banished.alive:
+                raise ValueError("Persisted finale banishment is inconsistent")
+            self._ensure_finalist_banishment_published(banished)
+            return
+        if banished is None or not banished.alive:
+            raise ValueError("Finale selected an ineligible banishment")
+        banished.alive = False
+        state.banished_players.append(banished.name)
+        state.finale.banished_player_ids.append(banished.id)
+        state.finale.banished_true_roles[banished.id] = banished.role.value
+        state.add_event(
+            "FINALIST_BANISHED",
+            GamePhase.FINAL_FIREPIT.value,
+            target=banished.id,
+            data={
+                "player_id": banished.id,
+                "player_name": banished.name,
+                "role_revealed": False,
+            },
+            narrative=f"{banished.name} was banished without a role reveal.",
+        )
+        self._ensure_finalist_banishment_published(banished)
+
+    async def _resolve_finale_banishment_for_round(
+        self,
+        *,
+        number: int,
+        living_ids: List[str],
+        tie_policy: TerminalTiePolicy,
+    ) -> None:
+        """Resume-aware ballot → banishment for one non-ending decision round."""
+        state = self.game_state
+        existing = [
+            b
+            for b in state.finale.banishment_rounds
+            if b.get("finale_round") == number
+        ]
+        initial_list = [b for b in existing if b.get("subround") == "initial"]
+        runoff_list = [b for b in existing if b.get("subround") == "runoff"]
+
+        if not initial_list:
+            initial = await self._collect_finale_ballot(
+                number, "initial", living_ids, living_ids
+            )
+            if not initial["highest_tied_ids"]:
+                raise ValueError("Finale initial ballot produced no leader")
+            self._publish_finale_ballot(initial)
+        else:
+            initial = initial_list[0]
+            self._ensure_finale_ballot_published(initial)
+
+        leaders = list(initial["highest_tied_ids"])
+        if len(leaders) == 1:
+            banished_id = leaders[0]
+        else:
+            if not runoff_list:
+                self._authorize_uk_terminal_name_vote_deadlock(
+                    tie_policy=tie_policy,
+                    deadlock_index=1,
+                    expected=TerminalTieResolutionKind.RUNOFF_TIED_TARGETS,
+                )
+                runoff_voters = sorted(set(living_ids).difference(leaders))
+                runoff = await self._collect_finale_ballot(
+                    number, "runoff", runoff_voters, leaders
+                )
+                runoff_leaders = runoff["highest_tied_ids"] or list(leaders)
+                if len(runoff_leaders) != 1:
+                    self._authorize_uk_terminal_name_vote_deadlock(
+                        tie_policy=tie_policy,
+                        deadlock_index=2,
+                        expected=TerminalTieResolutionKind.DETERMINISTIC_DRAW,
+                    )
+                    draw = self._finale_draw(number, initial, runoff, runoff_leaders)
+                    runoff["draw"] = draw
+                self._publish_finale_ballot(runoff)
+            else:
+                runoff = runoff_list[0]
+                self._ensure_finale_ballot_published(runoff)
+            runoff_leaders = runoff.get("highest_tied_ids") or list(leaders)
+            if len(runoff_leaders) == 1:
+                banished_id = runoff_leaders[0]
+            else:
+                draw = runoff.get("draw")
+                if not isinstance(draw, Mapping) or not draw.get("selected_id"):
+                    # Published runoff without draw — complete draw now.
+                    self._authorize_uk_terminal_name_vote_deadlock(
+                        tie_policy=tie_policy,
+                        deadlock_index=2,
+                        expected=TerminalTieResolutionKind.DETERMINISTIC_DRAW,
+                    )
+                    draw = self._finale_draw(
+                        number, initial, runoff, list(runoff_leaders)
+                    )
+                    runoff["draw"] = draw
+                banished_id = draw["selected_id"]
+
+        self._apply_finale_banishment(banished_id)
+
     async def _run_final_firepit_async(self) -> Role:
-        """Consume B6a and deterministically resolve the complete UK S3 finale."""
+        """Consume B6a (or resume ACTIVE) and resolve the UK S3 finale."""
         state = self.game_state
         transition = state.no_murder_final_transition
         finale_contract = load_ruleset("uk_s3")["finale"]
@@ -2681,41 +3292,52 @@ class GameEngineAsync:
         assert tie_policy is not None
         minimum_roster = finale_contract["minimum_roster"]
         target_roster = finale_contract["target_roster"]
-        if state.finale.status is not FinaleStatus.NOT_STARTED:
-            raise ValueError("Final-firepit transition was already consumed")
-        roster = sorted(player.id for player in state.alive_players)
-        if (
-            not transition.active
-            or state.phase is not GamePhase.FINAL_FIREPIT
-            or not isinstance(transition.entry_day, int)
-            or transition.entry_day != state.day
-            or transition.surviving_roster_ids != roster
-            or transition.observed_roster_ids != roster
-            or transition.target_roster != target_roster
-            or transition.target_match != (len(roster) == target_roster)
-            or not isinstance(transition.transition_reason, str)
-            or not transition.transition_reason
-            or transition.winner is not None
-            or not minimum_roster <= len(roster) <= target_roster
-        ):
-            raise ValueError("A valid active B6a final transition is required")
 
-        state.finale = FinaleState(
-            status=FinaleStatus.ACTIVE,
-            entry_day=state.day,
-            initial_roster_ids=roster,
-        )
-        transition.active = False
-        state.add_event(
-            "FINALE_STARTED",
-            GamePhase.FINAL_FIREPIT.value,
-            data={"entry_day": state.day, "initial_roster_ids": roster},
-            narrative="The final firepit began.",
-        )
-        self._emit_event(
-            EventType.FINALE_STARTED,
-            {"entry_day": state.day, "initial_roster_ids": roster},
-        )
+        if state.finale.status is FinaleStatus.ENDED:
+            return self._ensure_finale_ended_published()
+
+        if state.finale.status is FinaleStatus.NOT_STARTED:
+            roster = sorted(player.id for player in state.alive_players)
+            if (
+                not transition.active
+                or state.phase is not GamePhase.FINAL_FIREPIT
+                or not isinstance(transition.entry_day, int)
+                or transition.entry_day != state.day
+                or transition.surviving_roster_ids != roster
+                or transition.observed_roster_ids != roster
+                or transition.target_roster != target_roster
+                or transition.target_match != (len(roster) == target_roster)
+                or not isinstance(transition.transition_reason, str)
+                or not transition.transition_reason
+                or transition.winner is not None
+                or not minimum_roster <= len(roster) <= target_roster
+            ):
+                raise ValueError("A valid active B6a final transition is required")
+
+            state.finale = FinaleState(
+                status=FinaleStatus.ACTIVE,
+                entry_day=state.day,
+                initial_roster_ids=roster,
+                b6a_consumed=True,
+                started_emitted=False,
+            )
+            transition.active = False
+            self._emit_finale_started_once(roster)
+        elif state.finale.status is FinaleStatus.ACTIVE:
+            self._validate_active_finale_resume(
+                minimum_roster=minimum_roster, target_roster=target_roster
+            )
+            for banished_id in state.finale.banished_player_ids:
+                banished = state.get_player(banished_id)
+                if banished is None:
+                    raise ValueError("Persisted finale banishment references unknown player")
+                self._ensure_finalist_banishment_published(banished)
+            self._emit_finale_started_once(list(state.finale.initial_roster_ids))
+        else:
+            raise ValueError(
+                f"Final-firepit cannot resume from status {state.finale.status!r}"
+            )
+
         try:
             while state.finale.status is FinaleStatus.ACTIVE:
                 living = sorted(state.alive_players, key=lambda player: player.id)
@@ -2726,103 +3348,62 @@ class GameEngineAsync:
                         "Finale living roster escaped authoritative bounds"
                     )
 
-                state.finale.round_number += 1
-                number = state.finale.round_number
+                # Resume incomplete unanimous-end terminate if needed.
+                if state.finale.decision_rounds:
+                    last = state.finale.decision_rounds[-1]
+                    self._ensure_finale_decision_published(last)
+                    if self._decision_round_is_unanimous_end(last):
+                        return self._terminate_finale("unanimous_end")
+                    rn = int(last["finale_round"])
+                    banished_for_round = len(
+                        [
+                            pid
+                            for pid in state.finale.banished_player_ids
+                            # banished count should match completed non-end rounds
+                        ]
+                    )
+                    completed_non_end = sum(
+                        1
+                        for record in state.finale.decision_rounds
+                        if not self._decision_round_is_unanimous_end(record)
+                    )
+                    if banished_for_round < completed_non_end:
+                        # Living ids for that historical round = initial - prior banished
+                        prior = completed_non_end - 1
+                        prior_banished = state.finale.banished_player_ids[:prior]
+                        living_ids = sorted(
+                            set(state.finale.initial_roster_ids).difference(
+                                prior_banished
+                            )
+                        )
+                        await self._resolve_finale_banishment_for_round(
+                            number=rn,
+                            living_ids=living_ids,
+                            tie_policy=tie_policy,
+                        )
+                        continue
+
+                # Fresh decision round: collect fully before any commit.
+                number = len(state.finale.decision_rounds) + 1
                 decisions = [
                     await self._request_finale_decision(player, number)
                     for player in living
                 ]
-                # Commit complete vector, then pure-policy aggregate before publication.
                 actor_ids = [player.id for player in living]
                 policy_choices = self._map_finale_decisions_to_vote_or_end(decisions)
                 vote_or_end = resolve_vote_or_end(
                     actor_ids=actor_ids,
                     choices=policy_choices,
                 )
-                decision_record = {
-                    "day": state.day,
-                    "finale_round": number,
-                    "stable_round_id": f"finale-day-{state.day}-round-{number}-decision",
-                    "eligible_voter_ids": [player.id for player in living],
-                    "allowed_options": ["end", "banish"],
-                    "decisions": decisions,
-                }
-                state.finale.decision_rounds.append(decision_record)
-                state.add_event(
-                    "FINALE_DECISION_ROUND_PUBLISHED",
-                    GamePhase.FINAL_FIREPIT.value,
-                    data={"decision_round": copy.deepcopy(decision_record)},
-                    narrative="The final-firepit End/Banish decisions were published.",
-                )
-                self._emit_event(
-                    EventType.FINALE_DECISION_ROUND_PUBLISHED,
-                    {"decision_round": copy.deepcopy(decision_record)},
-                )
+                self._commit_finale_decision_round(number, living, decisions)
                 if vote_or_end.ends:
                     return self._terminate_finale("unanimous_end")
 
                 living_ids = [player.id for player in living]
-                initial = await self._collect_finale_ballot(
-                    number, "initial", living_ids, living_ids
-                )
-                if not initial["highest_tied_ids"]:
-                    raise ValueError("Finale initial ballot produced no leader")
-                self._publish_finale_ballot(initial)
-                leaders = initial["highest_tied_ids"]
-                if len(leaders) == 1:
-                    banished_id = leaders[0]
-                else:
-                    self._authorize_uk_terminal_name_vote_deadlock(
-                        tie_policy=tie_policy,
-                        deadlock_index=1,
-                        expected=TerminalTieResolutionKind.RUNOFF_TIED_TARGETS,
-                    )
-                    runoff_voters = sorted(set(living_ids).difference(leaders))
-                    runoff = await self._collect_finale_ballot(
-                        number, "runoff", runoff_voters, leaders
-                    )
-                    runoff_leaders = runoff["highest_tied_ids"] or list(leaders)
-                    if len(runoff_leaders) == 1:
-                        banished_id = runoff_leaders[0]
-                    else:
-                        self._authorize_uk_terminal_name_vote_deadlock(
-                            tie_policy=tie_policy,
-                            deadlock_index=2,
-                            expected=TerminalTieResolutionKind.DETERMINISTIC_DRAW,
-                        )
-                        draw = self._finale_draw(
-                            number, initial, runoff, runoff_leaders
-                        )
-                        runoff["draw"] = draw
-                        banished_id = draw["selected_id"]
-                    self._publish_finale_ballot(runoff)
-
-                banished = state.get_player(banished_id)
-                if banished is None or not banished.alive:
-                    raise ValueError("Finale selected an ineligible banishment")
-                # Mutation occurs only after every applicable public ballot record.
-                banished.alive = False
-                state.banished_players.append(banished.name)
-                state.finale.banished_player_ids.append(banished.id)
-                state.finale.banished_true_roles[banished.id] = banished.role.value
-                state.add_event(
-                    "FINALIST_BANISHED",
-                    GamePhase.FINAL_FIREPIT.value,
-                    target=banished.id,
-                    data={
-                        "player_id": banished.id,
-                        "player_name": banished.name,
-                        "role_revealed": False,
-                    },
-                    narrative=f"{banished.name} was banished without a role reveal.",
-                )
-                self._emit_event(
-                    EventType.FINALIST_BANISHED,
-                    {
-                        "player_id": banished.id,
-                        "player_name": banished.name,
-                        "role_revealed": False,
-                    },
+                await self._resolve_finale_banishment_for_round(
+                    number=number,
+                    living_ids=living_ids,
+                    tie_policy=tie_policy,
                 )
             raise ValueError("Finale exited without a valid terminal condition")
         finally:

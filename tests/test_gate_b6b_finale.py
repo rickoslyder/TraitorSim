@@ -137,7 +137,7 @@ def install_action(
 
 @pytest.mark.parametrize("count", [2, 3, 4])
 @pytest.mark.asyncio
-async def test_entry_rosters_and_duplicate_entry(count):
+async def test_entry_rosters_and_ended_reentry_is_idempotent(count):
     state = make_state(count)
     engine = make_engine(state)
     if count == 2:
@@ -149,9 +149,11 @@ async def test_entry_rosters_and_duplicate_entry(count):
     else:
         for agent in engine.player_agents.values():
             agent.decisions = [{"decision": "end", "explanation": "I vote to end."}]
-        await engine._run_final_firepit_async()
-    with pytest.raises(ValueError, match="already|consumed"):
-        await engine._run_final_firepit_async()
+        winner = await engine._run_final_firepit_async()
+    before = deepcopy(state.to_export_dict()["finale"])
+    resumed = await engine._run_final_firepit_async()
+    assert resumed is winner
+    assert state.to_export_dict()["finale"] == before
 
 
 @pytest.mark.asyncio
@@ -289,6 +291,59 @@ async def test_tie_runoff_constraints_publication_order_and_draw():
     assert all(
         call[4] and call[4][-1]["subround"] == "initial" for call in runoff_calls
     )
+
+
+@pytest.mark.asyncio
+async def test_published_runoff_without_draw_rejects_instead_of_mutating_after_publication(
+    monkeypatch,
+):
+    state = make_state()
+    scripts = {
+        "p0": {
+            "decisions": [{"decision": "banish", "explanation": "Banish."}],
+            "ballots": [{"target_player_id": "p1", "explanation": "One."}],
+        },
+        "p1": {
+            "decisions": [{"decision": "banish", "explanation": "Banish."}],
+            "ballots": [{"target_player_id": "p0", "explanation": "Zero."}],
+        },
+        "p2": {
+            "decisions": [{"decision": "banish", "explanation": "Banish."}],
+            "ballots": [
+                {"target_player_id": "p1", "explanation": "One."},
+                {"target_player_id": "p0", "explanation": "Zero."},
+            ],
+        },
+        "p3": {
+            "decisions": [{"decision": "banish", "explanation": "Banish."}],
+            "ballots": [
+                {"target_player_id": "p0", "explanation": "Zero."},
+                {"target_player_id": "p1", "explanation": "One."},
+            ],
+        },
+    }
+    engine = make_engine(state, scripts)
+    real_apply = engine._apply_finale_banishment
+
+    def pause_before_liveness(_banished_id):
+        raise RuntimeError("pause after published runoff")
+
+    monkeypatch.setattr(engine, "_apply_finale_banishment", pause_before_liveness)
+    with pytest.raises(RuntimeError, match="pause after published runoff"):
+        await engine._run_final_firepit_async()
+
+    runoff = state.finale.banishment_rounds[1]
+    assert runoff["publication_complete"] is True
+    assert runoff["draw"] is not None
+    runoff["draw"] = None
+    event_count = len(state.events)
+    monkeypatch.setattr(engine, "_apply_finale_banishment", real_apply)
+
+    with pytest.raises(ValueError, match="resume state"):
+        await engine._run_final_firepit_async()
+    assert runoff["draw"] is None
+    assert len(state.events) == event_count
+    assert all(player.alive for player in state.players)
 
 
 @pytest.mark.asyncio

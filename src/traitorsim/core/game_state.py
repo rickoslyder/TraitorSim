@@ -180,6 +180,11 @@ class FinaleState:
     terminal_condition: Optional[str] = None
     winner: Optional[Role] = None
     unresolved_reason: Optional[str] = None
+    # Durable resume flags (not ephemeral capabilities).
+    started_emitted: bool = False
+    b6a_consumed: bool = False
+    ended_emitted: bool = False
+    banished_emitted_ids: List[str] = field(default_factory=list)
     # Deliberately omitted from to_dict(): this is an ephemeral host capability.
     active_action_authority: Optional[FinaleActionAuthority] = field(
         default=None, repr=False, compare=False
@@ -191,14 +196,174 @@ class FinaleState:
             "entry_day": self.entry_day,
             "initial_roster_ids": list(self.initial_roster_ids),
             "round_number": self.round_number,
-            "decision_rounds": list(self.decision_rounds),
-            "banishment_rounds": list(self.banishment_rounds),
+            "decision_rounds": [dict(item) for item in self.decision_rounds],
+            "banishment_rounds": [dict(item) for item in self.banishment_rounds],
             "banished_player_ids": list(self.banished_player_ids),
             "banished_true_roles": dict(self.banished_true_roles),
             "terminal_condition": self.terminal_condition,
             "winner": self.winner.value if self.winner is not None else None,
             "unresolved_reason": self.unresolved_reason,
+            "started_emitted": bool(self.started_emitted),
+            "b6a_consumed": bool(self.b6a_consumed),
+            "ended_emitted": bool(self.ended_emitted),
+            "banished_emitted_ids": list(self.banished_emitted_ids),
         }
+
+    @classmethod
+    def from_dict(cls, data: object) -> "FinaleState":
+        """Strict restore of durable finale authority (no ephemeral capabilities)."""
+        if not isinstance(data, dict):
+            raise ValueError("finale payload must be an object")
+        for field_name in ("started_emitted", "b6a_consumed", "ended_emitted"):
+            value = data.get(field_name, False)
+            if type(value) is not bool:
+                raise ValueError(f"finale {field_name} must be a boolean")
+        emitted_ids = data.get("banished_emitted_ids", [])
+        if not isinstance(emitted_ids, list) or not all(
+            isinstance(item, str) and item for item in emitted_ids
+        ):
+            raise ValueError("finale banished_emitted_ids must be a string array")
+        if len(emitted_ids) != len(set(emitted_ids)):
+            raise ValueError("finale banished_emitted_ids must be unique")
+        status_raw = data.get("status", FinaleStatus.NOT_STARTED.value)
+        try:
+            status = FinaleStatus(status_raw)
+        except ValueError as exc:
+            raise ValueError(f"invalid finale status: {status_raw!r}") from exc
+        winner_raw = data.get("winner")
+        winner: Optional[Role] = None
+        if winner_raw is not None:
+            if not isinstance(winner_raw, str):
+                raise ValueError("finale winner must be a role string or null")
+            try:
+                winner = Role(winner_raw.lower())
+            except ValueError as exc:
+                raise ValueError(f"invalid finale winner: {winner_raw!r}") from exc
+        entry_day = data.get("entry_day")
+        if entry_day is not None and (type(entry_day) is not int or entry_day < 1):
+            raise ValueError("finale entry_day must be a positive integer or null")
+        round_number = data.get("round_number", 0)
+        if type(round_number) is not int or round_number < 0:
+            raise ValueError("finale round_number must be a non-negative integer")
+        initial = data.get("initial_roster_ids") or []
+        decisions = data.get("decision_rounds") or []
+        ballots = data.get("banishment_rounds") or []
+        banished = data.get("banished_player_ids") or []
+        roles = data.get("banished_true_roles") or {}
+        if not isinstance(initial, list) or not all(
+            isinstance(x, str) and x for x in initial
+        ):
+            raise ValueError("finale initial_roster_ids must be a string array")
+        if not isinstance(decisions, list) or not all(
+            isinstance(x, dict) for x in decisions
+        ):
+            raise ValueError("finale decision_rounds must be an object array")
+        if not isinstance(ballots, list) or not all(isinstance(x, dict) for x in ballots):
+            raise ValueError("finale banishment_rounds must be an object array")
+        for record in [*decisions, *ballots]:
+            marker = record.get("publication_complete", False)
+            if type(marker) is not bool:
+                raise ValueError("finale round publication_complete must be a boolean")
+        if not isinstance(banished, list) or not all(
+            isinstance(x, str) and x for x in banished
+        ):
+            raise ValueError("finale banished_player_ids must be a string array")
+        allowed_roles = {role.value for role in Role}
+        if not isinstance(roles, dict) or not all(
+            isinstance(k, str)
+            and isinstance(v, str)
+            and v in allowed_roles
+            for k, v in roles.items()
+        ):
+            raise ValueError(
+                "finale banished_true_roles must map IDs to valid role values"
+            )
+
+        terminal_condition = data.get("terminal_condition")
+        unresolved_reason = data.get("unresolved_reason")
+        for field_name, value in (
+            ("terminal_condition", terminal_condition),
+            ("unresolved_reason", unresolved_reason),
+        ):
+            if value is not None and (not isinstance(value, str) or not value):
+                raise ValueError(f"finale {field_name} must be a non-empty string or null")
+        if len(initial) != len(set(initial)) or len(banished) != len(set(banished)):
+            raise ValueError("finale player ID arrays must be unique")
+        if not set(emitted_ids).issubset(set(banished)):
+            raise ValueError("finale banished_emitted_ids must reference banished players")
+
+        started_emitted = data.get("started_emitted", False)
+        b6a_consumed = data.get("b6a_consumed", False)
+        ended_emitted = data.get("ended_emitted", False)
+        has_round_authority = bool(
+            initial
+            or decisions
+            or ballots
+            or banished
+            or roles
+            or emitted_ids
+            or round_number
+        )
+        invalid_combination = False
+        if status is FinaleStatus.NOT_STARTED:
+            invalid_combination = bool(
+                entry_day is not None
+                or has_round_authority
+                or terminal_condition is not None
+                or winner is not None
+                or unresolved_reason is not None
+                or started_emitted
+                or b6a_consumed
+                or ended_emitted
+            )
+        elif status is FinaleStatus.ACTIVE:
+            invalid_combination = bool(
+                entry_day is None
+                or not initial
+                or not b6a_consumed
+                or terminal_condition is not None
+                or winner is not None
+                or unresolved_reason is not None
+                or ended_emitted
+            )
+        elif status is FinaleStatus.ENDED:
+            invalid_combination = bool(
+                entry_day is None
+                or not initial
+                or not started_emitted
+                or not b6a_consumed
+                or terminal_condition
+                not in {"unanimous_end", "minimum_roster_reached"}
+                or winner is None
+                or unresolved_reason is not None
+            )
+        elif status is FinaleStatus.UNRESOLVED:
+            invalid_combination = bool(
+                terminal_condition is not None
+                or winner is not None
+                or unresolved_reason is None
+                or ended_emitted
+            )
+        if invalid_combination:
+            raise ValueError("finale authority combination is inconsistent")
+
+        return cls(
+            status=status,
+            entry_day=entry_day,
+            initial_roster_ids=list(initial),
+            round_number=round_number,
+            decision_rounds=[dict(item) for item in decisions],
+            banishment_rounds=[dict(item) for item in ballots],
+            banished_player_ids=list(banished),
+            banished_true_roles=dict(roles),
+            terminal_condition=terminal_condition,
+            winner=winner,
+            unresolved_reason=unresolved_reason,
+            started_emitted=data.get("started_emitted", False),
+            b6a_consumed=data.get("b6a_consumed", False),
+            ended_emitted=data.get("ended_emitted", False),
+            banished_emitted_ids=list(emitted_ids),
+        )
 
 
 @dataclass
@@ -468,6 +633,10 @@ class GameState:
     # Authoritative lifecycle cursor (JSON-safe dict). Not a full GameState
     # snapshot — only the phase-graph resumption boundary.
     phase_cursor: Optional[Dict[str, Any]] = None
+    # Persisted GAME_END / terminal publication microstate (not engine-private).
+    lifecycle_result: Optional[str] = None
+    game_end_announcement_completed: bool = False
+    game_ended_published: bool = False
 
     players: List[Player] = field(default_factory=list)
     trust_matrix: Optional[TrustMatrix] = None
@@ -1183,6 +1352,11 @@ class GameState:
             ),
             "prize_pot": self.prize_pot,
             "phase_cursor": self.export_phase_cursor(),
+            "lifecycle_result": self.lifecycle_result,
+            "game_end_announcement_completed": bool(
+                self.game_end_announcement_completed
+            ),
+            "game_ended_published": bool(self.game_ended_published),
             "players": {
                 p.id: {
                     "id": p.id,
@@ -1282,3 +1456,31 @@ class GameState:
 
         # to_dict() rebuilds nested lists so callers cannot alias authoritative state.
         return cursor_from_mapping(self.phase_cursor).to_dict()
+
+    def restore_lifecycle_authority(
+        self,
+        *,
+        lifecycle_result: object,
+        game_end_announcement_completed: object,
+        game_ended_published: object,
+    ) -> None:
+        """Strictly install persisted GAME_END publication authority."""
+        if lifecycle_result not in {None, "FAITHFUL", "TRAITOR", "UNRESOLVED"}:
+            raise ValueError("lifecycle_result must be null or an authoritative result")
+        if type(game_end_announcement_completed) is not bool:
+            raise ValueError("game_end_announcement_completed must be a boolean")
+        if type(game_ended_published) is not bool:
+            raise ValueError("game_ended_published must be a boolean")
+        if game_ended_published and not game_end_announcement_completed:
+            raise ValueError("published GAME_END requires completed announcement")
+        if game_end_announcement_completed and lifecycle_result not in {
+            "FAITHFUL",
+            "TRAITOR",
+        }:
+            raise ValueError("completed GAME_END announcement requires a winner result")
+        normalized_result: Optional[str] = (
+            lifecycle_result if isinstance(lifecycle_result, str) else None
+        )
+        self.lifecycle_result = normalized_result
+        self.game_end_announcement_completed = game_end_announcement_completed
+        self.game_ended_published = game_ended_published

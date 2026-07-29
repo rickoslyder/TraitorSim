@@ -206,24 +206,20 @@ def _ready_step_matches(day: int, next_node: str, completed: int) -> bool:
 
 
 def _game_end_ready_step_counts(day: int) -> FrozenSet[int]:
-    """Possible completed_step_count values when READY at GAME_END on ``day``."""
+    """Possible completed_step_count values when READY at GAME_END on ``day``.
+
+    Authoritative terminalization is FINAL_FIREPIT → GAME_END only (plus the
+    separate MAX_DAYS_UNRESOLVED path). Early breakfast/round-table/turret
+    arithmetic winners are non-canon and must not appear here.
+    """
     counts: set[int] = set()
     if day == 1:
-        # After day-1 TURRET win: steps become OPENING_LEN (3).
-        counts.add(OPENING_LEN)
-        # After FINAL_FIREPIT from opening no-murder (ready at 2 -> complete): 3.
+        # After FINAL_FIREPIT from opening no-murder (ready at steps=2 → complete): 3.
         counts.add(3)
-        # After FINAL_FIREPIT is the only other day-1 path; same step 3.
         return frozenset(counts)
 
     base = _steps_at_day_start(day)
-    # After BREAKFAST win: breakfast is idx 1; completing -> base+2.
-    counts.add(base + 2)
-    # After ROUND_TABLE win: RT idx 4; completing -> base+5.
-    counts.add(base + 5)
-    # After TURRET win: turret idx 5; completing -> base+6.
-    counts.add(base + 6)
-    # After FINAL_FIREPIT (entered at base+5): completing -> base+6.
+    # After FINAL_FIREPIT (entered at base+5 after ROUND_TABLE+no-murder): base+6.
     counts.add(base + 6)
     return frozenset(counts)
 
@@ -498,8 +494,6 @@ def advance_cursor(
         return _ready(PhaseNode.TURRET.value)
 
     if node == PhaseNode.BREAKFAST.value:
-        if has_winner:
-            return _ready(PhaseNode.GAME_END.value)
         return _ready(PhaseNode.MISSION.value)
 
     if node == PhaseNode.MISSION.value:
@@ -511,13 +505,9 @@ def advance_cursor(
     if node == PhaseNode.ROUND_TABLE.value:
         if no_murder_final_active:
             return _ready(PhaseNode.FINAL_FIREPIT.value)
-        if has_winner:
-            return _ready(PhaseNode.GAME_END.value)
         return _ready(PhaseNode.TURRET.value)
 
     if node == PhaseNode.TURRET.value:
-        if has_winner:
-            return _ready(PhaseNode.GAME_END.value)
         next_day = day + 1
         if next_day > max_days:
             return _ready(PhaseNode.MAX_DAYS_UNRESOLVED.value, day_value=day)
