@@ -83,6 +83,15 @@ class TestWavFixtures:
         assert abs(info.duration_ms - 500) < 1.0
         assert len(wav) > 44
 
+    def test_accepts_fish_streaming_wav_sentinel_sizes(self):
+        wav = bytearray(build_silent_wav(duration_ms=500, sample_rate=44100))
+        # Observed from the live Fish S2.1 Pro HTTP response on 2026-07-29.
+        wav[4:8] = (0xFFFFFF24).to_bytes(4, "little")
+        wav[40:44] = (0xFFFFFF00).to_bytes(4, "little")
+        info = parse_wav(wav)
+        assert info.data_byte_length == len(wav) - 44
+        assert abs(info.duration_ms - 500) < 1.0
+
     def test_rejects_empty_and_non_wav(self):
         with pytest.raises(ValueError):
             parse_wav(b"")

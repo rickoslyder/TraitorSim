@@ -53,8 +53,18 @@ def parse_wav(data: BytesLike) -> WavInfo:
 
     while offset + 8 <= len(buf):
         chunk_id = buf[offset : offset + 4]
-        size = _read_u32_le(buf, offset + 4)
+        declared_size = _read_u32_le(buf, offset + 4)
         data_start = offset + 8
+        # Fish streams WAV before the final length is known. Its live HTTP
+        # responses use a near-U32-max data size (currently 0xffffff00), a
+        # common streaming-WAV sentinel. Admit it only for the terminal data
+        # chunk and derive the true length from the completed response body.
+        streaming_data = (
+            chunk_id == b"data"
+            and declared_size >= 0xFFFF0000
+            and data_start + declared_size > len(buf)
+        )
+        size = len(buf) - data_start if streaming_data else declared_size
         if data_start + size > len(buf):
             raise ValueError(f"WAV chunk {chunk_id!r} overruns buffer")
 
@@ -73,6 +83,8 @@ def parse_wav(data: BytesLike) -> WavInfo:
         elif chunk_id == b"data":
             data_byte_length = size
             saw_data = True
+            if streaming_data:
+                break
 
         # Chunks are word-aligned.
         offset = data_start + size + (size % 2)
