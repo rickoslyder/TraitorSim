@@ -241,14 +241,27 @@ python -m src.traitorsim.voice.fish_roundtable_demo \
 
 Sidecar schema version `1.0.0` includes `mouth_cues[{start_ms,end_ms,value,preston_blair}]`
 where `value` is canonical Rhubarb A–H/X and `preston_blair` is the standard
-alias (MBP, etc, E, AI, O, U, FV, L, rest). Map these through a **project
-DataTable / control-rig profile** — this repo does not invent MetaHuman curve
-names. Rhubarb is invoked with extended shapes `GHX`. The sidecar also carries
-source/normalized audio path+sha256+duration, aligner name/version/recognizer,
-speaker, language, and `source_index`. Serialized artifact paths are relative:
-sidecar audio paths use `path_base: sidecar_dir`, while manifest lip-sync paths
-use `path_base: manifest_dir`, so a generated package can move to the Unreal
-host without retaining Linux absolute paths.
+alias (MBP, etc, E, AI, O, U, FV, L, rest). Generic/non-MetaHuman consumers
+should map these through a **project DataTable / control-rig profile**; this repo
+does not invent curve names. For MetaHumans, use Epic's offline audio-driven
+MetaHuman Animator solver over the final normalized WAV instead of translating
+Rhubarb shapes into undocumented controls. Rhubarb is invoked with extended
+shapes `GHX`. The sidecar also carries source/normalized audio
+path+sha256+duration, aligner name/version/recognizer, speaker, language, and
+`source_index`. Serialized artifact paths are relative: sidecar audio paths use
+`path_base: sidecar_dir`, while manifest lip-sync paths use
+`path_base: manifest_dir`, so a generated package can move to the Unreal host
+without retaining Linux absolute paths.
+
+The distinct-cast package was exercised in the downstream TraitorSim3D project
+with UE **5.8.1** and the installed `MetaHumanAnimator` plugin. Epic's
+Speech2Face solver produced and independently read back three mouth-only,
+head-disabled facial `AnimSequence` assets under
+`/Game/TraitorSim/Generated/FishAudio/DistinctCast20260729` alongside their
+`SoundWave` and `MetaHumanPerformance` assets. The receipt binds the package
+manifest hash and all source sidecar/audio hashes; a second import returned
+idempotent success with byte-identical `.uasset` files. This proves editor-time
+asset generation, not Sequencer/runtime playback wiring or visual quality.
 
 **Eval voice registry (technical evaluation only)**
 
