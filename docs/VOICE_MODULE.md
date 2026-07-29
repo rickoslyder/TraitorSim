@@ -211,6 +211,51 @@ Content-addressed WAV under `--out-dir` / `out_dir`. Cache key binds
 provider/model/voice/text/config. Word timings are **estimated** across true
 RIFF duration (Fish does not return timestamps).
 
+**Optional post-TTS lip-sync (provider-neutral Rhubarb)**
+
+Fish (and any other TTS) does **not** supply mouth timestamps. After a real
+WAV render, the demo can optionally align public untagged dialogue text to
+audio with local Rhubarb Lip Sync and emit a secret-free UE sidecar:
+
+```bash
+export RHUBARB_BIN=/path/to/rhubarb   # or pass --rhubarb-bin
+python -m src.traitorsim.voice.fish_roundtable_demo \
+  --voice narrator=<id> --voice alice=<id> --voice bob=<id> \
+  --out-dir ./fish-roundtable-out \
+  --lipsync --lipsync-timeout-s 120 --lipsync-language en
+```
+
+- Module: `traitorsim.voice.lipsync` (`RhubarbAligner`, `normalize_wav_for_alignment`).
+- Normalizes Fish streaming-sentinel WAVs to ordinary PCM S16LE/44.1 kHz/mono
+  without mutating the source asset (Rhubarb 1.14 cannot open raw sentinels).
+- Dialogue reaches Rhubarb only via Linux anonymous memfd (`/proc/self/fd/N` +
+  `pass_fds`); no durable plaintext dialog file. Sidecar stores `text_sha256`
+  only — never raw dialogue or credentials.
+- Recognizer: `pocketSphinx` for `en*`, else `phonetic` (Rhubarb limitation).
+- `timing_provenance` on the sidecar is `audio_aligned` (distinct from Fish
+  asset word timings, which remain `estimated`).
+- Dry-run + `--lipsync` never claims alignment and writes no fake sidecar.
+- Not wired into default Episode/HITL paths.
+
+**UE consumer contract**
+
+Sidecar schema version `1.0.0` includes `mouth_cues[{start_ms,end_ms,value,preston_blair}]`
+where `value` is canonical Rhubarb A–H/X and `preston_blair` is the standard
+alias (MBP, etc, E, AI, O, U, FV, L, rest). Map these through a **project
+DataTable / control-rig profile** — this repo does not invent MetaHuman curve
+names. Rhubarb is invoked with extended shapes `GHX`. The sidecar also carries
+source/normalized audio path+sha256+duration, aligner name/version/recognizer,
+speaker, language, and `source_index`. Serialized artifact paths are relative:
+sidecar audio paths use `path_base: sidecar_dir`, while manifest lip-sync paths
+use `path_base: manifest_dir`, so a generated package can move to the Unreal
+host without retaining Linux absolute paths.
+
+**Eval voice registry (technical evaluation only)**
+
+`src/traitorsim/voice/fish_eval_voices.json` records three public Fish reference
+IDs proven in a live smoke (`technical_evaluation_only=true`,
+`voice_consent_and_commercial_rights_confirmed=false`). Not production defaults.
+
 ---
 
 ## Episode Mode

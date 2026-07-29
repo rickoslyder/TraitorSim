@@ -11,8 +11,9 @@
 | **Dry-Run Mode** | ✓ Yes (auto if no key) | ✓ Yes | ✓ Explicit only (fail-closed otherwise) |
 | **Usage Tracking** | ✓ Yes | ✓ Yes | Asset manifest / latency only |
 | **Word timings** | Provider-dependent | ✓ Yes | Estimated over true WAV duration |
+| **Mouth / lip-sync** | Optional post-TTS Rhubarb (shared) | N/A | Optional post-TTS Rhubarb (`lipsync.py`); not provider timestamps |
 | **Authoritative?** | Primary TTS path | Primary STT path | **Non-authoritative** projection |
-| **File** | `elevenlabs_client.py` | `deepgram_client.py` | `fish_audio_client.py` + `tts_boundary.py` |
+| **File** | `elevenlabs_client.py` | `deepgram_client.py` | `fish_audio_client.py` + `tts_boundary.py` + `lipsync.py` |
 
 ## Common Patterns
 
@@ -37,7 +38,9 @@ ElevenLabs call sites. Existing ElevenLabs public imports are unchanged.
 - Body defaults: `text`, `reference_id` (voice id), `format=wav`, `sample_rate=44100`, `normalize=true`, `latency=balanced`
 - Free tier: no TTFA/DPA/SLA. Its data-processing terms are not clear enough for sensitive inputs; assume requests may be retained or used unless Fish confirms otherwise. Do not send secrets/private/Meta/gbrain content.
 - CLI: `python -m src.traitorsim.voice.fish_roundtable_demo --voice speaker=ref_id ... --out-dir DIR`
+- Optional lip-sync: `--lipsync` + `--rhubarb-bin` / `RHUBARB_BIN` (postprocessor; Fish still has no timestamps)
 - Live call deferred until `FISH_API_KEY` + consented reference IDs are present
+- Eval voice registry (not production defaults): `src/traitorsim/voice/fish_eval_voices.json`
 
 ## Example Usage Together
 

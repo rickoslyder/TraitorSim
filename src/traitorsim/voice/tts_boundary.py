@@ -31,10 +31,12 @@ BytesLike = Union[bytes, bytearray, memoryview]
 
 
 class TimingProvenance(str, Enum):
-    """How word timings were obtained."""
+    """How word timings / mouth cues were obtained."""
 
     PROVIDER = "provider"
     ESTIMATED = "estimated"
+    # Post-TTS audio alignment (e.g. Rhubarb). Not provider-supplied timestamps.
+    AUDIO_ALIGNED = "audio_aligned"
 
 
 class VoiceErrorClassification(str, Enum):

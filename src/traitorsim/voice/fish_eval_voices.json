@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-07-29",
+  "technical_evaluation_only": true,
+  "voice_consent_and_commercial_rights_confirmed": false,
+  "production_default": false,
+  "notes": "Public Fish voice reference IDs used only for technical evaluation of the Round Table demo. Do not treat as production defaults. Commercial rights and likeness consent are NOT confirmed.",
+  "voices": [
+    {
+      "role": "narrator",
+      "display_name": "DEEP STORY",
+      "reference_id": "fd176117735446968cca7911ee4da42b",
+      "provider": "fish-audio"
+    },
+    {
+      "role": "alice",
+      "display_name": "Female Voice",
+      "reference_id": "2a9605eeafe84974b5b20628d42c0060",
+      "provider": "fish-audio"
+    },
+    {
+      "role": "bob",
+      "display_name": "Lively Young Male",
+      "reference_id": "3d208bc3930245468ff4f69d346d7618",
+      "provider": "fish-audio"
+    }
+  ]
+}
