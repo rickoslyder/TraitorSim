@@ -7,7 +7,19 @@ from importlib import resources
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
+from .phase_graph import PhaseGraphError, validate_phase_graph_policy
+from .terminal_policies import (
+    LayoutId,
+    RoleRevealMode,
+    TerminalFamily,
+    TerminalPolicyError,
+    TerminalTieKind,
+    get_admitted_terminal_policy_pack,
+)
+
 Ruleset = Mapping[str, Any]
+
+_UK_S3_TERMINAL_POLICY_PACK_ID = "uk_s3_vote_or_end"
 
 _EXPECTED_IDENTITY = {
     "id": "uk_s3",
@@ -28,6 +40,7 @@ _REQUIRED_SECTIONS = (
     "prize",
     "opening",
     "normal_cycle",
+    "phase_graph",
     "round_table",
     "shields",
     "murder",
@@ -84,6 +97,50 @@ def _number(value: Any, name: str) -> int | float:
     if not _is_number(value):
         raise RulesetError(f"{name} must be numeric")
     return value
+
+
+def _validate_uk_s3_terminal_policy_pack_id(pack_id: object) -> None:
+    """Fail closed unless the finale selects the admitted UK S3 terminal pack."""
+    if not isinstance(pack_id, str) or not pack_id:
+        raise RulesetError(
+            "finale terminal policy pack id must be a non-empty string"
+        )
+    if pack_id != _UK_S3_TERMINAL_POLICY_PACK_ID:
+        raise RulesetError(
+            "uk_s3 finale terminal policy pack must be "
+            f"{_UK_S3_TERMINAL_POLICY_PACK_ID!r}"
+        )
+    try:
+        pack = get_admitted_terminal_policy_pack(pack_id)
+    except TerminalPolicyError as error:
+        raise RulesetError(f"unknown or unvalidated terminal policy pack: {pack_id!r}") from error
+    pack.validate()
+    family = pack.family
+    if (
+        family.family is not TerminalFamily.VOTE_OR_END
+        or family.territory != "UK"
+        or family.series != 3
+        or family.validated is not True
+    ):
+        raise RulesetError(
+            "uk_s3 terminal policy pack must be the validated UK S3 vote-or-end family"
+        )
+    if pack.role_reveal.mode is not RoleRevealMode.NONE:
+        raise RulesetError(
+            "uk_s3 terminal policy pack must use terminal role reveal mode none"
+        )
+    if pack.layout.layout_id is not LayoutId.SEATED_FIRE_CIRCLE:
+        raise RulesetError(
+            "uk_s3 terminal policy pack must use seated_fire_circle layout"
+        )
+    if pack.tie is None or pack.tie.kind is not (
+        TerminalTieKind.UK_TIED_TARGET_RUNOFF_THEN_DETERMINISTIC_DRAW
+    ):
+        raise RulesetError(
+            "uk_s3 terminal policy pack must use UK runoff-then-deterministic-draw ties"
+        )
+    if pack.tie.allow_random_loss is not False:
+        raise RulesetError("uk_s3 terminal policy pack cannot allow random loss")
 
 
 def validate_ruleset(contract: object) -> None:
@@ -155,6 +212,11 @@ def validate_ruleset(contract: object) -> None:
         == ("opening", "recruitment_night", "seer_final_transition", "finale"),
         "invalid explicit twist overrides",
     )
+
+    try:
+        validate_phase_graph_policy(contract.get("phase_graph"))
+    except PhaseGraphError as error:
+        raise RulesetError(str(error)) from error
 
     round_table = _section(contract, "round_table")
     reveal = _section(round_table, "reveal")
@@ -346,6 +408,7 @@ def validate_ruleset(contract: object) -> None:
         finale.get("winner_before_valid_end") is None,
         "winner cannot exist before valid End",
     )
+    _validate_uk_s3_terminal_policy_pack_id(finale.get("terminal_policy_pack_id"))
 
     knowledge = _section(contract, "knowledge_views")
     _require(

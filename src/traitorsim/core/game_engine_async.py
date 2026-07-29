@@ -13,7 +13,7 @@ import json
 import math
 import os
 import random
-from typing import Any, List, Dict, Optional, Set, Tuple
+from typing import Any, List, Dict, Mapping, Optional, Set, Tuple
 from collections import Counter
 
 from ..agents.player_agent_sdk import PlayerAgentSDK
@@ -40,6 +40,28 @@ from ..core.game_state import (
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
 from ..core.rulesets import load_ruleset
+from ..core.phase_graph import (
+    CursorStatus,
+    PhaseGraphError,
+    PhaseNode,
+    advance_cursor,
+    cursor_from_mapping,
+    initial_cursor_from_ruleset,
+)
+from ..core.terminal_policies import (
+    LayoutId,
+    RoleRevealMode,
+    TerminalFamily,
+    TerminalPolicyError,
+    TerminalPolicyPack,
+    TerminalTieKind,
+    TerminalTiePolicy,
+    TerminalTieResolutionKind,
+    VoteOrEndChoice,
+    get_admitted_terminal_policy_pack,
+    resolve_terminal_tie_deadlock,
+    resolve_vote_or_end,
+)
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
 from ..events.replay import capture_knowledge_snapshot
@@ -105,6 +127,9 @@ class GameEngineAsync:
 
         # Memory managers
         self.memory_managers: Dict[str, MemoryManager] = {}
+        self._lifecycle_bootstrapped = False
+        self._lifecycle_winner: Optional[Role] = None
+        self._lifecycle_result: Optional[str] = None
 
     def _emit_event(
         self, event_type: EventType, payload: Optional[Dict] = None
@@ -275,20 +300,78 @@ class GameEngineAsync:
             self.game_state.players.append(player)
 
     async def run_game_async(self) -> str:
-        """Run complete game asynchronously.
+        """Run complete game asynchronously via the phase-graph cursor.
 
         Returns:
-            Winner ("FAITHFUL" or "TRAITOR")
+            Winner (\"FAITHFUL\" or \"TRAITOR\") or \"UNRESOLVED\"
         """
+        await self._bootstrap_lifecycle_async()
+        return await self.run_lifecycle_steps_async(max_steps=None)
+
+    async def run_lifecycle_steps_async(
+        self, max_steps: Optional[int] = None
+    ) -> str:
+        """Execute up to ``max_steps`` committed phase-graph nodes.
+
+        Stops after a successful boundary when the step budget is exhausted so
+        tests can checkpoint the cursor and resume without replaying completed
+        nodes. ``max_steps=None`` runs until a terminal cursor status.
+        """
+        if not self._lifecycle_bootstrapped:
+            await self._bootstrap_lifecycle_async()
+
+        if max_steps is not None and (
+            type(max_steps) is not int or isinstance(max_steps, bool) or max_steps < 0
+        ):
+            raise ValueError("max_steps must be a non-negative integer or None")
+
+        steps_run = 0
+        while True:
+            cursor = self._require_ready_or_terminal_cursor()
+            if cursor.status in {
+                CursorStatus.COMPLETED.value,
+                CursorStatus.UNRESOLVED.value,
+                CursorStatus.FAILED.value,
+            }:
+                return self._finalize_lifecycle_result(cursor)
+
+            if max_steps is not None and steps_run >= max_steps:
+                return "IN_PROGRESS"
+
+            await self._execute_lifecycle_node_async(cursor)
+            steps_run += 1
+
+    async def _bootstrap_lifecycle_async(self) -> None:
+        """Session start + initial cursor. Idempotent for resume.
+
+        Fresh engines with a pre-installed non-initial authoritative cursor must
+        not re-announce, re-init players, re-schedule seer, or re-emit
+        SESSION_STARTED. Same-engine resume is gated by ``_lifecycle_bootstrapped``.
+        """
+        if self._lifecycle_bootstrapped:
+            return
+
+        # Resume path: authoritative state already carries a validated cursor.
+        if self.game_state.phase_cursor is not None:
+            restored = self.game_state.restore_phase_cursor(
+                self.game_state.phase_cursor,
+                max_days=self.config.max_days,
+            )
+            self.game_state.day = restored["day"]
+            self._lifecycle_bootstrapped = True
+            return
+
         self.logger.info("=== TraitorSim Game Starting ===")
 
-        # Initialize players
-        self._initialize_players()
+        # Initialize players only when roster is empty (fresh game). Resume
+        # paths keep the already reconstructed authoritative roster.
+        if not self.game_state.players:
+            self._initialize_players()
 
         # Initialization deliberately clears transient mechanics state. Install
         # the sole director-configured Seer authority only after that reset and
         # before any announcement, event, phase, or day execution.
-        if self.config.seer_mission_day is not None:
+        if self.config.seer_mission_day is not None and not self.game_state.seer_directives:
             self.schedule_seer_directive(day=self.config.seer_mission_day)
 
         # Game start announcement
@@ -305,16 +388,12 @@ class GameEngineAsync:
         )
         self.logger.info(f"\n{opening}\n")
 
-        # Main game loop starts with Day 1 containing the first mission/roundtable
-        # (Traitors are selected before this point per show canon; first breakfast
-        # to reveal a murder happens on Day 2).
-        self.game_state.day = 1
-        winner: Optional[Role] = None
-
         if self.event_bus is None and getattr(self.config, "enable_event_log", True):
             session_override = os.environ.get("TRAITORSIM_SESSION_ID")
             self.event_bus = EventBus(session_id=session_override or None)
             self.logger.info(f"Event log session: {self.event_bus.session_id}")
+
+        # SESSION_STARTED is emitted exactly once per fresh bootstrap.
         self._emit_event(
             EventType.SESSION_STARTED,
             {
@@ -327,69 +406,157 @@ class GameEngineAsync:
             },
         )
 
-        while self.game_state.day <= self.config.max_days:
-            self.logger.info(f"\n{'='*60}")
-            self.logger.info(f"DAY {self.game_state.day}")
-            self.logger.info(f"{'='*60}\n")
+        ruleset = load_ruleset("uk_s3")
+        cursor = initial_cursor_from_ruleset(ruleset)
+        self.game_state.phase_cursor = cursor.to_dict()
+        self.game_state.day = cursor.day
 
-            self._emit_event(EventType.DAY_STARTED, {"day": self.game_state.day})
+        self._lifecycle_bootstrapped = True
+        self._lifecycle_winner = None
+        self._lifecycle_result = None
 
-            # In the real format, Day 1 starts with introductions/mission and no
-            # overnight murder to reveal. Breakfast begins on Day 2.
-            if self.game_state.day > 1:
+    def _require_ready_or_terminal_cursor(self):
+        raw = self.game_state.phase_cursor
+        if raw is None:
+            raise PhaseGraphError("lifecycle cursor is missing")
+        return cursor_from_mapping(raw, max_days=self.config.max_days)
+
+    def _store_cursor(self, cursor) -> None:
+        self.game_state.phase_cursor = cursor.to_dict()
+        self.game_state.day = cursor.day
+
+    def _no_murder_final_active(self) -> bool:
+        transition = self.game_state.no_murder_final_transition
+        return bool(getattr(transition, "active", False))
+
+    async def _execute_lifecycle_node_async(self, cursor) -> None:
+        node = cursor.next_node
+        try:
+            if node == PhaseNode.DAY_START.value:
+                await self._run_day_start_async(cursor.day)
+            elif node == PhaseNode.OPENING_MISSION.value:
+                await self._run_mission_phase_async()
+            elif node == PhaseNode.BREAKFAST.value:
                 await self._run_breakfast_phase_async()
+            elif node == PhaseNode.MISSION.value:
+                await self._run_mission_phase_async()
+            elif node == PhaseNode.PUBLIC_SOCIAL_DELIBERATION.value:
+                await self._run_social_phase_async()
+            elif node == PhaseNode.ROUND_TABLE.value:
+                await self._run_roundtable_phase_async()
+            elif node == PhaseNode.TURRET.value:
+                await self._run_turret_phase_async()
+            elif node == PhaseNode.FINAL_FIREPIT.value:
+                finale_winner = await self._run_final_firepit_async()
+                if finale_winner is not None:
+                    self._lifecycle_winner = finale_winner
+            elif node == PhaseNode.MAX_DAYS_UNRESOLVED.value:
+                await self._run_max_days_unresolved_async()
+            elif node == PhaseNode.GAME_END.value:
+                await self._run_game_end_async()
+            else:
+                raise PhaseGraphError(f"no engine handler for node {node!r}")
+        except Exception:
+            # Cursor stays on the failing node (not advanced). No rollback of
+            # in-phase side effects — fail closed at this exact boundary.
+            self._store_cursor(cursor)
+            raise
 
-                winner = self.game_state.check_win_condition()
-                if winner:
-                    break
-
-            await self._run_mission_phase_async()
-
-            await self._run_social_phase_async()
-
-            await self._run_roundtable_phase_async()
-
-            if self.game_state.no_murder_final_transition.active:
-                winner = await self._run_final_firepit_async()
-                break
-            winner = self.game_state.check_win_condition()
-            if winner:
-                break
-
-            await self._run_turret_phase_async()
-
-            # Check win condition
-            winner = self.game_state.check_win_condition()
-            if winner:
-                break
-
-            self.game_state.day += 1
-
-        # Finale
-        winner = self.game_state.check_win_condition() or winner
-        if not winner:
-            self.logger.warning(f"Game reached max days ({self.config.max_days})")
-            self.game_state.mark_finale_unresolved("max_days_without_valid_end")
-            self.game_state.phase = GamePhase.ENDED
-            self.game_state.add_event(
-                "FINALE_UNRESOLVED",
-                GamePhase.ENDED.value,
-                data={"winner": None, "reason": "max_days_without_valid_end"},
-                narrative="The simulation ended without a valid finale condition.",
+        has_winner = False
+        if node == PhaseNode.FINAL_FIREPIT.value:
+            has_winner = self._lifecycle_winner is not None or (
+                self.game_state.check_win_condition() is not None
             )
-            self._emit_event(
-                EventType.FINALE_UNRESOLVED,
-                {"winner": None, "reason": "max_days_without_valid_end"},
-            )
-            return "UNRESOLVED"
+            if not has_winner and self.game_state.finale.winner is not None:
+                # finale.winner may be Role enum or string depending on path
+                has_winner = True
+                fw = self.game_state.finale.winner
+                if isinstance(fw, Role):
+                    self._lifecycle_winner = fw
+                elif isinstance(fw, str):
+                    try:
+                        self._lifecycle_winner = Role(fw.lower())
+                    except ValueError:
+                        pass
+        elif node in {
+            PhaseNode.BREAKFAST.value,
+            PhaseNode.ROUND_TABLE.value,
+            PhaseNode.TURRET.value,
+        }:
+            checked = self.game_state.check_win_condition()
+            if checked is not None:
+                has_winner = True
+                self._lifecycle_winner = checked
+        elif node == PhaseNode.GAME_END.value:
+            # Finalization node does not re-evaluate winner edges.
+            has_winner = False
 
+        advanced = advance_cursor(
+            cursor,
+            completed_node=node,
+            has_winner=has_winner,
+            no_murder_final_active=self._no_murder_final_active(),
+            max_days=self.config.max_days,
+        )
+        self._store_cursor(advanced)
+
+    async def _run_day_start_async(self, day: int) -> None:
+        self.game_state.day = day
+        self.logger.info(f"\n{'='*60}")
+        self.logger.info(f"DAY {self.game_state.day}")
+        self.logger.info(f"{'='*60}\n")
+        self._emit_event(EventType.DAY_STARTED, {"day": self.game_state.day})
+
+    async def _run_max_days_unresolved_async(self) -> None:
+        """Max-days exhaustion path — exactly once via the graph node."""
+        if (
+            self.game_state.finale.status is FinaleStatus.UNRESOLVED
+            and self.game_state.finale.unresolved_reason == "max_days_without_valid_end"
+        ):
+            return
+        self.logger.warning(f"Game reached max days ({self.config.max_days})")
+        self.game_state.mark_finale_unresolved("max_days_without_valid_end")
+        self.game_state.phase = GamePhase.ENDED
+        self.game_state.add_event(
+            "FINALE_UNRESOLVED",
+            GamePhase.ENDED.value,
+            data={"winner": None, "reason": "max_days_without_valid_end"},
+            narrative="The simulation ended without a valid finale condition.",
+        )
+        self._emit_event(
+            EventType.FINALE_UNRESOLVED,
+            {"winner": None, "reason": "max_days_without_valid_end"},
+        )
+        self._lifecycle_result = "UNRESOLVED"
+
+    async def _run_game_end_async(self) -> None:
+        """Result finalization: GM finale announcement + GAME_ENDED.
+
+        Cursor remains READY at GAME_END until this handler returns successfully;
+        only then does advance_cursor mark COMPLETED. Partial side effects inside
+        this node are not rolled back.
+        """
+        winner = self._lifecycle_winner or self.game_state.check_win_condition()
+        if winner is None:
+            # Firepit may have set finale.winner without check_win_condition.
+            fw = self.game_state.finale.winner
+            if isinstance(fw, Role):
+                winner = fw
+            elif isinstance(fw, str):
+                try:
+                    winner = Role(fw.lower())
+                except ValueError:
+                    winner = None
+        if winner is None:
+            raise PhaseGraphError(
+                "GAME_END requires an authoritative winner before finalization"
+            )
+        self._lifecycle_winner = winner
         survivors = [p.name for p in self.game_state.alive_players]
         finale = await self.gm.announce_finale_async(winner.value.upper(), survivors)
-
         self.logger.info(f"\n{'='*60}")
         self.logger.info(finale)
         self.logger.info(f"{'='*60}\n")
-
         self.game_state.phase = GamePhase.ENDED
         self._emit_event(
             EventType.GAME_ENDED,
@@ -399,8 +566,31 @@ class GameEngineAsync:
                 "prize_pot": self.game_state.prize_pot,
             },
         )
+        self._lifecycle_result = winner.value.upper()
 
-        return winner.value.upper()
+    async def _announce_completed_winner_async(self) -> None:
+        """Deprecated path kept for any external callers; prefer GAME_END node."""
+        await self._run_game_end_async()
+
+    def _finalize_lifecycle_result(self, cursor) -> str:
+        if cursor.status == CursorStatus.UNRESOLVED.value:
+            return "UNRESOLVED"
+        if cursor.status == CursorStatus.FAILED.value:
+            raise PhaseGraphError(
+                f"lifecycle failed at node {cursor.next_node!r} "
+                f"(completed_step_count={cursor.completed_step_count})"
+            )
+        if self._lifecycle_result:
+            return self._lifecycle_result
+        winner = self._lifecycle_winner or self.game_state.check_win_condition()
+        if winner is not None:
+            return winner.value.upper()
+        fw = self.game_state.finale.winner
+        if isinstance(fw, Role):
+            return fw.value.upper()
+        if isinstance(fw, str) and fw:
+            return fw.upper()
+        return "UNRESOLVED"
 
     async def _run_breakfast_phase_async(self) -> None:
         """Breakfast phase: Announce murder victim."""
@@ -2389,11 +2579,106 @@ class GameEngineAsync:
         )
         return finale.winner
 
+    def _require_uk_s3_terminal_policy_pack(
+        self, finale_contract: Mapping[str, Any] | Dict[str, Any]
+    ) -> TerminalPolicyPack:
+        """Load and fail-closed-validate the ruleset-selected terminal policy pack."""
+        pack_id = finale_contract.get("terminal_policy_pack_id")
+        if not isinstance(pack_id, str) or not pack_id:
+            raise ValueError("Finale terminal policy pack id is required")
+        try:
+            pack = get_admitted_terminal_policy_pack(pack_id)
+        except TerminalPolicyError as error:
+            raise ValueError(f"Unknown terminal policy pack: {pack_id!r}") from error
+        try:
+            pack.validate()
+        except TerminalPolicyError as error:
+            raise ValueError(f"Invalid terminal policy pack: {pack_id!r}") from error
+        family = pack.family
+        if (
+            pack.pack_id != "uk_s3_vote_or_end"
+            or family.family is not TerminalFamily.VOTE_OR_END
+            or family.territory != "UK"
+            or family.series != 3
+            or family.validated is not True
+        ):
+            raise ValueError(
+                "Finale requires the validated UK S3 vote-or-end terminal policy pack"
+            )
+        if pack.role_reveal.mode is not RoleRevealMode.NONE:
+            raise ValueError(
+                "UK S3 terminal policy requires terminal role reveal mode none"
+            )
+        if (
+            pack.layout.layout_id is not LayoutId.SEATED_FIRE_CIRCLE
+            or pack.layout.physical_capacity != 4
+            or pack.layout.active_finalists != 4
+            or pack.layout.settle_reflow_allowed is not True
+            or pack.layout.preserve_unused_stations is not False
+        ):
+            raise ValueError(
+                "UK S3 terminal policy layout must match seated_fire_circle final four"
+            )
+        if (
+            pack.tie is None
+            or pack.tie.kind
+            is not TerminalTieKind.UK_TIED_TARGET_RUNOFF_THEN_DETERMINISTIC_DRAW
+            or pack.tie.first_deadlock
+            is not TerminalTieResolutionKind.RUNOFF_TIED_TARGETS
+            or pack.tie.second_deadlock
+            is not TerminalTieResolutionKind.DETERMINISTIC_DRAW
+            or pack.tie.allow_random_loss is not False
+            or pack.tie.us_microstates != ()
+        ):
+            raise ValueError(
+                "UK S3 terminal policy must use runoff-then-deterministic-draw ties"
+            )
+        return pack
+
+    @staticmethod
+    def _map_finale_decisions_to_vote_or_end(
+        decisions: List[Dict[str, Any]],
+    ) -> Dict[str, VoteOrEndChoice]:
+        """Map published end/banish vocabulary onto the pure vote-or-end choices."""
+        mapped: Dict[str, VoteOrEndChoice] = {}
+        for item in decisions:
+            voter_id = item["voter_id"]
+            raw = item["decision"]
+            if raw == "end":
+                mapped[voter_id] = VoteOrEndChoice.END_GAME
+            elif raw == "banish":
+                mapped[voter_id] = VoteOrEndChoice.BANISH_AGAIN
+            else:
+                raise ValueError(f"Unknown finale decision for {voter_id!r}: {raw!r}")
+        return mapped
+
+    def _authorize_uk_terminal_name_vote_deadlock(
+        self,
+        *,
+        tie_policy: TerminalTiePolicy,
+        deadlock_index: int,
+        expected: TerminalTieResolutionKind,
+    ) -> None:
+        """Consume the pure tie-policy seam; fail closed if resolution is unauthorized."""
+        step = resolve_terminal_tie_deadlock(
+            policy=tie_policy, deadlock_index=deadlock_index
+        )
+        if step.allow_random_loss is not False:
+            raise ValueError("Terminal tie policy cannot authorize random loss")
+        if step.resolution is not expected:
+            raise ValueError(
+                f"UK terminal tie deadlock {deadlock_index} unauthorized: "
+                f"{step.resolution.value}"
+            )
+
     async def _run_final_firepit_async(self) -> Role:
         """Consume B6a and deterministically resolve the complete UK S3 finale."""
         state = self.game_state
         transition = state.no_murder_final_transition
         finale_contract = load_ruleset("uk_s3")["finale"]
+        terminal_pack = self._require_uk_s3_terminal_policy_pack(finale_contract)
+        tie_policy = terminal_pack.tie
+        assert tie_policy is not None
         minimum_roster = finale_contract["minimum_roster"]
         target_roster = finale_contract["target_roster"]
         if state.finale.status is not FinaleStatus.NOT_STARTED:
@@ -2447,6 +2732,13 @@ class GameEngineAsync:
                     await self._request_finale_decision(player, number)
                     for player in living
                 ]
+                # Commit complete vector, then pure-policy aggregate before publication.
+                actor_ids = [player.id for player in living]
+                policy_choices = self._map_finale_decisions_to_vote_or_end(decisions)
+                vote_or_end = resolve_vote_or_end(
+                    actor_ids=actor_ids,
+                    choices=policy_choices,
+                )
                 decision_record = {
                     "day": state.day,
                     "finale_round": number,
@@ -2466,7 +2758,7 @@ class GameEngineAsync:
                     EventType.FINALE_DECISION_ROUND_PUBLISHED,
                     {"decision_round": copy.deepcopy(decision_record)},
                 )
-                if all(item["decision"] == "end" for item in decisions):
+                if vote_or_end.ends:
                     return self._terminate_finale("unanimous_end")
 
                 living_ids = [player.id for player in living]
@@ -2480,6 +2772,11 @@ class GameEngineAsync:
                 if len(leaders) == 1:
                     banished_id = leaders[0]
                 else:
+                    self._authorize_uk_terminal_name_vote_deadlock(
+                        tie_policy=tie_policy,
+                        deadlock_index=1,
+                        expected=TerminalTieResolutionKind.RUNOFF_TIED_TARGETS,
+                    )
                     runoff_voters = sorted(set(living_ids).difference(leaders))
                     runoff = await self._collect_finale_ballot(
                         number, "runoff", runoff_voters, leaders
@@ -2488,6 +2785,11 @@ class GameEngineAsync:
                     if len(runoff_leaders) == 1:
                         banished_id = runoff_leaders[0]
                     else:
+                        self._authorize_uk_terminal_name_vote_deadlock(
+                            tie_policy=tie_policy,
+                            deadlock_index=2,
+                            expected=TerminalTieResolutionKind.DETERMINISTIC_DRAW,
+                        )
                         draw = self._finale_draw(
                             number, initial, runoff, runoff_leaders
                         )

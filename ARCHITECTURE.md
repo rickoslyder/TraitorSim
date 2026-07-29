@@ -29,10 +29,18 @@ Every new or changed mechanic must pass a pre-implementation mechanics gate:
 3. Amend the versioned machine-readable contract and its RED→GREEN golden/validation tests.
 4. Only then implement engine behavior and cross-view events/projections in a later gate.
 
-**Current conformance status:** pending Gate B. `GameEngineAsync` does not yet conform to
-`uk_s3`; among other gaps, its current loop, parity/timeout winner checks, single-holder
-Shield state, unilateral murder, recruitment/Seer timing, and finale behavior remain to be
-repaired. Gate A freezes rules only and must not be cited as runtime compliance.
+**Current conformance status (2026-07-29 canon-v2 mechanics repair):** source Gate B/C
+accepted, deployment Gate D pending. The executed `GameEngineAsync` now loads and
+fail-closed-validates the sole `uk_s3` contract; uses a serializable phase-graph cursor;
+executes the canon-correct Day-1 opening without Breakfast/social/Round Table; resumes at
+committed phase boundaries; preserves private ballot authority and public sequential
+reveal; and selects a validated UK S3 terminal policy pack. Cross-edition mechanics are
+versioned separately: US S2 tie choreography and AU S2 dilemma/layout policies are admitted
+pure contracts, while UK S2E6 poisoned-chalice and AU S2E9 route/alarm/extraction packs are
+deterministic authority modules not selected by the UK S3 season runtime. Majority Split
+remains reserved unsupported. The full engine/backend suite and authoritative two-run
+viewer replay are green at source; **Pass 10 remains on HOLD until the new immutable image,
+production health/hash checks, rollback path, and live visual acceptance all pass.**
 
 ---
 

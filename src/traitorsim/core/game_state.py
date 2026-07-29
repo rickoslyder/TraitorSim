@@ -465,6 +465,9 @@ class GameState:
     day: int = 1
     phase: GamePhase = GamePhase.INIT
     prize_pot: float = 0.0
+    # Authoritative lifecycle cursor (JSON-safe dict). Not a full GameState
+    # snapshot — only the phase-graph resumption boundary.
+    phase_cursor: Optional[Dict[str, Any]] = None
 
     players: List[Player] = field(default_factory=list)
     trust_matrix: Optional[TrustMatrix] = None
@@ -1179,6 +1182,7 @@ class GameState:
                 self.phase.value if hasattr(self.phase, "value") else str(self.phase)
             ),
             "prize_pot": self.prize_pot,
+            "phase_cursor": self.export_phase_cursor(),
             "players": {
                 p.id: {
                     "id": p.id,
@@ -1250,3 +1254,31 @@ class GameState:
             "dagger_holder": self.dagger_holder,
             "seer_holder": self.seer_holder,
         }
+
+    def restore_phase_cursor(
+        self, cursor_data: object, *, max_days: Optional[int] = None
+    ) -> Dict[str, Any]:
+        """Strictly validate and install a phase-graph cursor dict.
+
+        This does not reconstruct the full GameState. Callers must already hold
+        an authoritative in-memory state; this only restores the lifecycle
+        resumption boundary. When ``max_days`` is provided, READY cursors whose
+        day exceeds that bound are rejected unless they are exactly the
+        graph-produced MAX_DAYS_UNRESOLVED boundary for that bound.
+        """
+        from .phase_graph import cursor_from_mapping
+
+        cursor = cursor_from_mapping(cursor_data, max_days=max_days)
+        payload = cursor.to_dict()
+        self.phase_cursor = payload
+        self.day = cursor.day
+        return payload
+
+    def export_phase_cursor(self) -> Optional[Dict[str, Any]]:
+        """Return a deep JSON-safe copy of the installed phase cursor, if any."""
+        if self.phase_cursor is None:
+            return None
+        from .phase_graph import cursor_from_mapping
+
+        # to_dict() rebuilds nested lists so callers cannot alias authoritative state.
+        return cursor_from_mapping(self.phase_cursor).to_dict()

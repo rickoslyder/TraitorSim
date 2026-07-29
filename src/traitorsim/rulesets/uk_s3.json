@@ -43,6 +43,27 @@
       "finale"
     ]
   },
+  "phase_graph": {
+    "policy_id": "uk_s3_lifecycle",
+    "policy_version": "1.0.0",
+    "pre_cursor_resolved": [
+      "opening_train_twist",
+      "host_role_selection"
+    ],
+    "opening_executable": [
+      "DAY_START",
+      "OPENING_MISSION",
+      "TURRET"
+    ],
+    "normal_executable": [
+      "DAY_START",
+      "BREAKFAST",
+      "MISSION",
+      "PUBLIC_SOCIAL_DELIBERATION",
+      "ROUND_TABLE",
+      "TURRET"
+    ]
+  },
   "round_table": {
     "deliberation": "public",
     "ordinary_ballot": "private_written",
@@ -141,7 +162,8 @@
     "loop": "repeat_end_or_banish_after_each_banishment_above_minimum",
     "murder_allowed": false,
     "banishment_role_reveal": false,
-    "winner_before_valid_end": null
+    "winner_before_valid_end": null,
+    "terminal_policy_pack_id": "uk_s3_vote_or_end"
   },
   "knowledge_views": {
     "public": {

@@ -123,6 +123,26 @@ def test_roster_prize_opening_and_normal_cycle_are_season_specific() -> None:
         "seer_final_transition",
         "finale",
     )
+    graph = contract["phase_graph"]
+    assert graph["policy_id"] == "uk_s3_lifecycle"
+    assert graph["policy_version"] == "1.0.0"
+    assert graph["pre_cursor_resolved"] == (
+        "opening_train_twist",
+        "host_role_selection",
+    )
+    assert graph["opening_executable"] == (
+        "DAY_START",
+        "OPENING_MISSION",
+        "TURRET",
+    )
+    assert graph["normal_executable"] == (
+        "DAY_START",
+        "BREAKFAST",
+        "MISSION",
+        "PUBLIC_SOCIAL_DELIBERATION",
+        "ROUND_TABLE",
+        "TURRET",
+    )
 
 
 def test_round_table_ballots_reveals_ties_and_role_reveals_are_explicit() -> None:
@@ -257,6 +277,7 @@ def test_finale_is_the_only_winner_resolution_and_has_no_murder_or_reveals() -> 
     assert finale["murder_allowed"] is False
     assert finale["banishment_role_reveal"] is False
     assert finale["winner_before_valid_end"] is None
+    assert finale["terminal_policy_pack_id"] == "uk_s3_vote_or_end"
 
 
 def test_knowledge_views_are_distinct_and_dagger_is_version_gated() -> None:
@@ -340,6 +361,8 @@ def test_validator_rejects_identity_phase_numeric_and_shield_corruptions() -> No
             ("normal_cycle", "phases"),
             ["breakfast", "mission", "social", "round_table", "turret"],
         ),
+        (("phase_graph", "policy_id"), "other_lifecycle"),
+        (("phase_graph", "opening_executable"), ["DAY_START", "BREAKFAST", "TURRET"]),
         (("roster", "active_contestants"), -1),
         (("roster", "initial_traitors"), -1),
         (("prize", "minimum"), -1),
@@ -374,6 +397,9 @@ def test_validator_rejects_forbidden_winner_dagger_and_finale_policies() -> None
         (("finale", "valid_end_conditions"), ["unanimous_end"]),
         (("finale", "minimum_roster_termination"), "requires_vote"),
         (("finale", "end_vote_available_above_minimum"), False),
+        (("finale", "terminal_policy_pack_id"), "us_s2_vote_or_end"),
+        (("finale", "terminal_policy_pack_id"), "not_a_pack"),
+        (("finale", "terminal_policy_pack_id"), ""),
         (("round_table", "final_stage_banishment_role_reveal"), True),
         (("seer", "ordinary_murder_after_reveal"), True),
     )
@@ -390,6 +416,11 @@ def test_validator_rejects_forbidden_winner_dagger_and_finale_policies() -> None
     del missing_minimum_termination["finale"]["minimum_roster_termination"]
     with pytest.raises(RulesetError, match="minimum roster must terminate"):
         validate_ruleset(missing_minimum_termination)
+
+    missing_terminal_policy = copy.deepcopy(_raw_contract())
+    del missing_terminal_policy["finale"]["terminal_policy_pack_id"]
+    with pytest.raises(RulesetError, match="terminal policy"):
+        validate_ruleset(missing_terminal_policy)
 
 
 def test_validator_rejects_cross_field_contract_drift() -> None:
