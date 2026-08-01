@@ -13,8 +13,12 @@ from ..core.game_state import (
     FinaleActionKind,
     FinaleActionSubround,
 )
+from ..events.replay import (
+    PUBLIC_STATEMENT_TEXT_MAX_LENGTH,
+    is_valid_public_statement_text,
+)
 
-MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH = 500
+MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH = PUBLIC_STATEMENT_TEXT_MAX_LENGTH
 MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH = 500
 
 
@@ -384,13 +388,20 @@ def make_public_roundtable_statement(
     stage = args.get("stage")
     if stage != active_stage:
         return _tool_error(f"Statement must match the active {active_stage} stage")
-    text = args.get("text")
-    if not isinstance(text, str) or not text.strip():
+    raw_text = args.get("text")
+    if not isinstance(raw_text, str) or not raw_text.strip():
         return _tool_error("Public statement text must be non-empty")
-    text = text.strip()
+    text = raw_text.strip()
     if len(text) > MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH:
         return _tool_error(
             f"Public statement text must be at most {MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH} characters"
+        )
+    # Fail closed on C0 controls / DEL so producers never emit non-canonical text.
+    if not is_valid_public_statement_text(
+        text, max_length=MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH
+    ):
+        return _tool_error(
+            "Public statement text must not contain control characters"
         )
 
     subject_id = args.get("subject_player_id")

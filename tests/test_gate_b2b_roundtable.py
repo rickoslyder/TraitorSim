@@ -288,6 +288,21 @@ def test_public_statement_tool_fails_closed_and_validates_stage_subject_text_and
             {**valid_accusation, "text": "x" * 501}, context
         )
     )
+    assert_tool_error(
+        make_public_roundtable_statement(
+            {**valid_accusation, "text": "line\nbreak"}, context
+        )
+    )
+    assert_tool_error(
+        make_public_roundtable_statement(
+            {**valid_accusation, "text": "has\ttab"}, context
+        )
+    )
+    assert_tool_error(
+        make_public_roundtable_statement(
+            {**valid_accusation, "text": "del\x7fchar"}, context
+        )
+    )
 
     accepted = make_public_roundtable_statement(valid_accusation, context)
     assert accepted.get("isError") is not True

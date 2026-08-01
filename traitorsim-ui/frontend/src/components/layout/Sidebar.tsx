@@ -9,8 +9,13 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../../stores/gameStore';
 import { useGames, usePrefetchGame, useRunStatus } from '../../api/hooks';
+import { buildViewer3dUrl } from '../../utils/viewer3d';
 import { LoadingFallback, QueryErrorFallback } from '../ErrorBoundary';
 import { GameRunner } from '../runner';
+
+function isInProgressWinner(winner: string | undefined): boolean {
+  return winner === '' || winner === 'UNKNOWN' || winner == null;
+}
 
 export function Sidebar() {
   const [runnerOpen, setRunnerOpen] = useState(false);
@@ -117,35 +122,62 @@ export function Sidebar() {
           </div>
         ) : (
           <div className="space-y-1">
-            {games.map(game => (
-              <button
-                key={game.id}
-                type="button"
-                data-testid={`game-session-${game.id}`}
-                onClick={() => handleGameSelect(game.id)}
-                onMouseEnter={() => handleGameHover(game.id)}
-                className={`w-full text-left p-3 rounded-lg transition-colors pointer-events-auto ${
-                  selectedGameId === game.id
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-750 text-gray-300 hover:bg-gray-700'
-                }`}
-                aria-label={`Select game: ${game.name}`}
-                aria-pressed={selectedGameId === game.id}
-              >
-                <div className="font-medium text-sm truncate pointer-events-none">{game.name}</div>
-                <div className="flex items-center gap-2 mt-1 text-xs opacity-75 pointer-events-none">
-                  <span>{game.total_days} days</span>
-                  <span>•</span>
-                  <span className={
-                    game.winner === 'FAITHFUL' ? 'text-blue-300' :
-                    game.winner === 'TRAITORS' ? 'text-red-300' :
-                    'text-gray-400'
-                  }>
-                    {game.winner === '' || game.winner === 'UNKNOWN' ? 'In Progress' : game.winner}
-                  </span>
+            {games.map(game => {
+              const inProgress = isInProgressWinner(game.winner);
+              const viewerUrl = buildViewer3dUrl(game.id, {
+                replay: !inProgress,
+              });
+              const viewerLabel = inProgress ? 'Watch in 3D' : 'Replay in 3D';
+              const selected = selectedGameId === game.id;
+
+              return (
+                <div
+                  key={game.id}
+                  data-testid={`game-session-row-${game.id}`}
+                  className={`rounded-lg overflow-hidden ${
+                    selected ? 'bg-blue-600 text-white' : 'bg-gray-750 text-gray-300'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    data-testid={`game-session-${game.id}`}
+                    onClick={() => handleGameSelect(game.id)}
+                    onMouseEnter={() => handleGameHover(game.id)}
+                    className={`w-full text-left p-3 transition-colors pointer-events-auto ${
+                      selected ? 'hover:bg-blue-500' : 'hover:bg-gray-700'
+                    }`}
+                    aria-label={`Select game: ${game.name}`}
+                    aria-pressed={selected}
+                  >
+                    <div className="font-medium text-sm truncate pointer-events-none">{game.name}</div>
+                    <div className="flex items-center gap-2 mt-1 text-xs opacity-75 pointer-events-none">
+                      <span>{game.total_days} days</span>
+                      <span>•</span>
+                      <span className={
+                        game.winner === 'FAITHFUL' ? 'text-blue-300' :
+                        game.winner === 'TRAITORS' ? 'text-red-300' :
+                        'text-gray-400'
+                      }>
+                        {inProgress ? 'In Progress' : game.winner}
+                      </span>
+                    </div>
+                  </button>
+                  {viewerUrl && (
+                    <a
+                      href={viewerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${viewerLabel}: ${game.name}`}
+                      className={`block px-3 pb-2 text-xs font-medium underline-offset-2 hover:underline ${
+                        selected ? 'text-blue-100' : 'text-indigo-300 hover:text-indigo-200'
+                      }`}
+                    >
+                      {viewerLabel}
+                    </a>
+                  )}
                 </div>
-              </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

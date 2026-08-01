@@ -116,6 +116,18 @@ EVENT_TOP_LEVEL = {
     "finalist_banished": frozenset({"player_id", "player_name", "role_revealed"}),
     "finale_ended": frozenset({"terminal_condition", "winner"}),
     "finale_unresolved": frozenset({"winner", "reason"}),
+    "roundtable_statement": frozenset(
+        {
+            "statement_id",
+            "stage",
+            "speaker_id",
+            "speaker_name",
+            "subject_id",
+            "subject_name",
+            "text",
+            "responds_to_statement_ids",
+        }
+    ),
 }
 PUBLIC_NESTED_KEYS = frozenset(
     {
@@ -137,6 +149,14 @@ PUBLIC_NESTED_KEYS = frozenset(
         "voter_name",
         "target_id",
         "target_name",
+        "speaker_id",
+        "speaker_name",
+        "subject_id",
+        "subject_name",
+        "statement_id",
+        "stage",
+        "text",
+        "responds_to_statement_ids",
         "sequence_index",
         "explanation",
         "is_revote",
@@ -269,6 +289,25 @@ def _valid_name(value: Any, label: str = "name") -> str:
     return value
 
 
+PUBLIC_STATEMENT_TEXT_MAX_LENGTH = 500
+
+
+def is_valid_public_statement_text(
+    value: Any, *, max_length: int = PUBLIC_STATEMENT_TEXT_MAX_LENGTH
+) -> bool:
+    """Return True when trimmed public statement text is producer/replay-safe.
+
+    Accepted text must be non-empty after trim, at most ``max_length`` characters
+    after trim, and contain no C0 controls (ord < 32) or DEL (127).
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text or len(text) > max_length:
+        return False
+    return not any(ord(char) < 32 or ord(char) == 127 for char in text)
+
+
 def _reject_sensitive_keys(value: Any, *, overlays: bool = False) -> None:
     if isinstance(value, list):
         for item in value:
@@ -385,7 +424,14 @@ def _validate_public_payload(
         for key, child in item.items():
             if parent and key not in PUBLIC_NESTED_KEYS:
                 raise ReplayValidationError("Unknown nested public event field")
-            if key in {"player_id", "voter_id", "target_id", "selected_id"}:
+            if key in {
+                "player_id",
+                "voter_id",
+                "target_id",
+                "selected_id",
+                "speaker_id",
+                "subject_id",
+            }:
                 known_id(child)
             elif key in {
                 "eligible_voter_ids",
@@ -397,7 +443,13 @@ def _validate_public_payload(
                 "initial_roster_ids",
             }:
                 ids(child)
-            elif key in {"player_name", "voter_name", "target_name"}:
+            elif key in {
+                "player_name",
+                "voter_name",
+                "target_name",
+                "speaker_name",
+                "subject_name",
+            }:
                 _valid_name(child, "public player name")
             elif key in {
                 "day",
@@ -423,7 +475,12 @@ def _validate_public_payload(
                 and type(child) is not bool
             ):
                 raise ReplayValidationError("Invalid public boolean field")
-            elif key in {"explanation", "reason", "canonical_input"}:
+            elif key in {
+                "explanation",
+                "reason",
+                "canonical_input",
+                "text",
+            }:
                 if (
                     not isinstance(child, str)
                     or not child.strip()
@@ -438,8 +495,22 @@ def _validate_public_payload(
                 "algorithm",
                 "subround",
                 "decision",
+                "statement_id",
+                "stage",
             } and (not isinstance(child, str) or not child or len(child) > 256):
                 raise ReplayValidationError("Invalid bounded public label")
+            elif key == "responds_to_statement_ids":
+                if not isinstance(child, list) or len(child) > 256:
+                    raise ReplayValidationError("Malformed response statement list")
+                for statement_id in child:
+                    if (
+                        not isinstance(statement_id, str)
+                        or not statement_id
+                        or len(statement_id) > 128
+                        or ID_PATTERN.fullmatch(statement_id) is None
+                    ):
+                        raise ReplayValidationError("Invalid response statement id")
+                continue
             elif key == "digest" and (
                 not isinstance(child, str) or HASH_PATTERN.fullmatch(child) is None
             ):
@@ -468,6 +539,8 @@ def _validate_public_payload(
                 ("player_id", "player_name"),
                 ("voter_id", "voter_name"),
                 ("target_id", "target_name"),
+                ("speaker_id", "speaker_name"),
+                ("subject_id", "subject_name"),
             ):
                 if id_key in item and name_key in item:
                     matching_name(item[id_key], item[name_key])
@@ -703,6 +776,51 @@ def _validate_public_payload(
             or not isinstance(value["public_vote_explanations"], list)
         ):
             raise ReplayValidationError("Malformed vote completion")
+    elif event_type == "roundtable_statement":
+        required = {
+            "statement_id",
+            "stage",
+            "speaker_id",
+            "speaker_name",
+            "subject_id",
+            "subject_name",
+            "text",
+            "responds_to_statement_ids",
+        }
+        if set(value) != required:
+            raise ReplayValidationError("Malformed roundtable statement")
+        if value["stage"] not in {"accusation", "defence"}:
+            raise ReplayValidationError("Invalid roundtable statement stage")
+        if ID_PATTERN.fullmatch(value["statement_id"]) is None:
+            raise ReplayValidationError("Invalid roundtable statement id")
+        text = value["text"]
+        if (
+            not isinstance(text, str)
+            or text != text.strip()
+            or not is_valid_public_statement_text(
+                text, max_length=PUBLIC_STATEMENT_TEXT_MAX_LENGTH
+            )
+        ):
+            raise ReplayValidationError("Invalid roundtable statement text")
+        matching_name(value["speaker_id"], value["speaker_name"])
+        matching_name(value["subject_id"], value["subject_name"])
+        response_ids = value["responds_to_statement_ids"]
+        if not isinstance(response_ids, list) or len(response_ids) > 256:
+            raise ReplayValidationError("Malformed response statement list")
+        if value["stage"] == "accusation":
+            if value["subject_id"] == value["speaker_id"] or response_ids:
+                raise ReplayValidationError("Malformed accusation statement")
+        elif value["subject_id"] != value["speaker_id"] or not response_ids:
+            raise ReplayValidationError("Malformed defence statement")
+        seen: set[str] = set()
+        for statement_id in response_ids:
+            if (
+                not isinstance(statement_id, str)
+                or ID_PATTERN.fullmatch(statement_id) is None
+                or statement_id in seen
+            ):
+                raise ReplayValidationError("Invalid response statement id")
+            seen.add(statement_id)
 
 
 def capture_knowledge_snapshot(game_state: Any) -> dict:

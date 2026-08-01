@@ -64,7 +64,11 @@ from ..core.terminal_policies import (
 )
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
-from ..events.replay import capture_knowledge_snapshot
+from ..events.replay import (
+    PUBLIC_STATEMENT_TEXT_MAX_LENGTH,
+    capture_knowledge_snapshot,
+    is_valid_public_statement_text,
+)
 from ..memory.memory_manager import MemoryManager
 from ..missions import MISSION_TYPES, MISSION_NAMES
 from ..utils.logger import setup_logger
@@ -1299,6 +1303,21 @@ class GameEngineAsync:
                 candidate.get("responds_to_statement_ids", [])
             ),
         }
+        self._emit_event(
+            EventType.ROUNDTABLE_STATEMENT,
+            {
+                "statement_id": statement["statement_id"],
+                "stage": statement["stage"],
+                "speaker_id": statement["speaker_id"],
+                "speaker_name": statement["speaker_name"],
+                "subject_id": statement["subject_id"],
+                "subject_name": statement["subject_name"],
+                "text": statement["text"],
+                "responds_to_statement_ids": list(
+                    statement["responds_to_statement_ids"]
+                ),
+            },
+        )
         self.logger.info(f"  {speaker.name} about {subject.name}: {statement['text']}")
         return statement
 
@@ -1312,7 +1331,10 @@ class GameEngineAsync:
         if not isinstance(candidate, dict):
             return False
         text = candidate.get("text")
-        if not isinstance(text, str) or not text.strip() or len(text.strip()) > 500:
+        # Align with canonical replay: non-empty trim, <=500, no C0/DEL.
+        if not is_valid_public_statement_text(
+            text, max_length=PUBLIC_STATEMENT_TEXT_MAX_LENGTH
+        ):
             return False
         subject = self.game_state.get_player(candidate.get("subject_player_id"))
         if subject is None or not subject.alive:

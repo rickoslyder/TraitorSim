@@ -14,8 +14,11 @@ Voice Integration:
         gm = GameMasterInteractions(game_state, voice_emitter=voice_emitter)
 """
 
+import errno
 import os
-from typing import List, Dict, Any, Optional, TYPE_CHECKING
+import ssl
+import time
+from typing import Any, Callable, Dict, List, Optional, Sequence, TYPE_CHECKING
 
 from google import genai
 
@@ -25,6 +28,100 @@ from ..core.enums import Role
 # Type checking import to avoid circular dependency
 if TYPE_CHECKING:
     from ..voice.voice_emitter import VoiceEmitter
+
+# Bounded, deterministic World Bible upload retry policy (tests inject sleep_fn).
+WORLD_BIBLE_UPLOAD_MAX_ATTEMPTS = 3
+WORLD_BIBLE_UPLOAD_BACKOFF_SECONDS: Sequence[float] = (0.5, 1.5)
+
+_RETRYABLE_ERRNOS = frozenset(
+    {
+        errno.ECONNRESET,
+        errno.ECONNABORTED,
+        errno.EPIPE,
+        errno.ETIMEDOUT,
+        errno.ECONNREFUSED,
+        errno.ENETUNREACH,
+        errno.EHOSTUNREACH,
+        getattr(errno, "EAGAIN", -1),
+        getattr(errno, "EWOULDBLOCK", -1),
+    }
+)
+_RETRYABLE_MESSAGE_MARKERS = (
+    "unexpected_eof",
+    "connection reset",
+    "connection aborted",
+    "broken pipe",
+    "timed out",
+    "timeout",
+    "temporarily unavailable",
+    "connection refused",
+    "network is unreachable",
+)
+
+
+def is_transient_world_bible_upload_error(exc: BaseException) -> bool:
+    """True only for retryable transport/TLS failures during file upload."""
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return False
+    if isinstance(exc, (ssl.SSLEOFError, ssl.SSLWantReadError, ssl.SSLWantWriteError)):
+        return True
+    if isinstance(exc, ssl.SSLError):
+        message = str(exc).casefold()
+        return any(
+            marker in message
+            for marker in (
+                "unexpected_eof",
+                "eof occurred in violation of protocol",
+                "connection reset",
+                "connection aborted",
+                "timed out",
+            )
+        )
+    if isinstance(exc, TimeoutError):
+        return True
+    if isinstance(exc, ConnectionError):
+        return True
+    # Non-transport OSError subclasses must fail closed / fail fast.
+    if isinstance(
+        exc,
+        (
+            FileNotFoundError,
+            PermissionError,
+            IsADirectoryError,
+            NotADirectoryError,
+            InterruptedError,
+        ),
+    ):
+        return False
+    if isinstance(exc, OSError):
+        err_no = getattr(exc, "errno", None)
+        if err_no in _RETRYABLE_ERRNOS:
+            return True
+        message = str(exc).casefold()
+        return any(marker in message for marker in _RETRYABLE_MESSAGE_MARKERS)
+    return False
+
+
+def _safe_error_text(exc: BaseException) -> str:
+    """Render an exception for logs without echoing secrets/credentials."""
+    name = type(exc).__name__
+    message = " ".join(str(exc).split())
+    lowered = message.casefold()
+    for marker in (
+        "api_key",
+        "apikey",
+        "authorization",
+        "bearer ",
+        "credential",
+        "password",
+        "secret",
+        "token",
+    ):
+        if marker in lowered:
+            return name
+    if len(message) > 240:
+        message = message[:240] + "..."
+    return f"{name}: {message}" if message else name
 
 
 class GameMasterInteractions:
@@ -41,6 +138,7 @@ class GameMasterInteractions:
         model_name: str = "gemini-3-flash-preview",
         world_bible_path: str = "WORLD_BIBLE.md",
         voice_emitter: Optional["VoiceEmitter"] = None,
+        sleep_fn: Optional[Callable[[float], None]] = None,
     ):
         """Initialize Game Master with Interactions API.
 
@@ -50,10 +148,12 @@ class GameMasterInteractions:
             model_name: Gemini model to use
             world_bible_path: Path to World Bible file for lore grounding
             voice_emitter: Optional VoiceEmitter for narrator voice synthesis
+            sleep_fn: Optional sleep callable for upload backoff (tests inject)
         """
         self.game_state = game_state
         self.model_name = model_name
         self.voice_emitter = voice_emitter
+        self._sleep_fn = sleep_fn or time.sleep
 
         # Configure Gemini client
         api_key = api_key or os.getenv("GEMINI_API_KEY")
@@ -61,28 +161,62 @@ class GameMasterInteractions:
             self.client = genai.Client(api_key=api_key)
             # Track interaction ID for server-side state
             self.current_interaction_id: Optional[str] = None
-
-            # Upload World Bible for file_search grounding
-            self.world_bible_file = None
-            if os.path.exists(world_bible_path):
-                try:
-                    # Determine mime_type based on file extension
-                    mime_type = "text/markdown" if world_bible_path.endswith(".md") else "text/plain"
-                    self.world_bible_file = self.client.files.upload(
-                        file=world_bible_path,
-                        config={"mime_type": mime_type}
-                    )
-                    print(f"✓ World Bible uploaded for lore grounding: {self.world_bible_file.name}")
-                except Exception as e:
-                    print(f"Warning: Failed to upload World Bible: {e}")
-                    self.world_bible_file = None
-            else:
-                print(f"Warning: World Bible not found at {world_bible_path}")
+            self.world_bible_file = self._upload_world_bible(world_bible_path)
         else:
             print("Warning: No GEMINI_API_KEY found. GM narratives will be basic.")
             self.client = None
             self.current_interaction_id = None
             self.world_bible_file = None
+
+    def _upload_world_bible(self, world_bible_path: str) -> Any:
+        """Upload World Bible with bounded retries on transient transport failures."""
+        if not os.path.exists(world_bible_path):
+            print(f"Warning: World Bible not found at {world_bible_path}")
+            return None
+
+        mime_type = (
+            "text/markdown" if world_bible_path.endswith(".md") else "text/plain"
+        )
+        last_error: Optional[BaseException] = None
+        attempts = WORLD_BIBLE_UPLOAD_MAX_ATTEMPTS
+        for attempt in range(1, attempts + 1):
+            try:
+                uploaded = self.client.files.upload(
+                    file=world_bible_path,
+                    config={"mime_type": mime_type},
+                )
+                print(
+                    "✓ World Bible uploaded for lore grounding: "
+                    f"{getattr(uploaded, 'name', 'ok')}"
+                )
+                return uploaded
+            except Exception as exc:
+                last_error = exc
+                if not is_transient_world_bible_upload_error(exc):
+                    print(
+                        "Warning: World Bible upload failed with non-retryable error "
+                        f"({_safe_error_text(exc)}); continuing degraded without lore file."
+                    )
+                    return None
+                if attempt >= attempts:
+                    break
+                delay = WORLD_BIBLE_UPLOAD_BACKOFF_SECONDS[
+                    min(attempt - 1, len(WORLD_BIBLE_UPLOAD_BACKOFF_SECONDS) - 1)
+                ]
+                print(
+                    "Warning: transient World Bible upload failure "
+                    f"(attempt {attempt}/{attempts}, {_safe_error_text(exc)}); "
+                    f"retrying in {delay}s"
+                )
+                self._sleep_fn(delay)
+
+        print(
+            "Warning: World Bible upload failed after "
+            f"{attempts} attempts "
+            f"({_safe_error_text(last_error) if last_error else 'unknown error'}); "
+            "continuing degraded without lore file."
+        )
+        return None
 
     def _get_system_instruction(self) -> str:
         """Generate system instruction for Game Master role.

@@ -8,6 +8,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRunStatus, useStartGame, useStopGame, useSyncGames } from '../../api/hooks';
+import { buildViewer3dUrl } from '../../utils/viewer3d';
 
 interface GameRunnerProps {
   isOpen: boolean;
@@ -165,6 +166,8 @@ export function GameRunner({ isOpen, onClose }: GameRunnerProps) {
 
   const isRunning = runStatus?.running || false;
   const status = runStatus?.status || 'idle';
+  const viewer3dUrl = buildViewer3dUrl(runStatus?.game_id, { replay: !isRunning });
+  const viewer3dLabel = isRunning ? 'Watch Live in 3D' : 'Replay in 3D';
 
   // Phase emoji mapping
   const phaseEmoji: Record<string, string> = {
@@ -443,6 +446,17 @@ export function GameRunner({ isOpen, onClose }: GameRunnerProps) {
               >
                 Clear Logs
               </button>
+
+              {viewer3dUrl && (
+                <a
+                  href={viewer3dUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-500 transition-colors"
+                >
+                  {viewer3dLabel}
+                </a>
+              )}
 
               <div className="ml-auto text-sm text-gray-500">
                 {logs.length} lines
