@@ -9,6 +9,7 @@ import json
 import re
 import sys
 import threading
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -154,6 +155,10 @@ def _backend_with_fake(entity: FakeConcordiaEntity, observer_index: int = 0):
 
 def test_default_agent_backend_is_claude_sdk():
     assert GameConfig().agent_backend == "claude_sdk"
+
+
+def test_default_gemini_model_is_37_flash():
+    assert GameConfig().gemini_model == "gemini-3.7-flash"
 
 
 def test_unknown_backend_fails_before_player_mutation():
@@ -910,3 +915,193 @@ def test_entity_act_is_not_retried_on_failure():
     with pytest.raises(RuntimeError, match="503 UNAVAILABLE"):
         asyncio.run(backend.cast_vote_async())
     assert len(entity.action_specs) == 1
+
+
+_GEMINI_37_FORBIDDEN_CONFIG_FIELDS = (
+    "temperature",
+    "top_p",
+    "top_k",
+    "candidate_count",
+)
+
+
+class _FakeThinkingLevel:
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
+class _FakeThinkingConfig:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class _FakeSafetySetting:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class _FakeGenerateContentConfig:
+    def __init__(self, **kwargs):
+        self._fields = dict(kwargs)
+        self.__dict__.update(kwargs)
+
+
+class _FakeGenaiTypes:
+    ThinkingLevel = _FakeThinkingLevel
+    ThinkingConfig = _FakeThinkingConfig
+    SafetySetting = _FakeSafetySetting
+    GenerateContentConfig = _FakeGenerateContentConfig
+
+
+class _FakeGenaiModels:
+    def __init__(self, recorder: list, text: str):
+        self._recorder = recorder
+        self._text = text
+
+    def generate_content(self, **kwargs):
+        self._recorder.append(dict(kwargs))
+        return SimpleNamespace(text=self._text)
+
+
+class _FakeGenaiClient:
+    def __init__(self, recorder: list, text: str = "READY"):
+        self.models = _FakeGenaiModels(recorder, text)
+
+
+def _recorded_config_fields(config) -> dict:
+    if config is None:
+        return {}
+    if isinstance(config, dict):
+        return dict(config)
+    fields = getattr(config, "_fields", None)
+    if isinstance(fields, dict):
+        return dict(fields)
+    return {
+        key: value for key, value in vars(config).items() if not key.startswith("_")
+    }
+
+
+def _thinking_level_name(fields: dict) -> str:
+    raw = fields.get("thinking_level")
+    thinking_config = fields.get("thinking_config")
+    if raw is None and thinking_config is not None:
+        raw = (
+            thinking_config.get("thinking_level")
+            if isinstance(thinking_config, dict)
+            else getattr(thinking_config, "thinking_level", None)
+        )
+    if raw is None:
+        return ""
+    return str(getattr(raw, "value", None) or getattr(raw, "name", None) or raw)
+
+
+def test_gemini_37_sample_text_omits_legacy_fields_uses_thinking_level():
+    from src.traitorsim.agents.concordia_player_backend import (
+        SampleTextRetryWrapper,
+        build_gemini_language_model,
+    )
+
+    recorder: list[dict] = []
+    config = GameConfig(
+        gemini_model="gemini-3.7-flash",
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(
+        config,
+        client=_FakeGenaiClient(recorder, text="READY"),
+        types_module=_FakeGenaiTypes,
+    )
+    assert isinstance(model, SampleTextRetryWrapper)
+    result = model.sample_text(
+        "Reply READY",
+        max_tokens=32,
+        terminators=("END",),
+        temperature=0.2,
+        top_p=0.9,
+        top_k=40,
+        seed=7,
+    )
+    assert result == "READY"
+    assert len(recorder) == 1
+    request = recorder[0]
+    assert request["model"] == "gemini-3.7-flash"
+    assert request["contents"] == "Reply READY"
+    fields = _recorded_config_fields(request.get("config"))
+    for forbidden in _GEMINI_37_FORBIDDEN_CONFIG_FIELDS:
+        assert forbidden not in fields
+    assert fields.get("max_output_tokens") == 32
+    assert fields.get("stop_sequences") == ["END"]
+    assert fields.get("response_mime_type") == "text/plain"
+    assert fields.get("seed") == 7
+    assert fields.get("safety_settings")
+    assert _thinking_level_name(fields).upper().endswith("LOW")
+
+
+def test_gemini_37_sample_choice_uses_compatible_sample_text():
+    from src.traitorsim.agents.concordia_player_backend import (
+        build_gemini_language_model,
+    )
+
+    recorder: list[dict] = []
+    config = GameConfig(
+        gemini_model="gemini-3.7-flash",
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(
+        config,
+        client=_FakeGenaiClient(recorder, text="(b)"),
+        types_module=_FakeGenaiTypes,
+    )
+    inner = model._inner
+    sample_text_calls: list[tuple[str, dict]] = []
+    original_sample_text = inner.sample_text
+
+    def tracking_sample_text(prompt: str, **kwargs):
+        sample_text_calls.append((prompt, dict(kwargs)))
+        return original_sample_text(prompt, **kwargs)
+
+    inner.sample_text = tracking_sample_text
+    idx, choice, info = model.sample_choice("Which player?", ["a", "b", "c"], seed=3)
+    assert (idx, choice) == (1, "b")
+    assert isinstance(info, dict)
+    assert sample_text_calls
+    assert recorder
+    for request in recorder:
+        fields = _recorded_config_fields(request.get("config"))
+        for forbidden in _GEMINI_37_FORBIDDEN_CONFIG_FIELDS:
+            assert forbidden not in fields
+        assert _thinking_level_name(fields).upper().endswith("LOW")
+        assert request["model"] == "gemini-3.7-flash"
+
+
+def test_non_37_model_uses_injected_legacy_class():
+    from src.traitorsim.agents.concordia_player_backend import (
+        build_gemini_language_model,
+    )
+
+    constructed: list[tuple[str, str | None]] = []
+
+    class LegacyGemini:
+        def __init__(self, model_name: str, api_key=None, **kwargs):
+            constructed.append((model_name, api_key))
+            self.model_name = model_name
+            self.api_key = api_key
+
+        def sample_text(self, prompt: str, **kwargs) -> str:
+            return f"legacy:{prompt}"
+
+        def sample_choice(self, prompt: str, responses, **kwargs):
+            return 0, responses[0], {"path": "legacy"}
+
+    config = GameConfig(
+        gemini_model="gemini-2.5-pro",
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(config, model_cls=LegacyGemini)
+    assert constructed == [("gemini-2.5-pro", "not-a-live-key")]
+    assert model.sample_text("hi") == "legacy:hi"
+    assert model.sample_choice("pick", ["a", "b"]) == (0, "a", {"path": "legacy"})

@@ -5,12 +5,12 @@ ChatSession for conversation continuity across game phases.
 """
 
 import os
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
 
 import google.generativeai as genai
 
-from ..core.game_state import GameState, GamePhase
-from ..core.enums import Role
+from ..core.config import DEFAULT_GEMINI_MODEL
+from ..core.game_state import GameState
 
 
 class GameMasterGemini:
@@ -24,7 +24,7 @@ class GameMasterGemini:
         self,
         game_state: GameState,
         api_key: Optional[str] = None,
-        model_name: str = "gemini-3-flash-preview",
+        model_name: str = DEFAULT_GEMINI_MODEL,
     ):
         """Initialize Game Master with Gemini.
 

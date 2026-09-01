@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.7-flash"
+
+
 @dataclass
 class GameConfig:
     """Configuration for game rules and setup.
@@ -114,7 +117,7 @@ class GameConfig:
     # ===========================================
     # AI CONFIGURATION
     # ===========================================
-    gemini_model: str = "gemini-3-flash-preview"
+    gemini_model: str = DEFAULT_GEMINI_MODEL
     claude_model: str = "claude-sonnet-4-5-20250929"
 
     # ===========================================

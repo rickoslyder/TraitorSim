@@ -121,7 +121,7 @@ Uses Google's Interactions API with **server-side state management**.
 
 ```python
 class GameMasterInteractions:
-    def __init__(self, game_state, api_key, model_name="gemini-3-flash-preview"):
+    def __init__(self, game_state, api_key, model_name="gemini-3.7-flash"):
         self.client = genai.Client(api_key=api_key)
         self.current_interaction_id: Optional[str] = None  # Tracks conversation
         self.model_name = model_name

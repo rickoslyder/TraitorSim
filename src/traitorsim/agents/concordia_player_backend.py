@@ -13,6 +13,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from types import SimpleNamespace
@@ -208,18 +209,256 @@ class SampleTextRetryWrapper:
         return getattr(self._inner, name)
 
 
-def build_gemini_language_model(config: GameConfig, model_cls=None):
+_GEMINI_37_MODEL_NAME = "gemini-3.7-flash"
+_GEMINI_37_THINKING_LEVEL = "LOW"
+_GEMINI_37_MAX_CHOICE_ATTEMPTS = 20
+_GEMINI_37_CHOICE_MAX_TOKENS = 256
+_GEMINI_37_DEFAULT_MAX_TOKENS = 5000
+_GEMINI_37_RESPONSE_MIME_TYPE = "text/plain"
+_GEMINI_37_SAFETY_SETTINGS = (
+    ("HARM_CATEGORY_HARASSMENT", "BLOCK_MEDIUM_AND_ABOVE"),
+    ("HARM_CATEGORY_HATE_SPEECH", "BLOCK_MEDIUM_AND_ABOVE"),
+    ("HARM_CATEGORY_SEXUALLY_EXPLICIT", "BLOCK_MEDIUM_AND_ABOVE"),
+    ("HARM_CATEGORY_DANGEROUS_CONTENT", "BLOCK_MEDIUM_AND_ABOVE"),
+)
+
+
+def _is_gemini_37_model(model_name: str) -> bool:
+    return model_name == _GEMINI_37_MODEL_NAME
+
+
+def _extract_choice_response(sample: str) -> str | None:
+    """Concordia 2.4.0 sampling.extract_choice_response, kept local for lazy imports."""
+    if len(sample) == 1:
+        return sample
+    if len(sample) == 2:
+        return sample[0]
+    match = re.search(r"\(?(\w)\)", sample)
+    return match.group(1) if match else None
+
+
+def _truncate_at_delimiters(text: str, delimiters: Sequence[str]) -> str:
+    truncated = text
+    for delimiter in delimiters:
+        truncated = truncated.split(delimiter, 1)[0]
+    return truncated
+
+
+def _thinking_level_value(types_module: Any) -> Any:
+    enum = getattr(types_module, "ThinkingLevel", None)
+    low = getattr(enum, "LOW", None) if enum is not None else None
+    return low if low is not None else _GEMINI_37_THINKING_LEVEL
+
+
+def _try_construct(cls: Any, **kwargs: Any) -> Any | None:
+    try:
+        return cls(**kwargs)
+    except TypeError:
+        return None
+
+
+def _build_gemini_37_thinking_config(types_module: Any) -> Any | None:
+    config_cls = getattr(types_module, "ThinkingConfig", None)
+    if config_cls is None:
+        return None
+    return _try_construct(
+        config_cls, thinking_level=_thinking_level_value(types_module)
+    )
+
+
+def _build_gemini_37_safety_settings(types_module: Any) -> list[Any] | None:
+    setting_cls = getattr(types_module, "SafetySetting", None)
+    if setting_cls is None:
+        return None
+    settings: list[Any] = []
+    for category, threshold in _GEMINI_37_SAFETY_SETTINGS:
+        setting = _try_construct(setting_cls, category=category, threshold=threshold)
+        if setting is None:
+            return None
+        settings.append(setting)
+    return settings
+
+
+def _build_gemini_37_generate_config(
+    types_module: Any,
+    *,
+    max_tokens: int,
+    terminators: Sequence[str],
+    seed: int | None,
+) -> Any:
+    """Build a Gemini 3.7 GenerateContentConfig without legacy sampling fields.
+
+    Official contract: omit temperature, top_p, top_k, and candidate_count;
+    use thinking_level LOW/MEDIUM/HIGH.
+    https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-3-7-flash
+    """
+    fields: dict[str, Any] = {
+        "max_output_tokens": max_tokens,
+        "stop_sequences": list(terminators),
+        "response_mime_type": _GEMINI_37_RESPONSE_MIME_TYPE,
+    }
+    thinking_config = _build_gemini_37_thinking_config(types_module)
+    if thinking_config is not None:
+        fields["thinking_config"] = thinking_config
+    safety_settings = _build_gemini_37_safety_settings(types_module)
+    if safety_settings is not None:
+        fields["safety_settings"] = safety_settings
+    if seed is not None:
+        fields["seed"] = seed
+    config_cls = getattr(types_module, "GenerateContentConfig", None)
+    if config_cls is None:
+        return fields
+    constructed = _try_construct(config_cls, **fields)
+    if constructed is not None:
+        return constructed
+    for key in ("thinking_config", "seed", "safety_settings"):
+        if key not in fields:
+            continue
+        narrowed = {name: value for name, value in fields.items() if name != key}
+        constructed = _try_construct(config_cls, **narrowed)
+        if constructed is not None:
+            return constructed
+    return config_cls(**fields)
+
+
+class Gemini37CompatibleLanguageModel:
+    """Concordia LanguageModel duck-type for gemini-3.7-flash.
+
+    Concordia 2.4.0 GeminiModel always sends temperature/top_p/top_k and
+    candidate_count=1. Gemini 3.7 rejects that request shape. This adapter
+    calls google-genai generate_content with the 3.7 contract and keeps
+    sample_choice on the same sample_text path.
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        api_key: str | None = None,
+        *,
+        client: Any = None,
+        types_module: Any = None,
+    ) -> None:
+        self.model_name = model_name
+        self.api_key = api_key
+        self._model_name = model_name
+        self._client = client
+        self._types = types_module
+        if self._client is None or self._types is None:
+            self._ensure_genai_runtime()
+
+    def _ensure_genai_runtime(self) -> None:
+        if self._types is None:
+            from google.genai import types as genai_types
+
+            self._types = genai_types
+        if self._client is None:
+            from google import genai
+
+            api_key = self.api_key or os.environ.get("GEMINI_API_KEY")
+            if not api_key:
+                raise ValueError(
+                    "GEMINI_API_KEY not found. Please provide it via the api_key "
+                    "parameter or set the GEMINI_API_KEY environment variable."
+                )
+            self.api_key = api_key
+            self._client = genai.Client(api_key=api_key)
+
+    def sample_text(
+        self,
+        prompt: str,
+        *,
+        max_tokens: int = _GEMINI_37_DEFAULT_MAX_TOKENS,
+        terminators: Sequence[str] = (),
+        temperature: float = 1.0,
+        top_p: float = 0.95,
+        top_k: int = 64,
+        timeout: float = 60.0,
+        seed: int | None = None,
+        **unused: Any,
+    ) -> str:
+        del temperature, top_p, top_k, timeout, unused
+        config = _build_gemini_37_generate_config(
+            self._types,
+            max_tokens=max_tokens,
+            terminators=terminators,
+            seed=seed,
+        )
+        sample = self._client.models.generate_content(
+            model=self._model_name,
+            contents=prompt,
+            config=config,
+        )
+        text = getattr(sample, "text", None)
+        if not isinstance(text, str):
+            text = ""
+        return _truncate_at_delimiters(text, terminators)
+
+    def sample_choice(
+        self,
+        prompt: str,
+        responses: Sequence[Any],
+        *,
+        seed: int | None = None,
+        **unused: Any,
+    ) -> tuple[int, Any, dict[str, Any]]:
+        del unused
+        options = list(responses)
+        sample = ""
+        answer: str | None = ""
+        question = (
+            "The following is a multiple choice question. Respond "
+            "with one of the possible choices, such as (a) or (b). "
+            f"Do not include reasoning.\n{prompt}"
+        )
+        for _attempt in range(_GEMINI_37_MAX_CHOICE_ATTEMPTS):
+            sample = self.sample_text(
+                question,
+                max_tokens=_GEMINI_37_CHOICE_MAX_TOKENS,
+                seed=seed,
+            )
+            answer = _extract_choice_response(sample)
+            try:
+                idx = options.index(answer)
+            except ValueError:
+                continue
+            return idx, options[idx], {}
+        message = (
+            f"Too many multiple choice attempts.\nLast attempt: {sample}, "
+            f"extracted: {answer}"
+        )
+        try:
+            from concordia.language_model import language_model as concordia_lm
+        except ImportError:
+            raise RuntimeError(message) from None
+        raise concordia_lm.InvalidResponseError(message)
+
+
+def build_gemini_language_model(
+    config: GameConfig,
+    model_cls=None,
+    *,
+    client: Any = None,
+    types_module: Any = None,
+):
     """Construct a Concordia Gemini wrapper from existing config. No model call."""
-    cls = model_cls
-    if cls is None:
+    api_key = config.gemini_api_key or os.environ.get("GEMINI_API_KEY")
+    if model_cls is not None:
+        inner = model_cls(model_name=config.gemini_model, api_key=api_key)
+    elif _is_gemini_37_model(config.gemini_model):
+        inner = Gemini37CompatibleLanguageModel(
+            model_name=config.gemini_model,
+            api_key=api_key,
+            client=client,
+            types_module=types_module,
+        )
+    else:
         ensure_concordia_runtime()
         from concordia.contrib.language_models.google.gemini_model import (
             GeminiModel,
         )
 
-        cls = GeminiModel
-    api_key = config.gemini_api_key or os.environ.get("GEMINI_API_KEY")
-    return SampleTextRetryWrapper(cls(model_name=config.gemini_model, api_key=api_key))
+        inner = GeminiModel(model_name=config.gemini_model, api_key=api_key)
+    return SampleTextRetryWrapper(inner)
 
 
 def _load_concordia():
