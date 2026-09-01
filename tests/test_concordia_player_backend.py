@@ -701,6 +701,10 @@ def _retry_wrapper(inner, **kwargs):
     return SampleTextRetryWrapper(inner, **kwargs)
 
 
+# Attempt 1 is immediate. Each retry sleeps the next delay. Four calls max.
+_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS = (0.5, 1.5, 3.0)
+
+
 def test_sample_text_retries_transient_server_unavailable_once():
     inner = _FlakySampleTextModel([_gemini_server_unavailable()])
     model = _retry_wrapper(inner)
@@ -713,6 +717,28 @@ def test_sample_text_retries_transient_server_unavailable_once():
         {"temperature": 0.2, "max_tokens": 16},
     )
     assert inner.sample_text_calls[1] == inner.sample_text_calls[0]
+
+
+def test_sample_text_default_retry_schedule_is_explicit_immutable_delays():
+    import src.traitorsim.agents.concordia_player_backend as backend
+
+    delays = getattr(backend, "_SAMPLE_TEXT_RETRY_DELAYS", None)
+    assert delays == _EXPECTED_SAMPLE_TEXT_RETRY_DELAYS
+    assert type(delays) is tuple
+    with pytest.raises(TypeError):
+        delays[0] = 99.0  # type: ignore[index]
+
+
+def test_sample_text_recovers_after_two_consecutive_server_unavailable():
+    """r8: two 503s exhausted max_attempts=2 with a 0.1s delay."""
+    inner = _FlakySampleTextModel(
+        [_gemini_server_unavailable(), _gemini_server_unavailable()]
+    )
+    slept: list[float] = []
+    model = _retry_wrapper(inner, sleep=slept.append)
+    assert model.sample_text("pre-act", max_tokens=16) == "ok:pre-act"
+    assert len(inner.sample_text_calls) == 3
+    assert slept == list(_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS[:2])
 
 
 def test_sample_text_retries_malformed_none_candidate_typeerror_once():
@@ -756,11 +782,11 @@ def test_sample_text_exhausted_empty_returns_empty():
 
     inner = AlwaysEmptyModel()
     slept: list[float] = []
-    model = _retry_wrapper(inner, sleep=slept.append, backoff_seconds=0.05)
+    model = _retry_wrapper(inner, sleep=slept.append)
     assert model.sample_text("still-empty", max_tokens=8) == ""
-    assert inner.calls == 2
-    assert inner.kwargs == [{"max_tokens": 8}, {"max_tokens": 8}]
-    assert slept == [0.05]
+    assert inner.calls == len(_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS) + 1
+    assert inner.kwargs == [{"max_tokens": 8}] * inner.calls
+    assert slept == list(_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS)
 
 
 def test_sample_text_does_not_retry_whitespace_only_text():
@@ -798,24 +824,26 @@ def test_sample_text_does_not_retry_client_error():
 
 
 def test_sample_text_exhausted_reraises_underlying_failure():
-    first = _gemini_server_unavailable()
-    second = _gemini_server_unavailable()
-    inner = _FlakySampleTextModel([first, second])
+    failures = [
+        _gemini_server_unavailable() for _ in _EXPECTED_SAMPLE_TEXT_RETRY_DELAYS
+    ]
+    failures.append(_gemini_server_unavailable())
+    inner = _FlakySampleTextModel(list(failures))
     slept: list[float] = []
-    model = _retry_wrapper(inner, sleep=slept.append, backoff_seconds=0.05)
-    with pytest.raises(type(second), match="UNAVAILABLE") as caught:
+    model = _retry_wrapper(inner, sleep=slept.append)
+    with pytest.raises(type(failures[-1]), match="UNAVAILABLE") as caught:
         model.sample_text("exhausted")
-    assert caught.value is second
-    assert len(inner.sample_text_calls) == 2
-    assert slept == [0.05]
+    assert caught.value is failures[-1]
+    assert len(inner.sample_text_calls) == len(_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS) + 1
+    assert slept == list(_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS)
 
 
 def test_sample_text_retry_sleep_is_injectable():
     inner = _FlakySampleTextModel([_malformed_gemini_sample_typeerror()])
     slept: list[float] = []
-    model = _retry_wrapper(inner, sleep=slept.append, backoff_seconds=0.01)
+    model = _retry_wrapper(inner, sleep=slept.append)
     assert model.sample_text("recover") == "ok:recover"
-    assert slept == [0.01]
+    assert slept == [_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS[0]]
 
 
 def test_sample_choice_is_delegated_without_retry():
@@ -829,6 +857,7 @@ def test_sample_choice_is_delegated_without_retry():
 
 def test_concurrent_sample_text_retries_do_not_share_state():
     barrier = threading.Barrier(5)
+    failures_per_call = 2
 
     class Inner:
         def __init__(self):
@@ -840,7 +869,7 @@ def test_concurrent_sample_text_retries_do_not_share_state():
             with self.lock:
                 n = self.attempts.get(prompt, 0) + 1
                 self.attempts[prompt] = n
-            if n == 1:
+            if n <= failures_per_call:
                 raise _gemini_server_unavailable()
             return f"ok:{prompt}"
 
@@ -848,7 +877,14 @@ def test_concurrent_sample_text_retries_do_not_share_state():
             raise AssertionError("sample_choice should not run")
 
     inner = Inner()
-    model = _retry_wrapper(inner)
+    slept_by_thread: dict[int, list[float]] = {}
+    sleep_lock = threading.Lock()
+
+    def sleep(seconds: float) -> None:
+        with sleep_lock:
+            slept_by_thread.setdefault(threading.get_ident(), []).append(seconds)
+
+    model = _retry_wrapper(inner, sleep=sleep)
     prompts = [f"component-{i}" for i in range(5)]
     results: list[str | None] = [None] * 5
     errors: list[BaseException | None] = [None] * 5
@@ -869,7 +905,23 @@ def test_concurrent_sample_text_retries_do_not_share_state():
         thread.join(timeout=5)
     assert errors == [None] * 5
     assert results == [f"ok:{prompt}" for prompt in prompts]
-    assert inner.attempts == {prompt: 2 for prompt in prompts}
+    assert inner.attempts == {prompt: failures_per_call + 1 for prompt in prompts}
+    expected_sleeps = list(_EXPECTED_SAMPLE_TEXT_RETRY_DELAYS[:failures_per_call])
+    assert list(slept_by_thread.values()) == [expected_sleeps] * 5
+
+
+def test_sample_text_retry_delays_are_snapshotted_per_wrapper():
+    delays = [0.25, 0.75]
+    inner = _FlakySampleTextModel(
+        [_gemini_server_unavailable(), _gemini_server_unavailable()]
+    )
+    slept: list[float] = []
+    model = _retry_wrapper(inner, sleep=slept.append, retry_delays=delays)
+    delays.append(99.0)
+    delays[0] = 0.0
+    assert model.sample_text("isolated") == "ok:isolated"
+    assert slept == [0.25, 0.75]
+    assert len(inner.sample_text_calls) == 3
 
 
 def test_build_gemini_language_model_wraps_sample_text_retries():

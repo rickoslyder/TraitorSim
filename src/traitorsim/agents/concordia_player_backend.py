@@ -116,8 +116,8 @@ def deterministic_local_embedder(text: str) -> NDArray[np.float64]:
     return np.asarray(vec / (norm or 1.0), dtype=np.float64)
 
 
-_SAMPLE_TEXT_MAX_ATTEMPTS = 2
-_SAMPLE_TEXT_RETRY_BACKOFF_SECONDS = 0.1
+# Attempt 1 is immediate. Each retry sleeps the next delay. Four calls max.
+_SAMPLE_TEXT_RETRY_DELAYS: tuple[float, ...] = (0.5, 1.5, 3.0)
 _MALFORMED_GEMINI_SAMPLE_TYPEERROR = "'NoneType' object is not subscriptable"
 
 
@@ -167,40 +167,45 @@ class SampleTextRetryWrapper:
     Concordia 2.4.0 GeminiModel.sample_text catches ValueError/IndexError/
     AttributeError while indexing sample.candidates[0].content.parts[0].text
     and returns the exact empty string. That empty result consumes one attempt
-    and is retried with the same bounded backoff; a final empty result is
+    and is retried with the next scheduled delay; a final empty result is
     returned as-is.
+
+    Attempt 1 is immediate. Each retry sleeps the corresponding delay from
+    an explicit immutable schedule. Exhaustion re-raises the underlying
+    exception or returns the final empty string.
     """
 
     def __init__(
         self,
         inner: Any,
         *,
-        max_attempts: int = _SAMPLE_TEXT_MAX_ATTEMPTS,
-        backoff_seconds: float = _SAMPLE_TEXT_RETRY_BACKOFF_SECONDS,
+        retry_delays: Sequence[float] = _SAMPLE_TEXT_RETRY_DELAYS,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._inner = inner
-        self._max_attempts = max_attempts
-        self._backoff_seconds = backoff_seconds
+        self._retry_delays = tuple(retry_delays)
         self._sleep = sleep
 
     def sample_text(self, prompt: str, **kwargs: Any) -> str:
-        remaining = max(int(self._max_attempts), 1)
+        delays = self._retry_delays
+        delay_index = 0
         while True:
             try:
                 result = self._inner.sample_text(prompt, **kwargs)
             except Exception as exc:
-                remaining -= 1
-                if not _is_retryable_sample_text_failure(exc) or remaining <= 0:
+                if not _is_retryable_sample_text_failure(exc) or delay_index >= len(
+                    delays
+                ):
                     raise
-                self._sleep(self._backoff_seconds)
+                self._sleep(delays[delay_index])
+                delay_index += 1
                 continue
-            remaining -= 1
             # Exact "" only: Concordia's malformed-candidate catch, not
             # whitespace or other nonempty model text.
-            if result != "" or remaining <= 0:
+            if result != "" or delay_index >= len(delays):
                 return result
-            self._sleep(self._backoff_seconds)
+            self._sleep(delays[delay_index])
+            delay_index += 1
 
     def sample_choice(self, prompt: str, responses: Sequence[Any], **kwargs: Any):
         return self._inner.sample_choice(prompt, responses, **kwargs)
