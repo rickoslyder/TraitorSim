@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -600,3 +601,312 @@ def test_real_concordia_entity_murder_reflection_and_checkpoint():
     assert backend.get_state()["entity"]["act_component"]["randomize_choices"] is True
     assert all(p.alive for p in state.players)
     assert state.players[0].role == Role.TRAITOR
+
+
+def _gemini_server_unavailable():
+    """Reproduce google.genai.errors.ServerError: 503 UNAVAILABLE without a network."""
+    try:
+        from google.genai.errors import ServerError
+    except ImportError:
+
+        class ServerError(Exception):
+            def __init__(self, code, details):
+                self.code = code
+                self.status = details.get("status") or details.get("error", {}).get(
+                    "status"
+                )
+                super().__init__(f"{self.code} {self.status}. {details}")
+
+        ServerError.__module__ = "google.genai.errors"
+        ServerError.__name__ = "ServerError"
+        ServerError.__qualname__ = "ServerError"
+    return ServerError(
+        503,
+        {
+            "error": {
+                "code": 503,
+                "message": "The service is currently unavailable.",
+                "status": "UNAVAILABLE",
+            }
+        },
+    )
+
+
+def _gemini_client_error():
+    try:
+        from google.genai.errors import ClientError
+    except ImportError:
+
+        class ClientError(Exception):
+            def __init__(self, code, details):
+                self.code = code
+                self.status = details.get("status") or details.get("error", {}).get(
+                    "status"
+                )
+                super().__init__(f"{self.code} {self.status}. {details}")
+
+        ClientError.__module__ = "google.genai.errors"
+        ClientError.__name__ = "ClientError"
+        ClientError.__qualname__ = "ClientError"
+    return ClientError(
+        400,
+        {
+            "error": {
+                "code": 400,
+                "message": "bad request",
+                "status": "INVALID_ARGUMENT",
+            }
+        },
+    )
+
+
+def _malformed_gemini_sample_typeerror() -> TypeError:
+    """Same crash Concordia GeminiModel.sample_text hits when candidates is None."""
+    sample = type("Sample", (), {"candidates": None})()
+    try:
+        return sample.candidates[0].content.parts[0].text
+    except TypeError as exc:
+        assert str(exc) == "'NoneType' object is not subscriptable"
+        return exc
+
+
+class _FlakySampleTextModel:
+    def __init__(self, failures):
+        self.failures = list(failures)
+        self.sample_text_calls: list[tuple[str, dict]] = []
+        self.sample_choice_calls: list[tuple[str, list, dict]] = []
+
+    def sample_text(self, prompt: str, **kwargs) -> str:
+        self.sample_text_calls.append((prompt, dict(kwargs)))
+        if self.failures:
+            raise self.failures.pop(0)
+        return f"ok:{prompt}"
+
+    def sample_choice(self, prompt: str, responses, **kwargs):
+        self.sample_choice_calls.append((prompt, list(responses), dict(kwargs)))
+        if self.failures:
+            raise self.failures.pop(0)
+        return 0, next(iter(responses)), {}
+
+
+def _retry_wrapper(inner, **kwargs):
+    from src.traitorsim.agents.concordia_player_backend import SampleTextRetryWrapper
+
+    kwargs.setdefault("sleep", lambda _seconds: None)
+    return SampleTextRetryWrapper(inner, **kwargs)
+
+
+def test_sample_text_retries_transient_server_unavailable_once():
+    inner = _FlakySampleTextModel([_gemini_server_unavailable()])
+    model = _retry_wrapper(inner)
+    assert model.sample_text("situation", temperature=0.2, max_tokens=16) == (
+        "ok:situation"
+    )
+    assert len(inner.sample_text_calls) == 2
+    assert inner.sample_text_calls[0] == (
+        "situation",
+        {"temperature": 0.2, "max_tokens": 16},
+    )
+    assert inner.sample_text_calls[1] == inner.sample_text_calls[0]
+
+
+def test_sample_text_retries_malformed_none_candidate_typeerror_once():
+    inner = _FlakySampleTextModel([_malformed_gemini_sample_typeerror()])
+    model = _retry_wrapper(inner)
+    assert model.sample_text("options", top_p=0.9) == "ok:options"
+    assert len(inner.sample_text_calls) == 2
+
+
+def test_sample_text_retries_empty_concordia_gemini_response_once():
+    class EmptyThenValidModel:
+        def __init__(self):
+            self.calls = 0
+
+        def sample_text(self, prompt: str, **kwargs) -> str:
+            self.calls += 1
+            return "" if self.calls == 1 else f"ok:{prompt}"
+
+        def sample_choice(self, *args, **kwargs):
+            raise AssertionError("sample_choice should not run")
+
+    inner = EmptyThenValidModel()
+    model = _retry_wrapper(inner)
+    assert model.sample_text("empty-response", max_tokens=16) == "ok:empty-response"
+    assert inner.calls == 2
+
+
+def test_sample_text_exhausted_empty_returns_empty():
+    class AlwaysEmptyModel:
+        def __init__(self):
+            self.calls = 0
+            self.kwargs: list[dict] = []
+
+        def sample_text(self, prompt: str, **kwargs) -> str:
+            self.calls += 1
+            self.kwargs.append(dict(kwargs))
+            return ""
+
+        def sample_choice(self, *args, **kwargs):
+            raise AssertionError("sample_choice should not run")
+
+    inner = AlwaysEmptyModel()
+    slept: list[float] = []
+    model = _retry_wrapper(inner, sleep=slept.append, backoff_seconds=0.05)
+    assert model.sample_text("still-empty", max_tokens=8) == ""
+    assert inner.calls == 2
+    assert inner.kwargs == [{"max_tokens": 8}, {"max_tokens": 8}]
+    assert slept == [0.05]
+
+
+def test_sample_text_does_not_retry_whitespace_only_text():
+    class WhitespaceThenValidModel:
+        def __init__(self):
+            self.calls = 0
+
+        def sample_text(self, prompt: str, **kwargs) -> str:
+            self.calls += 1
+            return " " if self.calls == 1 else f"ok:{prompt}"
+
+        def sample_choice(self, *args, **kwargs):
+            raise AssertionError("sample_choice should not run")
+
+    inner = WhitespaceThenValidModel()
+    model = _retry_wrapper(inner)
+    assert model.sample_text("space") == " "
+    assert inner.calls == 1
+
+
+def test_sample_text_does_not_retry_other_typeerror():
+    inner = _FlakySampleTextModel([TypeError("unsupported operand type(s)")])
+    model = _retry_wrapper(inner)
+    with pytest.raises(TypeError, match="unsupported operand"):
+        model.sample_text("bug")
+    assert len(inner.sample_text_calls) == 1
+
+
+def test_sample_text_does_not_retry_client_error():
+    inner = _FlakySampleTextModel([_gemini_client_error()])
+    model = _retry_wrapper(inner)
+    with pytest.raises(Exception, match="INVALID_ARGUMENT|400"):
+        model.sample_text("invalid")
+    assert len(inner.sample_text_calls) == 1
+
+
+def test_sample_text_exhausted_reraises_underlying_failure():
+    first = _gemini_server_unavailable()
+    second = _gemini_server_unavailable()
+    inner = _FlakySampleTextModel([first, second])
+    slept: list[float] = []
+    model = _retry_wrapper(inner, sleep=slept.append, backoff_seconds=0.05)
+    with pytest.raises(type(second), match="UNAVAILABLE") as caught:
+        model.sample_text("exhausted")
+    assert caught.value is second
+    assert len(inner.sample_text_calls) == 2
+    assert slept == [0.05]
+
+
+def test_sample_text_retry_sleep_is_injectable():
+    inner = _FlakySampleTextModel([_malformed_gemini_sample_typeerror()])
+    slept: list[float] = []
+    model = _retry_wrapper(inner, sleep=slept.append, backoff_seconds=0.01)
+    assert model.sample_text("recover") == "ok:recover"
+    assert slept == [0.01]
+
+
+def test_sample_choice_is_delegated_without_retry():
+    inner = _FlakySampleTextModel([_gemini_server_unavailable()])
+    model = _retry_wrapper(inner)
+    with pytest.raises(Exception, match="UNAVAILABLE"):
+        model.sample_choice("pick", ["a", "b"], seed=7)
+    assert inner.sample_choice_calls == [("pick", ["a", "b"], {"seed": 7})]
+    assert inner.sample_text_calls == []
+
+
+def test_concurrent_sample_text_retries_do_not_share_state():
+    barrier = threading.Barrier(5)
+
+    class Inner:
+        def __init__(self):
+            self.lock = threading.Lock()
+            self.attempts: dict[str, int] = {}
+
+        def sample_text(self, prompt: str, **kwargs) -> str:
+            barrier.wait(timeout=5)
+            with self.lock:
+                n = self.attempts.get(prompt, 0) + 1
+                self.attempts[prompt] = n
+            if n == 1:
+                raise _gemini_server_unavailable()
+            return f"ok:{prompt}"
+
+        def sample_choice(self, *args, **kwargs):
+            raise AssertionError("sample_choice should not run")
+
+    inner = Inner()
+    model = _retry_wrapper(inner)
+    prompts = [f"component-{i}" for i in range(5)]
+    results: list[str | None] = [None] * 5
+    errors: list[BaseException | None] = [None] * 5
+
+    def run(index: int, prompt: str) -> None:
+        try:
+            results[index] = model.sample_text(prompt, temperature=0.1)
+        except BaseException as exc:  # noqa: BLE001 — capture any leaked failure
+            errors[index] = exc
+
+    threads = [
+        threading.Thread(target=run, args=(index, prompt))
+        for index, prompt in enumerate(prompts)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+    assert errors == [None] * 5
+    assert results == [f"ok:{prompt}" for prompt in prompts]
+    assert inner.attempts == {prompt: 2 for prompt in prompts}
+
+
+def test_build_gemini_language_model_wraps_sample_text_retries():
+    from src.traitorsim.agents.concordia_player_backend import (
+        build_gemini_language_model,
+    )
+
+    class FlakyGemini:
+        def __init__(self, model_name: str, api_key=None, **kwargs):
+            self.model_name = model_name
+            self.api_key = api_key
+            self.calls = 0
+
+        def sample_text(self, prompt: str, **kwargs) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                raise _malformed_gemini_sample_typeerror()
+            return f"recovered:{prompt}"
+
+        def sample_choice(self, *args, **kwargs):
+            raise AssertionError("construction/sample_text must not call sample_choice")
+
+    config = GameConfig(
+        gemini_model="gemini-test-model",
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(config, model_cls=FlakyGemini)
+    assert model.model_name == "gemini-test-model"
+    assert model.api_key == "not-a-live-key"
+    assert model.sample_text("pre-act", max_tokens=8) == "recovered:pre-act"
+    assert model.calls == 2
+
+
+def test_entity_act_is_not_retried_on_failure():
+    class BoomEntity(FakeConcordiaEntity):
+        def act(self, action_spec=None) -> str:
+            self.action_specs.append(action_spec)
+            raise RuntimeError("503 UNAVAILABLE")
+
+    entity = BoomEntity(name="Alice")
+    backend = _backend_with_fake(entity, observer_index=0)
+    with pytest.raises(RuntimeError, match="503 UNAVAILABLE"):
+        asyncio.run(backend.cast_vote_async())
+    assert len(entity.action_specs) == 1

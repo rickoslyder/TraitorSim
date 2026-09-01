@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from types import SimpleNamespace
 from typing import Any, Callable, Optional, Sequence
 
@@ -114,6 +115,99 @@ def deterministic_local_embedder(text: str) -> NDArray[np.float64]:
     return np.asarray(vec / (norm or 1.0), dtype=np.float64)
 
 
+_SAMPLE_TEXT_MAX_ATTEMPTS = 2
+_SAMPLE_TEXT_RETRY_BACKOFF_SECONDS = 0.1
+_MALFORMED_GEMINI_SAMPLE_TYPEERROR = "'NoneType' object is not subscriptable"
+
+
+def _is_transient_provider_server_error(exc: BaseException) -> bool:
+    """True for google.genai.errors.ServerError (5xx), including 503 UNAVAILABLE."""
+    try:
+        from google.genai.errors import ServerError as GenaiServerError
+    except ImportError:
+        GenaiServerError = None  # type: ignore[misc, assignment]
+    if GenaiServerError is not None and isinstance(exc, GenaiServerError):
+        return True
+    cls = type(exc)
+    return cls.__name__ == "ServerError" and "google.genai" in (cls.__module__ or "")
+
+
+def _is_malformed_gemini_sample_typeerror(exc: BaseException) -> bool:
+    """Match Concordia's missing TypeError on empty/malformed Gemini candidates.
+
+    Concordia 2.4.0 GeminiModel.sample_text indexes
+    ``sample.candidates[0].content.parts[0].text`` and catches
+    ValueError/IndexError/AttributeError, converting them to an empty string.
+    It does not catch TypeError. When ``candidates``, ``content``, or ``parts``
+    is None, CPython raises ``TypeError: 'NoneType' object is not subscriptable``.
+    That is the observed production crash.
+
+    Classification is intentionally narrow: only that exact TypeError message,
+    and only at this sample_text boundary (errors that escaped inner.sample_text).
+    Other TypeErrors (unsupported operand, not callable, ...) have different
+    messages and must not be retried.
+    """
+    return isinstance(exc, TypeError) and str(exc) == _MALFORMED_GEMINI_SAMPLE_TYPEERROR
+
+
+def _is_retryable_sample_text_failure(exc: BaseException) -> bool:
+    return _is_transient_provider_server_error(
+        exc
+    ) or _is_malformed_gemini_sample_typeerror(exc)
+
+
+class SampleTextRetryWrapper:
+    """Retry classified transient sample_text failures before Concordia leaves PRE_ACT.
+
+    Retry state is local to each sample_text call so concurrent pre-act
+    components cannot share or exhaust a budget. sample_choice is delegated
+    unchanged and is never retried here.
+
+    Concordia 2.4.0 GeminiModel.sample_text catches ValueError/IndexError/
+    AttributeError while indexing sample.candidates[0].content.parts[0].text
+    and returns the exact empty string. That empty result consumes one attempt
+    and is retried with the same bounded backoff; a final empty result is
+    returned as-is.
+    """
+
+    def __init__(
+        self,
+        inner: Any,
+        *,
+        max_attempts: int = _SAMPLE_TEXT_MAX_ATTEMPTS,
+        backoff_seconds: float = _SAMPLE_TEXT_RETRY_BACKOFF_SECONDS,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._inner = inner
+        self._max_attempts = max_attempts
+        self._backoff_seconds = backoff_seconds
+        self._sleep = sleep
+
+    def sample_text(self, prompt: str, **kwargs: Any) -> str:
+        remaining = max(int(self._max_attempts), 1)
+        while True:
+            try:
+                result = self._inner.sample_text(prompt, **kwargs)
+            except Exception as exc:
+                remaining -= 1
+                if not _is_retryable_sample_text_failure(exc) or remaining <= 0:
+                    raise
+                self._sleep(self._backoff_seconds)
+                continue
+            remaining -= 1
+            # Exact "" only: Concordia's malformed-candidate catch, not
+            # whitespace or other nonempty model text.
+            if result != "" or remaining <= 0:
+                return result
+            self._sleep(self._backoff_seconds)
+
+    def sample_choice(self, prompt: str, responses: Sequence[Any], **kwargs: Any):
+        return self._inner.sample_choice(prompt, responses, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
 def build_gemini_language_model(config: GameConfig, model_cls=None):
     """Construct a Concordia Gemini wrapper from existing config. No model call."""
     cls = model_cls
@@ -125,7 +219,7 @@ def build_gemini_language_model(config: GameConfig, model_cls=None):
 
         cls = GeminiModel
     api_key = config.gemini_api_key or os.environ.get("GEMINI_API_KEY")
-    return cls(model_name=config.gemini_model, api_key=api_key)
+    return SampleTextRetryWrapper(cls(model_name=config.gemini_model, api_key=api_key))
 
 
 def _load_concordia():
