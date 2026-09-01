@@ -27,6 +27,7 @@ class PlayerBackend(Protocol):
     """Engine-facing player cognition surface used by GameEngineAsync."""
 
     player: Player
+    game_state: GameState
     memory_manager: Optional[MemoryManager]
 
     async def cast_vote_async(self) -> Optional[str]: ...
@@ -85,14 +86,17 @@ def create_player_backend(
     if backend == CONCORDIA_BACKEND:
         from .concordia_player_backend import ConcordiaPlayerBackend
 
-        return ConcordiaPlayerBackend(
-            player=player,
-            game_state=game_state,
-            memory_manager=memory_manager,
-            config=config,
-            entity=entity,
-            language_model=language_model,
-            embedder=embedder,
+        return cast(
+            PlayerBackend,
+            ConcordiaPlayerBackend(
+                player=player,
+                game_state=game_state,
+                memory_manager=memory_manager,
+                config=config,
+                entity=entity,
+                language_model=language_model,
+                embedder=embedder,
+            ),
         )
     raise UnknownAgentBackendError(
         f"Unknown agent_backend {backend!r}. "

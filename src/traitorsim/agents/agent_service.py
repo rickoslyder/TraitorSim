@@ -15,7 +15,16 @@ from ..core.game_state import GameState, Player, Role, TrustMatrix
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
 from ..memory.memory_manager import MemoryManager
-from .player_agent_sdk import PlayerAgentSDK
+from .concordia_player_backend import ConcordiaUnavailableError
+from .player_backend import (
+    CLAUDE_SDK_BACKEND,
+    CONCORDIA_BACKEND,
+    PlayerBackend,
+    UnknownAgentBackendError,
+    create_player_backend,
+    ensure_concordia_runtime,
+    ensure_supported_agent_backend,
+)
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -24,7 +33,66 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 
 # Global agent instance (initialized on startup)
-agent: Optional[PlayerAgentSDK] = None
+agent: Optional[PlayerBackend] = None
+
+
+def selected_agent_backend() -> str:
+    """Return the configured player backend name without constructing an agent."""
+    value = os.environ.get("TRAITORSIM_AGENT_BACKEND")
+    if value:
+        return value
+    return CLAUDE_SDK_BACKEND
+
+
+def _env_value(name: str) -> Optional[str]:
+    value = os.environ.get(name)
+    if value is None or value == "":
+        return None
+    return value
+
+
+def _game_config_from_env() -> GameConfig:
+    """Build GameConfig from process env. Never log or return secrets."""
+    backend = ensure_supported_agent_backend(selected_agent_backend())
+    if backend == CONCORDIA_BACKEND:
+        ensure_concordia_runtime()
+    kwargs: Dict[str, Any] = {
+        "agent_backend": backend,
+        "agent_model_provider": _env_value("TRAITORSIM_AGENT_PROVIDER") or "auto",
+        "agent_model": _env_value("TRAITORSIM_AGENT_MODEL")
+        or "claude-sonnet-4-5-20250929",
+        "agent_fallback_enabled": os.environ.get(
+            "TRAITORSIM_AGENT_FALLBACK", ""
+        ).lower()
+        == "true",
+        "zai_api_key": _env_value("ZAI_API_KEY"),
+        "gemini_api_key": _env_value("GEMINI_API_KEY"),
+    }
+    gemini_model = _env_value("TRAITORSIM_GEMINI_MODEL")
+    if gemini_model:
+        kwargs["gemini_model"] = gemini_model
+    return GameConfig(**kwargs)
+
+
+def _action_reasoning(current: PlayerBackend, context_key: str, default: str) -> str:
+    """Read SDK tool_context reasoning; Concordia has no tool_context."""
+    tool_context = getattr(current, "tool_context", None)
+    if isinstance(tool_context, dict):
+        payload = tool_context.get(context_key) or {}
+        if isinstance(payload, dict):
+            reasoning = payload.get("reasoning")
+            if isinstance(reasoning, str) and reasoning:
+                return reasoning
+    return default
+
+
+def _reported_backend(current: Optional[PlayerBackend] = None) -> str:
+    if current is not None:
+        config = getattr(current, "config", None)
+        backend = getattr(config, "agent_backend", None)
+        if isinstance(backend, str) and backend:
+            return backend
+    return selected_agent_backend()
 
 
 def deserialize_game_state(data: Dict[str, Any]) -> GameState:
@@ -80,15 +148,20 @@ def health():
             'status': 'ok',
             'player_id': agent.player.id,
             'player_name': agent.player.name,
-            'role': agent.player.role.value
+            'role': agent.player.role.value,
+            'backend': _reported_backend(agent),
         })
-    return jsonify({'status': 'not_initialized'}), 503
+    return jsonify({
+        'status': 'not_initialized',
+        'backend': selected_agent_backend(),
+    }), 503
 
 
 @app.route('/initialize', methods=['POST'])
 def initialize():
     """Initialize the agent with player data."""
     global agent
+    agent = None
 
     try:
         data = request.json
@@ -109,28 +182,39 @@ def initialize():
         game_state.players = [player]  # Will be updated on each request
 
         # Create config with model provider settings from environment
-        config = GameConfig(
-            agent_model_provider=os.environ.get("TRAITORSIM_AGENT_PROVIDER", "auto"),
-            agent_model=os.environ.get("TRAITORSIM_AGENT_MODEL", "claude-sonnet-4-5-20250929"),
-            agent_fallback_enabled=os.environ.get("TRAITORSIM_AGENT_FALLBACK", "").lower() == "true",
-            zai_api_key=os.environ.get("ZAI_API_KEY"),
-        )
+        config = _game_config_from_env()
 
         # Create memory manager
         memory_manager = MemoryManager(player, config)
         memory_manager.initialize()
 
-        # Create agent with model provider config
-        agent = PlayerAgentSDK(player, game_state, memory_manager, config=config)
+        # Construct first, assign only on success so failures cannot leave
+        # a partially initialized global agent.
+        created = create_player_backend(
+            player, game_state, memory_manager, config=config
+        )
+        agent = created
 
-        logger.info(f"Initialized agent for {player.name} ({player.role.value})")
+        logger.info(
+            "Initialized %s backend for %s (%s)",
+            config.agent_backend,
+            player.name,
+            player.role.value,
+        )
 
         return jsonify({
             'status': 'initialized',
             'player_id': player.id,
-            'player_name': player.name
+            'player_name': player.name,
+            'backend': config.agent_backend,
         })
 
+    except (ConcordiaUnavailableError, UnknownAgentBackendError) as e:
+        logger.error("Failed to initialize agent: %s", e)
+        return jsonify({
+            'error': str(e),
+            'backend': selected_agent_backend(),
+        }), 500
     except Exception as e:
         logger.error(f"Failed to initialize agent: {e}")
         import traceback
@@ -158,9 +242,9 @@ def vote():
         # Cast vote asynchronously
         target = asyncio.run(agent.cast_vote_async())
 
-        # Get reasoning from tool context
-        vote_result = agent.tool_context.get('vote_result', {})
-        reasoning = vote_result.get('reasoning', 'No reasoning provided')
+        reasoning = _action_reasoning(
+            agent, "vote_result", "No reasoning provided"
+        )
 
         logger.info(f"{agent.player.name} voted for {target}: {reasoning}")
 
@@ -198,9 +282,9 @@ def choose_murder_victim():
         # Choose victim asynchronously
         target = asyncio.run(agent.choose_murder_victim_async())
 
-        # Get reasoning from tool context
-        murder_result = agent.tool_context.get('murder_result', {})
-        reasoning = murder_result.get('reasoning', 'Strategic elimination')
+        reasoning = _action_reasoning(
+            agent, "murder_result", "Strategic elimination"
+        )
 
         logger.info(f"{agent.player.name} chose to murder {target}: {reasoning}")
 

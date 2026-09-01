@@ -1,6 +1,10 @@
 # Dockerfile for containerized player agent
 FROM python:3.12-slim
 
+# Concordia is opt-in only. Default image/runtime remain claude_sdk.
+ARG INSTALL_CONCORDIA=false
+ARG CONCORDIA_VERSION=2.4.0
+
 # Install system dependencies for health checks
 RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 
@@ -12,6 +16,10 @@ RUN pip install --no-cache-dir \
     numpy>=1.26.0 \
     python-dotenv>=1.0.0 \
     flask>=3.0.0
+
+RUN if [ "$INSTALL_CONCORDIA" = "true" ] || [ "$INSTALL_CONCORDIA" = "1" ]; then \
+      pip install --no-cache-dir "gdm-concordia==${CONCORDIA_VERSION}"; \
+    fi
 
 # Set working directory
 WORKDIR /app
