@@ -12,7 +12,8 @@ import random
 from typing import List, Dict, Optional, Set, Tuple
 from collections import Counter
 
-from ..agents.player_agent_sdk import PlayerAgentSDK
+from ..agents import player_backend as player_backend_mod
+from ..agents.player_backend import PlayerBackend, create_player_backend
 from ..agents.game_master_interactions import GameMasterInteractions
 from ..core.game_state import GameState, Player, Role
 from ..core.config import GameConfig
@@ -72,7 +73,7 @@ class GameEngineAsync:
         )
 
         # Player agents (created after game state init)
-        self.player_agents: Dict[str, PlayerAgentSDK] = {}
+        self.player_agents: Dict[str, PlayerBackend] = {}
 
         # Memory managers
         self.memory_managers: Dict[str, MemoryManager] = {}
@@ -99,6 +100,12 @@ class GameEngineAsync:
         """Initialize players and assign roles using persona library."""
         import random
         from ..persona.persona_loader import PersonaLoader
+
+        backend = player_backend_mod.ensure_supported_agent_backend(
+            self.config.agent_backend
+        )
+        if backend == player_backend_mod.CONCORDIA_BACKEND:
+            player_backend_mod.ensure_concordia_runtime()
 
         # Keep this initializer idempotent for tests/tools that rebuild rosters
         # on an existing engine instance.
@@ -172,7 +179,9 @@ class GameEngineAsync:
             self.memory_managers[player.id] = memory_manager
 
             # Create agent with config for model provider settings
-            agent = PlayerAgentSDK(player, self.game_state, memory_manager, config=self.config)
+            agent = create_player_backend(
+                player, self.game_state, memory_manager, config=self.config
+            )
             self.player_agents[player.id] = agent
 
         self.logger.info(f"Initialized {len(self.game_state.players)} players")
@@ -713,7 +722,7 @@ class GameEngineAsync:
         ]
 
         # Create vote tasks
-        async def vote_with_fallback(player_id: str, agent: PlayerAgentSDK) -> Tuple[str, str]:
+        async def vote_with_fallback(player_id: str, agent: PlayerBackend) -> Tuple[str, str]:
             """Vote with error handling."""
             try:
                 target = await agent.cast_vote_async()
