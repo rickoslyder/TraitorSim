@@ -21,7 +21,8 @@
       "created_at": "2026-09-01T02:05:58Z",
       "depends_on": [],
       "evidence": [
-        ".agent-operability/reports/end-of-shift-20260901T024852Z.json; Grok 4.6 APPROVE on staged source digest 41912a0ab862206643ac488dedbca8a7ffb1dde01aeac070742d2df79b5fa1c8; 217 passed, 3 skipped base; 31 passed Python 3.12 focused; live provider attempt safely torn down after Gemini 503"
+        ".agent-operability/reports/end-of-shift-20260901T024852Z.json; Grok 4.6 APPROVE on staged source digest 41912a0ab862206643ac488dedbca8a7ffb1dde01aeac070742d2df79b5fa1c8; 217 passed, 3 skipped base; 31 passed Python 3.12 focused; live provider attempt safely torn down after Gemini 503",
+        "Dockerhost frozen-image acceptance: commit 310d88367cb4528980311b516d1407fc97fad1a2, archive ef014d65b9217644961b51920c980edf3d62337628c0d8c325d1ea5765a11e6f, image sha256:6348ead7de3e0f8e4c6778cf4f8889d4c22081db3d44e940225883f9144f5d47; one Gemini 3.6 Flash vote returned legal target player_01; no published port or credential persistence/leak; test container stopped"
       ],
       "id": "task-20260901020558-010185",
       "lease_until": "2026-09-01T04:06:04Z",
