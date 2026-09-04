@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = [
     "anthropic>=0.40.0",                    # Claude API (base)
     "claude-agent-sdk>=0.1.0",              # Claude Agent SDK for player agents
-    "google-genai>=2.0.0",                  # Gemini 3.7 + Interactions API
+    "google-genai>=2.0.0",                  # Gemini 3.8 + Interactions API
     "google-adk>=0.1.0",                    # Gemini Agent Development Kit
     "numpy>=1.26.0",                        # Trust matrix calculations
     "python-dotenv>=1.0.0",                 # Environment variable management

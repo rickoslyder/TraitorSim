@@ -35,7 +35,7 @@ Google provides multiple APIs for Gemini integration:
 # Flash models (fast, cost-effective)
 "gemini-2.0-flash"           # Legacy stable
 "gemini-2.5-flash"           # Legacy stable
-"gemini-3.7-flash"           # Current TraitorSim default
+"gemini-3.8-flash"           # Current TraitorSim default
 
 # Pro models (higher quality)
 "gemini-2.0-pro"
@@ -51,7 +51,7 @@ Google provides multiple APIs for Gemini integration:
 ## SDK Installation
 
 ```bash
-pip install google-genai>=2.0.0    # Gemini 3.7 + Interactions API
+pip install google-genai>=2.0.0    # Gemini 3.8 + Interactions API
 pip install google-generativeai    # ChatSession API (legacy)
 pip install google-adk>=0.1.0      # Agent Development Kit
 ```
@@ -1031,7 +1031,7 @@ uploaded = client.files.upload(file=path, config={"mime_type": mime})
 
 | Parameter | Purpose | Example |
 |-----------|---------|---------|
-| `model` | Model to use | `"gemini-3.7-flash"` |
+| `model` | Model to use | `"gemini-3.8-flash"` |
 | `input` | User message | `"Hello"` or `[{type, ...}]` |
 | `system_instruction` | System prompt | `"You are helpful..."` |
 | `previous_interaction_id` | Chain conversations | `interaction.id` |

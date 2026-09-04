@@ -157,8 +157,11 @@ def test_default_agent_backend_is_claude_sdk():
     assert GameConfig().agent_backend == "claude_sdk"
 
 
-def test_default_gemini_model_is_37_flash():
-    assert GameConfig().gemini_model == "gemini-3.7-flash"
+def test_default_gemini_model_is_38_flash():
+    from src.traitorsim.core.config import DEFAULT_GEMINI_MODEL
+
+    assert DEFAULT_GEMINI_MODEL == "gemini-3.8-flash"
+    assert GameConfig().gemini_model == "gemini-3.8-flash"
 
 
 def test_unknown_backend_fails_before_player_mutation():
@@ -969,12 +972,23 @@ def test_entity_act_is_not_retried_on_failure():
     assert len(entity.action_specs) == 1
 
 
-_GEMINI_37_FORBIDDEN_CONFIG_FIELDS = (
+_GEMINI_COMPATIBLE_FORBIDDEN_CONFIG_FIELDS = (
     "temperature",
     "top_p",
     "top_k",
     "candidate_count",
 )
+
+
+def _forbid_concordia_gemini_model(monkeypatch) -> None:
+    from src.traitorsim.agents import concordia_player_backend as cpb
+
+    def _boom() -> None:
+        raise AssertionError(
+            "gemini-3.7-flash/gemini-3.8-flash must not use Concordia GeminiModel"
+        )
+
+    monkeypatch.setattr(cpb, "ensure_concordia_runtime", _boom)
 
 
 class _FakeThinkingLevel:
@@ -1007,7 +1021,7 @@ class _FakeGenaiTypes:
 
 
 class _FakeGenaiModels:
-    def __init__(self, recorder: list, text: str):
+    def __init__(self, recorder: list, text: str | None):
         self._recorder = recorder
         self._text = text
 
@@ -1017,7 +1031,7 @@ class _FakeGenaiModels:
 
 
 class _FakeGenaiClient:
-    def __init__(self, recorder: list, text: str = "READY"):
+    def __init__(self, recorder: list, text: str | None = "READY"):
         self.models = _FakeGenaiModels(recorder, text)
 
 
@@ -1081,7 +1095,7 @@ def test_gemini_37_sample_text_omits_legacy_fields_uses_thinking_level():
     assert request["model"] == "gemini-3.7-flash"
     assert request["contents"] == "Reply READY"
     fields = _recorded_config_fields(request.get("config"))
-    for forbidden in _GEMINI_37_FORBIDDEN_CONFIG_FIELDS:
+    for forbidden in _GEMINI_COMPATIBLE_FORBIDDEN_CONFIG_FIELDS:
         assert forbidden not in fields
     assert fields.get("max_output_tokens") == 32
     assert fields.get("stop_sequences") == ["END"]
@@ -1123,10 +1137,138 @@ def test_gemini_37_sample_choice_uses_compatible_sample_text():
     assert recorder
     for request in recorder:
         fields = _recorded_config_fields(request.get("config"))
-        for forbidden in _GEMINI_37_FORBIDDEN_CONFIG_FIELDS:
+        for forbidden in _GEMINI_COMPATIBLE_FORBIDDEN_CONFIG_FIELDS:
             assert forbidden not in fields
         assert _thinking_level_name(fields).upper().endswith("LOW")
         assert request["model"] == "gemini-3.7-flash"
+
+
+def test_gemini_38_sample_text_omits_legacy_fields_uses_thinking_level(monkeypatch):
+    from src.traitorsim.agents.concordia_player_backend import (
+        SampleTextRetryWrapper,
+        build_gemini_language_model,
+    )
+
+    _forbid_concordia_gemini_model(monkeypatch)
+    recorder: list[dict] = []
+    config = GameConfig(
+        gemini_model="gemini-3.8-flash",
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(
+        config,
+        client=_FakeGenaiClient(recorder, text="READY"),
+        types_module=_FakeGenaiTypes,
+    )
+    assert isinstance(model, SampleTextRetryWrapper)
+    result = model.sample_text(
+        "Reply READY",
+        max_tokens=32,
+        terminators=("END",),
+        temperature=0.2,
+        top_p=0.9,
+        top_k=40,
+        seed=7,
+    )
+    assert result == "READY"
+    assert len(recorder) == 1
+    request = recorder[0]
+    assert request["model"] == "gemini-3.8-flash"
+    assert request["contents"] == "Reply READY"
+    assert not isinstance(request["contents"], list)
+    fields = _recorded_config_fields(request.get("config"))
+    for forbidden in _GEMINI_COMPATIBLE_FORBIDDEN_CONFIG_FIELDS:
+        assert forbidden not in fields
+    assert fields.get("max_output_tokens") == 32
+    assert fields.get("stop_sequences") == ["END"]
+    assert fields.get("response_mime_type") == "text/plain"
+    assert fields.get("seed") == 7
+    assert fields.get("safety_settings")
+    assert _thinking_level_name(fields).upper().endswith("LOW")
+
+
+def test_gemini_38_sample_choice_uses_compatible_sample_text(monkeypatch):
+    from src.traitorsim.agents.concordia_player_backend import (
+        build_gemini_language_model,
+    )
+
+    _forbid_concordia_gemini_model(monkeypatch)
+    recorder: list[dict] = []
+    config = GameConfig(
+        gemini_model="gemini-3.8-flash",
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(
+        config,
+        client=_FakeGenaiClient(recorder, text="(b)"),
+        types_module=_FakeGenaiTypes,
+    )
+    inner = model._inner
+    sample_text_calls: list[tuple[str, dict]] = []
+    original_sample_text = inner.sample_text
+
+    def tracking_sample_text(prompt: str, **kwargs):
+        sample_text_calls.append((prompt, dict(kwargs)))
+        return original_sample_text(prompt, **kwargs)
+
+    inner.sample_text = tracking_sample_text
+    idx, choice, info = model.sample_choice("Which player?", ["a", "b", "c"], seed=3)
+    assert (idx, choice) == (1, "b")
+    assert isinstance(info, dict)
+    assert sample_text_calls
+    assert recorder
+    for request in recorder:
+        fields = _recorded_config_fields(request.get("config"))
+        for forbidden in _GEMINI_COMPATIBLE_FORBIDDEN_CONFIG_FIELDS:
+            assert forbidden not in fields
+        assert _thinking_level_name(fields).upper().endswith("LOW")
+        assert request["model"] == "gemini-3.8-flash"
+        assert not isinstance(request["contents"], list)
+
+
+def test_gemini_38_none_response_text_becomes_empty(monkeypatch):
+    from src.traitorsim.agents.concordia_player_backend import (
+        build_gemini_language_model,
+    )
+
+    _forbid_concordia_gemini_model(monkeypatch)
+    recorder: list[dict] = []
+    config = GameConfig(
+        gemini_model="gemini-3.8-flash",
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(
+        config,
+        client=_FakeGenaiClient(recorder, text=None),
+        types_module=_FakeGenaiTypes,
+    )
+    assert model._inner.sample_text("Reply READY") == ""
+    assert len(recorder) == 1
+    assert recorder[0]["model"] == "gemini-3.8-flash"
+
+
+def test_default_gemini_model_routes_compatible_38_request(monkeypatch):
+    from src.traitorsim.agents.concordia_player_backend import (
+        build_gemini_language_model,
+    )
+
+    _forbid_concordia_gemini_model(monkeypatch)
+    recorder: list[dict] = []
+    config = GameConfig(
+        gemini_api_key="not-a-live-key",
+        agent_backend="concordia",
+    )
+    model = build_gemini_language_model(
+        config,
+        client=_FakeGenaiClient(recorder, text="READY"),
+        types_module=_FakeGenaiTypes,
+    )
+    assert config.gemini_model == "gemini-3.8-flash"
+    assert model.sample_text("Reply READY") == "READY"
+    assert recorder[0]["model"] == "gemini-3.8-flash"
 
 
 def test_non_37_model_uses_injected_legacy_class():

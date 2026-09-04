@@ -193,7 +193,7 @@ The `GameMasterInteractions` class uses Google's Interactions API:
 **Server-side State**:
 ```python
 interaction = self.client.interactions.create(
-    model="gemini-3.7-flash",
+    model="gemini-3.8-flash",
     input=prompt,
     previous_interaction_id=self.current_interaction_id,  # Links to previous turn
     system_instruction=system_prompt if not self.current_interaction_id else None,
@@ -249,7 +249,7 @@ config = GameConfig(
 
     # AI models (dual-SDK architecture)
     claude_model="claude-sonnet-4-5-20250929",  # Claude SDK for players
-    gemini_model="gemini-3.7-flash",            # Gemini for GM and Concordia players
+    gemini_model="gemini-3.8-flash",            # Gemini for GM and Concordia players
     anthropic_api_key="your_key_here",          # Or from .env
     gemini_api_key="your_key_here",             # Or from .env
 

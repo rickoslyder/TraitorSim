@@ -214,13 +214,20 @@ class SampleTextRetryWrapper:
         return getattr(self._inner, name)
 
 
-_GEMINI_37_MODEL_NAME = "gemini-3.7-flash"
-_GEMINI_37_THINKING_LEVEL = "LOW"
-_GEMINI_37_MAX_CHOICE_ATTEMPTS = 20
-_GEMINI_37_CHOICE_MAX_TOKENS = 256
-_GEMINI_37_DEFAULT_MAX_TOKENS = 5000
-_GEMINI_37_RESPONSE_MIME_TYPE = "text/plain"
-_GEMINI_37_SAFETY_SETTINGS = (
+_GEMINI_37_FLASH_MODEL_NAME = "gemini-3.7-flash"
+_GEMINI_38_FLASH_MODEL_NAME = "gemini-3.8-flash"
+_GEMINI_COMPATIBLE_MODEL_NAMES = frozenset(
+    {
+        _GEMINI_37_FLASH_MODEL_NAME,
+        _GEMINI_38_FLASH_MODEL_NAME,
+    }
+)
+_GEMINI_COMPATIBLE_THINKING_LEVEL = "LOW"
+_GEMINI_COMPATIBLE_MAX_CHOICE_ATTEMPTS = 20
+_GEMINI_COMPATIBLE_CHOICE_MAX_TOKENS = 256
+_GEMINI_COMPATIBLE_DEFAULT_MAX_TOKENS = 5000
+_GEMINI_COMPATIBLE_RESPONSE_MIME_TYPE = "text/plain"
+_GEMINI_COMPATIBLE_SAFETY_SETTINGS = (
     ("HARM_CATEGORY_HARASSMENT", "BLOCK_MEDIUM_AND_ABOVE"),
     ("HARM_CATEGORY_HATE_SPEECH", "BLOCK_MEDIUM_AND_ABOVE"),
     ("HARM_CATEGORY_SEXUALLY_EXPLICIT", "BLOCK_MEDIUM_AND_ABOVE"),
@@ -228,8 +235,8 @@ _GEMINI_37_SAFETY_SETTINGS = (
 )
 
 
-def _is_gemini_37_model(model_name: str) -> bool:
-    return model_name == _GEMINI_37_MODEL_NAME
+def _is_gemini_compatible_generate_content_model(model_name: str) -> bool:
+    return model_name in _GEMINI_COMPATIBLE_MODEL_NAMES
 
 
 def _extract_choice_response(sample: str) -> str | None:
@@ -252,7 +259,7 @@ def _truncate_at_delimiters(text: str, delimiters: Sequence[str]) -> str:
 def _thinking_level_value(types_module: Any) -> Any:
     enum = getattr(types_module, "ThinkingLevel", None)
     low = getattr(enum, "LOW", None) if enum is not None else None
-    return low if low is not None else _GEMINI_37_THINKING_LEVEL
+    return low if low is not None else _GEMINI_COMPATIBLE_THINKING_LEVEL
 
 
 def _try_construct(cls: Any, **kwargs: Any) -> Any | None:
@@ -262,7 +269,7 @@ def _try_construct(cls: Any, **kwargs: Any) -> Any | None:
         return None
 
 
-def _build_gemini_37_thinking_config(types_module: Any) -> Any | None:
+def _build_gemini_compatible_thinking_config(types_module: Any) -> Any | None:
     config_cls = getattr(types_module, "ThinkingConfig", None)
     if config_cls is None:
         return None
@@ -271,12 +278,12 @@ def _build_gemini_37_thinking_config(types_module: Any) -> Any | None:
     )
 
 
-def _build_gemini_37_safety_settings(types_module: Any) -> list[Any] | None:
+def _build_gemini_compatible_safety_settings(types_module: Any) -> list[Any] | None:
     setting_cls = getattr(types_module, "SafetySetting", None)
     if setting_cls is None:
         return None
     settings: list[Any] = []
-    for category, threshold in _GEMINI_37_SAFETY_SETTINGS:
+    for category, threshold in _GEMINI_COMPATIBLE_SAFETY_SETTINGS:
         setting = _try_construct(setting_cls, category=category, threshold=threshold)
         if setting is None:
             return None
@@ -284,28 +291,27 @@ def _build_gemini_37_safety_settings(types_module: Any) -> list[Any] | None:
     return settings
 
 
-def _build_gemini_37_generate_config(
+def _build_gemini_compatible_generate_config(
     types_module: Any,
     *,
     max_tokens: int,
     terminators: Sequence[str],
     seed: int | None,
 ) -> Any:
-    """Build a Gemini 3.7 GenerateContentConfig without legacy sampling fields.
+    """Build a post-3.6 Gemini GenerateContentConfig without legacy sampling fields.
 
     Official contract: omit temperature, top_p, top_k, and candidate_count;
     use thinking_level LOW/MEDIUM/HIGH.
-    https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-3-7-flash
     """
     fields: dict[str, Any] = {
         "max_output_tokens": max_tokens,
         "stop_sequences": list(terminators),
-        "response_mime_type": _GEMINI_37_RESPONSE_MIME_TYPE,
+        "response_mime_type": _GEMINI_COMPATIBLE_RESPONSE_MIME_TYPE,
     }
-    thinking_config = _build_gemini_37_thinking_config(types_module)
+    thinking_config = _build_gemini_compatible_thinking_config(types_module)
     if thinking_config is not None:
         fields["thinking_config"] = thinking_config
-    safety_settings = _build_gemini_37_safety_settings(types_module)
+    safety_settings = _build_gemini_compatible_safety_settings(types_module)
     if safety_settings is not None:
         fields["safety_settings"] = safety_settings
     if seed is not None:
@@ -326,13 +332,14 @@ def _build_gemini_37_generate_config(
     return config_cls(**fields)
 
 
-class Gemini37CompatibleLanguageModel:
-    """Concordia LanguageModel duck-type for gemini-3.7-flash.
+class GeminiCompatibleLanguageModel:
+    """Concordia LanguageModel duck-type for post-3.6 Gemini Flash IDs.
 
     Concordia 2.4.0 GeminiModel always sends temperature/top_p/top_k and
-    candidate_count=1. Gemini 3.7 rejects that request shape. This adapter
-    calls google-genai generate_content with the 3.7 contract and keeps
-    sample_choice on the same sample_text path.
+    candidate_count=1. gemini-3.7-flash and gemini-3.8-flash reject that
+    request shape. This adapter calls google-genai generate_content with
+    the compatible contract and keeps sample_choice on the same
+    sample_text path.
     """
 
     def __init__(
@@ -372,7 +379,7 @@ class Gemini37CompatibleLanguageModel:
         self,
         prompt: str,
         *,
-        max_tokens: int = _GEMINI_37_DEFAULT_MAX_TOKENS,
+        max_tokens: int = _GEMINI_COMPATIBLE_DEFAULT_MAX_TOKENS,
         terminators: Sequence[str] = (),
         temperature: float = 1.0,
         top_p: float = 0.95,
@@ -382,7 +389,7 @@ class Gemini37CompatibleLanguageModel:
         **unused: Any,
     ) -> str:
         del temperature, top_p, top_k, timeout, unused
-        config = _build_gemini_37_generate_config(
+        config = _build_gemini_compatible_generate_config(
             self._types,
             max_tokens=max_tokens,
             terminators=terminators,
@@ -415,10 +422,10 @@ class Gemini37CompatibleLanguageModel:
             "with one of the possible choices, such as (a) or (b). "
             f"Do not include reasoning.\n{prompt}"
         )
-        for _attempt in range(_GEMINI_37_MAX_CHOICE_ATTEMPTS):
+        for _attempt in range(_GEMINI_COMPATIBLE_MAX_CHOICE_ATTEMPTS):
             sample = self.sample_text(
                 question,
-                max_tokens=_GEMINI_37_CHOICE_MAX_TOKENS,
+                max_tokens=_GEMINI_COMPATIBLE_CHOICE_MAX_TOKENS,
                 seed=seed,
             )
             answer = _extract_choice_response(sample)
@@ -449,8 +456,8 @@ def build_gemini_language_model(
     api_key = config.gemini_api_key or os.environ.get("GEMINI_API_KEY")
     if model_cls is not None:
         inner = model_cls(model_name=config.gemini_model, api_key=api_key)
-    elif _is_gemini_37_model(config.gemini_model):
-        inner = Gemini37CompatibleLanguageModel(
+    elif _is_gemini_compatible_generate_content_model(config.gemini_model):
+        inner = GeminiCompatibleLanguageModel(
             model_name=config.gemini_model,
             api_key=api_key,
             client=client,
