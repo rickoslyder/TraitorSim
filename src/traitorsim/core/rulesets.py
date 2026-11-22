@@ -1,13 +1,30 @@
-"""Small standard-library loader and validator for bundled mechanics contracts."""
+"""Small standard-library loader and validator for bundled mechanics contracts.
+
+Two on-disk formats are accepted:
+
+* schema v1: the legacy, frozen ``uk_s3`` contract. It is validated by the
+  v1 checks below, then adapted to a schema-v2 profile and re-validated by the
+  generic primitive registry plus the ``uk_s3`` profile-level assertions.
+* schema v2: a season profile composed of registered mechanic primitives
+  (see ``ruleset_primitives`` and ``ruleset_profiles``).
+"""
 
 from __future__ import annotations
 
 import json
+import re
 from importlib import resources
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
 from .phase_graph import PhaseGraphError, validate_phase_graph_policy
+from .ruleset_profiles import (
+    ProfileError,
+    adapt_uk_s3_v1,
+    compute_fidelity,
+    validate_profile,
+)
 from .terminal_policies import (
     LayoutId,
     RoleRevealMode,
@@ -144,14 +161,33 @@ def _validate_uk_s3_terminal_policy_pack_id(pack_id: object) -> None:
 
 
 def validate_ruleset(contract: object) -> None:
-    """Validate the frozen ``uk_s3`` schema and its cross-field invariants."""
+    """Validate a v1 (legacy uk_s3) contract or a schema-v2 season profile.
+
+    Fails closed on any primitive value the engine cannot execute.
+    """
     if not isinstance(contract, Mapping):
         raise RulesetError("Malformed schema: ruleset root must be an object")
+    version = contract.get("schema_version")
+    if type(version) is int and version == 2:
+        try:
+            validate_profile(contract)
+        except ProfileError as error:
+            raise RulesetError(str(error)) from error
+        return
+    _validate_v1_contract(contract)
+    try:
+        validate_profile(adapt_uk_s3_v1(contract))
+    except ProfileError as error:
+        raise RulesetError(str(error)) from error
+
+
+def _validate_v1_contract(contract: Mapping[str, Any]) -> None:
+    """Validate the frozen v1 ``uk_s3`` schema and its cross-field invariants."""
     if (
         type(contract.get("schema_version")) is not int
         or contract["schema_version"] != 1
     ):
-        raise RulesetError("Malformed schema: schema_version must be integer 1")
+        raise RulesetError("Malformed schema: schema_version must be integer 1 or 2")
     for name in _REQUIRED_SECTIONS:
         _section(contract, name)
 
@@ -166,7 +202,6 @@ def validate_ruleset(contract: object) -> None:
         0 < traitors <= active,
         "initial Traitor count must be positive and fit the roster",
     )
-    _require(active == 22 and traitors == 3, "uk_s3 roster identity is fixed")
     _require(
         roster.get("initial_traitors_scope") == "this_season_only",
         "initial Traitor count must remain season-scoped",
@@ -179,10 +214,13 @@ def validate_ruleset(contract: object) -> None:
     prize = _section(contract, "prize")
     minimum = _number(prize.get("minimum"), "prize minimum")
     ceiling = _number(prize.get("ceiling"), "prize ceiling")
-    _require(prize.get("currency") == "GBP", "uk_s3 currency must be GBP")
+    _require(
+        isinstance(prize.get("currency"), str) and bool(prize.get("currency")),
+        "prize currency must be a non-empty string",
+    )
     _require(minimum >= 0, "prize minimum cannot be negative")
     _require(ceiling >= 0, "prize ceiling cannot be negative")
-    _require(minimum <= ceiling == 120000, "uk_s3 prize bounds are inconsistent")
+    _require(minimum <= ceiling, "prize bounds are inconsistent")
 
     opening = _section(contract, "opening")
     _require(
@@ -451,17 +489,73 @@ def validate_ruleset(contract: object) -> None:
     )
 
 
-def load_ruleset(ruleset_id: str) -> Ruleset:
-    """Load, validate, and return a fresh deeply immutable bundled ruleset."""
-    if ruleset_id != "uk_s3":
+_RULESET_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+
+
+def _read_ruleset_json(
+    ruleset_id: object, search_paths: Sequence[str | Path] = ()
+) -> dict:
+    if not isinstance(ruleset_id, str) or not _RULESET_ID_RE.match(ruleset_id):
         raise RulesetError(f"Unknown ruleset: {ruleset_id!r}")
-
     package_root = (__package__ or "traitorsim.core").rsplit(".", 1)[0]
-    resource = resources.files(f"{package_root}.rulesets").joinpath("uk_s3.json")
-    try:
-        data = json.loads(resource.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise RulesetError("Unable to read uk_s3 ruleset") from error
+    candidates: list = [
+        resources.files(f"{package_root}.rulesets").joinpath(f"{ruleset_id}.json")
+    ]
+    candidates.extend(Path(path) / f"{ruleset_id}.json" for path in search_paths)
+    for resource in candidates:
+        if not resource.is_file():
+            continue
+        try:
+            data = json.loads(resource.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise RulesetError(f"Unable to read {ruleset_id} ruleset") from error
+        validate_ruleset(data)
+        declared = (data.get("identity") or {}).get("id")
+        if declared != ruleset_id:
+            raise RulesetError(
+                f"ruleset file {ruleset_id!r} declares identity {declared!r}"
+            )
+        return data
+    raise RulesetError(f"Unknown ruleset: {ruleset_id!r}")
 
-    validate_ruleset(data)
-    return _freeze(data)
+
+def load_ruleset(
+    ruleset_id: str, *, search_paths: Sequence[str | Path] = ()
+) -> Ruleset:
+    """Load, validate, and return a fresh deeply immutable ruleset.
+
+    Bundled package rulesets resolve first; ``search_paths`` (e.g. test fixture
+    directories) are consulted only for ids not shipped in the package. The
+    returned object keeps its on-disk shape (v1 for ``uk_s3``).
+    """
+    return _freeze(_read_ruleset_json(ruleset_id, search_paths))
+
+
+def to_profile(contract: Mapping[str, Any]) -> dict:
+    """Return the schema-v2 profile view of a validated v1 or v2 contract."""
+    data = _thaw(contract)
+    if data.get("schema_version") == 2:
+        return data
+    return adapt_uk_s3_v1(data)
+
+
+def load_profile(
+    ruleset_id: str, *, search_paths: Sequence[str | Path] = ()
+) -> Ruleset:
+    """Load a ruleset as a frozen schema-v2 profile with its computed fidelity."""
+    profile = to_profile(_read_ruleset_json(ruleset_id, search_paths))
+    profile["fidelity"] = compute_fidelity(profile)
+    return _freeze(profile)
+
+
+def ruleset_fidelity(contract: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Computed fidelity label (``faithful``/``approximate``) plus gaps."""
+    return _freeze(compute_fidelity(to_profile(contract)))
+
+
+def _thaw(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_thaw(item) for item in value]
+    return value

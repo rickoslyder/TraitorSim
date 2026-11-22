@@ -5,9 +5,10 @@ Supports UK, US, Australia, Canada, and other international rule variants.
 """
 
 from dataclasses import dataclass
-from typing import Any, Optional, Tuple
+from pathlib import Path
+from typing import Any, Optional, Sequence, Tuple
 
-from .rulesets import RulesetError, load_ruleset
+from .rulesets import RulesetError, load_ruleset, to_profile
 
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
@@ -215,12 +216,13 @@ class GameConfig:
         *,
         total_players: Optional[int] = None,
         num_traitors: Optional[int] = None,
+        ruleset_search_paths: Sequence[str | Path] = (),
         **settings: Any,
     ) -> "GameConfig":
         """Build a config whose roster is derived from a validated ruleset contract."""
-        contract = load_ruleset(ruleset_id)
-        roster = contract["roster"]
-        contract_players = roster["active_contestants"]
+        contract = load_ruleset(ruleset_id, search_paths=ruleset_search_paths)
+        roster = to_profile(contract)["mechanics"]["roster"]
+        contract_players = roster["size"]
         contract_traitors = roster["initial_traitors"]
 
         if total_players is not None and total_players != contract_players:

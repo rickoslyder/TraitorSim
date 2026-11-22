@@ -1,0 +1,102 @@
+{
+  "schema_version": 2,
+  "identity": {
+    "id": "minimal_alt",
+    "version": "0.1.0",
+    "territory": "IE",
+    "series": 1,
+    "edition": "civilian",
+    "title": "Test-only minimal alternate profile"
+  },
+  "mechanics": {
+    "roster": {
+      "size": 10,
+      "initial_traitors": 2,
+      "late_arrivals": "none",
+      "traitor_count_disclosed": false
+    },
+    "prize": {
+      "currency": "EUR",
+      "minimum": 0,
+      "ceiling": 50000,
+      "beneficiary": "personal",
+      "adjustments": []
+    },
+    "shield": {
+      "enabled": true,
+      "source": "mission",
+      "protects": "murder_only",
+      "duration": "designated_murder_cycle",
+      "visibility": "per_grant",
+      "transferable": false,
+      "failed_murder": "no_elimination",
+      "max_holders": 2,
+      "special": "none"
+    },
+    "dagger": {"enabled": false},
+    "seer": {"enabled": false},
+    "recruitment": {
+      "enabled": true,
+      "trigger": "director_triggered",
+      "modes": ["standard_offer", "sole_traitor_ultimatum"],
+      "standard_refusal": "remains_faithful_no_murder",
+      "standard_replaces_murder": true,
+      "ultimatum_refusal": "immediate_murder",
+      "ultimatum_accept_night": "pair_may_murder_another_immediately",
+      "role_transition": "on_acceptance",
+      "recruit_meets_traitors": "immediately"
+    },
+    "murder": {
+      "mode": "conclave",
+      "variants": [],
+      "reveal_delay": "breakfast",
+      "pool": "alive_faithful",
+      "traitors_know_teammates": true
+    },
+    "banishment": {
+      "vote": "private_then_sequential_reveal",
+      "tie_first": "runoff_tied_only",
+      "tie_second": "random_among_tied",
+      "role_reveal": "revealed_until_stop_point",
+      "role_reveal_stops_at": "final_round_table_and_fire",
+      "override": "none"
+    },
+    "early_traitor_depletion": {
+      "sole_traitor": "director_ultimatum_available",
+      "all_traitors_gone": "continue_without_murder",
+      "majority_autowin": false
+    },
+    "finale": {
+      "entry_count": 4,
+      "entry_murder": false,
+      "mechanism": "vote_to_end",
+      "end_vote": "unanimous",
+      "continue_aggregation": "any_banish_again",
+      "terminal_at": 2,
+      "banish_vote": "private_then_sequential_reveal",
+      "role_reveal": false,
+      "prize_split": "traitors_split_equally_else_faithful_split_equally",
+      "dilemma": "none",
+      "terminal_policy_pack": "uk_s3_vote_or_end"
+    },
+    "lifecycle": {
+      "phase_graph_policy": "uk_s3_lifecycle",
+      "day_1_round_table": false
+    },
+    "missions": {
+      "shared_prize_building": true,
+      "role_conditioned_sabotage": false
+    },
+    "twists": {"enabled": []}
+  },
+  "provenance": [
+    {
+      "claim": "roster.size",
+      "value": 10,
+      "source_url": "https://example.invalid/traitorsim/test-fixture",
+      "confidence": "inferred",
+      "note": "Synthetic test fixture; not a real season."
+    }
+  ],
+  "fidelity_policy": {"accept_fan_wiki": false}
+}
