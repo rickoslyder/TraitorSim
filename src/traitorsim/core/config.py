@@ -125,6 +125,13 @@ class GameConfig:
     claude_model: str = "claude-sonnet-4-5-20250929"
 
     # ===========================================
+    # PLAYER AGENT BACKEND
+    # ===========================================
+    # "claude_sdk" = existing Claude Agent SDK players (default)
+    # "concordia" = optional Concordia cognition backend (Python 3.12+ extra)
+    agent_backend: str = "claude_sdk"
+
+    # ===========================================
     # AGENT MODEL PROVIDER (Claude Agent SDK)
     # ===========================================
     # Player agents can use Anthropic Claude or Z.AI GLM-4.7 (Claude-compatible API)

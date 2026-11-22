@@ -16,7 +16,8 @@ import random
 from typing import Any, List, Dict, Mapping, Optional, Set, Tuple
 from collections import Counter
 
-from ..agents.player_agent_sdk import PlayerAgentSDK
+from ..agents import player_backend as player_backend_mod
+from ..agents.player_backend import PlayerBackend, create_player_backend
 from ..agents.game_master_interactions import GameMasterInteractions
 from ..core.game_state import (
     FinaleActionAuthority,
@@ -124,7 +125,7 @@ class GameEngineAsync:
         )
 
         # Player agents (created after game state init)
-        self.player_agents: Dict[str, PlayerAgentSDK] = {}
+        self.player_agents: Dict[str, PlayerBackend] = {}
         self._latest_vote_explanations: Dict[str, str] = {}
         self._pending_ballot_rounds: Dict[str, Dict[str, Any]] = {}
         self._published_ballot_round_ids: Set[str] = set()
@@ -164,6 +165,14 @@ class GameEngineAsync:
         """Initialize players and assign roles using persona library."""
         import random
         from ..persona.persona_loader import PersonaLoader
+
+        # Reject unknown backends before roster mutation. Concordia stays opt-in;
+        # claude_sdk remains the default and does not import Concordia.
+        backend = player_backend_mod.ensure_supported_agent_backend(
+            self.config.agent_backend
+        )
+        if backend == player_backend_mod.CONCORDIA_BACKEND:
+            player_backend_mod.ensure_concordia_runtime()
 
         # Replace only roster-derived state while preserving this GameState instance
         # and its game history (the Game Master retains a reference to the state).
@@ -260,7 +269,7 @@ class GameEngineAsync:
             self.memory_managers[player.id] = memory_manager
 
             # Create agent with config for model provider settings
-            agent = PlayerAgentSDK(
+            agent = create_player_backend(
                 player, self.game_state, memory_manager, config=self.config
             )
             self.player_agents[player.id] = agent
