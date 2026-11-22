@@ -5,7 +5,8 @@ Local branch only. Nothing was pushed. Production and dockerhost were not modifi
 - Worktree: `/home/hermes/work/traitorsim-integration-202611`
 - Branch: `integration/2026-11`
 - Base: `local/canon-v2` at `159b012f98c042382cd018ec7786665e6b1fc236`
-- Head: `0290600c42047f16581febacd033597775a0f107`
+- Code fix: `0290600c42047f16581febacd033597775a0f107`
+- Branch tip is the commit that adds this report. Read it with `git rev-parse HEAD` in the worktree.
 
 ## Merge commits
 
