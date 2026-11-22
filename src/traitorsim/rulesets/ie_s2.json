@@ -1,0 +1,450 @@
+{
+  "schema_version": 2,
+  "identity": {
+    "id": "ie_s2",
+    "version": "1.0.0",
+    "territory": "IE",
+    "series": 2,
+    "edition": "civilian",
+    "title": "The Traitors Ireland Series 2"
+  },
+  "mechanics": {
+    "roster": {
+      "size": 23,
+      "initial_traitors": 3,
+      "late_arrivals": "none",
+      "traitor_count_disclosed": false
+    },
+    "prize": {
+      "currency": "EUR",
+      "minimum": 0,
+      "ceiling": 50000,
+      "beneficiary": "personal",
+      "adjustments": []
+    },
+    "shield": {
+      "enabled": true,
+      "source": "mission",
+      "protects": "murder_only",
+      "duration": "designated_murder_cycle",
+      "visibility": "per_grant",
+      "transferable": false,
+      "failed_murder": "no_elimination",
+      "max_holders": 23,
+      "special": "none"
+    },
+    "dagger": {
+      "enabled": false
+    },
+    "seer": {
+      "enabled": false
+    },
+    "recruitment": {
+      "enabled": true,
+      "trigger": "director_triggered",
+      "modes": [
+        "standard_offer",
+        "sole_traitor_ultimatum",
+        "early_recruit_chooses_murder"
+      ],
+      "standard_refusal": "remains_faithful_no_murder",
+      "standard_replaces_murder": true,
+      "ultimatum_refusal": "immediate_murder",
+      "ultimatum_accept_night": "pair_may_murder_another_immediately",
+      "role_transition": "on_acceptance",
+      "recruit_meets_traitors": "immediately"
+    },
+    "murder": {
+      "mode": "conclave",
+      "variants": [],
+      "reveal_delay": "breakfast",
+      "pool": "alive_faithful",
+      "traitors_know_teammates": true
+    },
+    "banishment": {
+      "vote": "private_then_sequential_reveal",
+      "tie_first": "runoff_tied_only",
+      "tie_second": "dagger_chest",
+      "role_reveal": "revealed_until_stop_point",
+      "role_reveal_stops_at": "final_round_table_and_fire",
+      "override": "none"
+    },
+    "early_traitor_depletion": {
+      "sole_traitor": "director_ultimatum_available",
+      "all_traitors_gone": "continue_without_murder",
+      "majority_autowin": false
+    },
+    "finale": {
+      "entry_count": 3,
+      "entry_murder": false,
+      "mechanism": "vote_to_end",
+      "end_vote": "unanimous",
+      "continue_aggregation": "any_banish_again",
+      "terminal_at": 2,
+      "banish_vote": "private_then_sequential_reveal",
+      "role_reveal": false,
+      "prize_split": "traitors_split_equally_else_faithful_split_equally",
+      "dilemma": "none",
+      "terminal_policy_pack": "uk_s3_vote_or_end"
+    },
+    "lifecycle": {
+      "phase_graph_policy": "uk_s3_lifecycle",
+      "day_1_round_table": false
+    },
+    "missions": {
+      "shared_prize_building": true,
+      "role_conditioned_sabotage": false
+    },
+    "twists": {
+      "enabled": []
+    }
+  },
+  "provenance": [
+    {
+      "claim": "identity.series",
+      "value": 2,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "RTÉ One series 2, aired 2026-08-30 to 2026-09-22; latest Ireland season as of 2026-11-22"
+    },
+    {
+      "claim": "roster.size",
+      "value": 23,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "infobox: 23 contestants; contestant table lists 23 finishes"
+    },
+    {
+      "claim": "roster.initial_traitors",
+      "value": 3,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "Carla, Fionula and Páraic; Edelle, Aoife and Pauric were recruited"
+    },
+    {
+      "claim": "roster.late_arrivals",
+      "value": "none",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "no mid-season entrant; one withdrawal (Gráinne, episode 6) is not a mechanic"
+    },
+    {
+      "claim": "prize.currency",
+      "value": "EUR",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "'up to €50,000'"
+    },
+    {
+      "claim": "prize.ceiling",
+      "value": 50000,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "prize fund up to €50,000; €45,850 won"
+    },
+    {
+      "claim": "prize.beneficiary",
+      "value": "personal",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "prize fund shared by winners; no charity rule stated"
+    },
+    {
+      "claim": "shield.enabled",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "shield awards immunity from murder"
+    },
+    {
+      "claim": "shield.source",
+      "value": "mission",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "won in missions; the episode 7 €200 purchase is in omitted"
+    },
+    {
+      "claim": "shield.protects",
+      "value": "murder_only",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "immunity from murder, not banishment"
+    },
+    {
+      "claim": "shield.duration",
+      "value": "designated_murder_cycle",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "YAML next_murder: standard one-night shield; multi-night carry not documented"
+    },
+    {
+      "claim": "shield.visibility",
+      "value": "per_grant",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "YAML optional: holder may not disclose, or tell a restricted group"
+    },
+    {
+      "claim": "shield.failed_murder",
+      "value": "no_elimination",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "unknown",
+      "note": "format page does not say whether murdering a shield holder wastes the night; engine default retained"
+    },
+    {
+      "claim": "seer.enabled",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "unknown",
+      "note": "YAML not_documented: Ireland format page has no Seer"
+    },
+    {
+      "claim": "recruitment.enabled",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "Edelle (episode 2), Aoife (episode 6) and Pauric (episode 7) recruited"
+    },
+    {
+      "claim": "recruitment.trigger",
+      "value": "director_triggered",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "inferred",
+      "note": "YAML standard_trigger when_traitor_count_drops_to_two plus night-one and sole-Traitor offers; the engine schedules offers by director directive"
+    },
+    {
+      "claim": "recruitment.modes",
+      "value": [
+        "standard_offer",
+        "sole_traitor_ultimatum",
+        "early_recruit_chooses_murder"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "night one: Traitors recruit Edelle, who does not meet them at the first conclave and alone picks the murder (Emma) from their shortlist; the murder still happens. Later sole-Traitor ultimatums to Aoife and Pauric (grid header says Blackmail; notes describe a decline option). Two-Traitor seduce is the format blurb, not used this series"
+    },
+    {
+      "claim": "recruitment.standard_refusal",
+      "value": "remains_faithful_no_murder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "unknown",
+      "note": "YAML unknowns: seduce_decline_if_two_traitors_remain"
+    },
+    {
+      "claim": "recruitment.standard_replaces_murder",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "format blurb: if Traitors drop to two they may seduce instead of murdering"
+    },
+    {
+      "claim": "recruitment.ultimatum_refusal",
+      "value": "immediate_murder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "decline means immediate murder"
+    },
+    {
+      "claim": "recruitment.ultimatum_accept_night",
+      "value": "pair_may_murder_another_immediately",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "accept means the pair can immediately murder another Faithful"
+    },
+    {
+      "claim": "early_traitor_depletion.sole_traitor",
+      "value": "director_ultimatum_available",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "sole-Traitor face-to-face ultimatum"
+    },
+    {
+      "claim": "early_traitor_depletion.all_traitors_gone",
+      "value": "continue_without_murder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "Faithfuls win if none remain at the end; immediate stop is not stated"
+    },
+    {
+      "claim": "early_traitor_depletion.majority_autowin",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "no majority-autowin rule on the format page"
+    },
+    {
+      "claim": "murder.mode",
+      "value": "conclave",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "Traitors agree one murder"
+    },
+    {
+      "claim": "murder.reveal_delay",
+      "value": "breakfast",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "Faithfuls learn who is missing at breakfast"
+    },
+    {
+      "claim": "murder.pool",
+      "value": "alive_faithful",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "one Faithful murdered nightly"
+    },
+    {
+      "claim": "banishment.vote",
+      "value": "private_then_sequential_reveal",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "private votes, revealed in turn, most votes banished"
+    },
+    {
+      "claim": "banishment.tie_first",
+      "value": "runoff_tied_only",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "run-off between those tied"
+    },
+    {
+      "claim": "banishment.tie_second",
+      "value": "dagger_chest",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "second tie: a random non-tied player holds a dagger and decides. Series 2 episode 12: Anna and Carla tied, Diego and Pauric drew two chests, Diego's dagger vote banished Carla before the endgame"
+    },
+    {
+      "claim": "banishment.role_reveal",
+      "value": "revealed_until_stop_point",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "person with most votes reveals identity and is banished"
+    },
+    {
+      "claim": "banishment.role_reveal_stops_at",
+      "value": "final_round_table_and_fire",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "unknown",
+      "note": "YAML unknown: format pages do not say finale banishments stop revealing; UK S3+ silence not imported, engine default retained"
+    },
+    {
+      "claim": "finale.entry_count",
+      "value": 3,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "endgame table is Anna, Diego and Pauric; format design is 'typically three or four'"
+    },
+    {
+      "claim": "finale.mechanism",
+      "value": "vote_to_end",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "fire pouches: banish again or end game"
+    },
+    {
+      "claim": "finale.end_vote",
+      "value": "unanimous",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "unanimous end, or two left, reveals roles"
+    },
+    {
+      "claim": "finale.continue_aggregation",
+      "value": "any_banish_again",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "any vote to continue causes another banishment"
+    },
+    {
+      "claim": "finale.terminal_at",
+      "value": 2,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "game also ends when only two players are left"
+    },
+    {
+      "claim": "finale.role_reveal",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "unknown",
+      "note": "YAML unknowns: whether_finale_banishments_reveal_roles"
+    },
+    {
+      "claim": "finale.prize_split",
+      "value": "traitors_split_equally_else_faithful_split_equally",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "fan-wiki",
+      "note": "all Faithfuls share; any Traitor remaining means Traitors share among themselves"
+    },
+    {
+      "claim": "finale.dilemma",
+      "value": "none",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "unknown",
+      "note": "YAML not_documented: no Traitors' Dilemma on the format page"
+    },
+    {
+      "claim": "finale.terminal_policy_pack",
+      "value": "uk_s3_vote_or_end",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "project terminal policy pack; no admitted pack has a three-player fire"
+    },
+    {
+      "claim": "lifecycle.phase_graph_policy",
+      "value": "uk_s3_lifecycle",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "project phase graph"
+    },
+    {
+      "claim": "missions.shared_prize_building",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "missions bank stated euro amounts; some bank less than available"
+    }
+  ],
+  "omitted": [
+    {
+      "mechanic": "dagger.source:traitors_gift",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "Traitors awarded Anna the dagger after episode 9 (no murder that night); her vote counted twice at the episode 10 round table"
+    },
+    {
+      "mechanic": "prize.adjustments:shield_purchase",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "episode 7: players could pay €200 from the prize for a shield"
+    },
+    {
+      "mechanic": "murder.variants:death_row",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "six on death row; an Irish-language quiz saved one pair; only the row could be murdered next night"
+    },
+    {
+      "mechanic": "murder.mode:plain_sight",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "after episode 8 Janet was cursed in plain sight; she was at breakfast and succumbed at the end of the mission"
+    },
+    {
+      "mechanic": "murder.variants:blocked_by_mission",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "episode 11: filling the well blocks the murder"
+    },
+    {
+      "mechanic": "twists.enabled:secret_relationship_mechanic",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "Diego and Denis were married and competed as individuals"
+    }
+  ],
+  "fidelity_policy": {
+    "accept_fan_wiki": true
+  }
+}

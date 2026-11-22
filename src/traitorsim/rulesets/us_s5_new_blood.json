@@ -1,0 +1,435 @@
+{
+  "schema_version": 2,
+  "identity": {
+    "id": "us_s5_new_blood",
+    "version": "1.0.0",
+    "territory": "US",
+    "series": 5,
+    "edition": "civilian",
+    "title": "The Traitors: New Blood"
+  },
+  "mechanics": {
+    "roster": {
+      "size": 22,
+      "initial_traitors": 2,
+      "late_arrivals": "none",
+      "traitor_count_disclosed": false
+    },
+    "prize": {
+      "currency": "USD",
+      "minimum": 0,
+      "ceiling": 250000,
+      "beneficiary": "personal",
+      "adjustments": [
+        "traitor_banish_bonus"
+      ]
+    },
+    "shield": {
+      "enabled": true,
+      "source": "mission",
+      "protects": "murder_only",
+      "duration": "designated_murder_cycle",
+      "visibility": "per_grant",
+      "transferable": false,
+      "failed_murder": "no_elimination",
+      "max_holders": 22,
+      "special": "none"
+    },
+    "dagger": {
+      "enabled": false
+    },
+    "seer": {
+      "enabled": false
+    },
+    "recruitment": {
+      "enabled": true,
+      "trigger": "director_triggered",
+      "modes": [
+        "standard_offer",
+        "sole_traitor_ultimatum",
+        "accomplice_trial"
+      ],
+      "standard_refusal": "remains_faithful_no_murder",
+      "standard_replaces_murder": true,
+      "ultimatum_refusal": "immediate_murder",
+      "ultimatum_accept_night": "pair_may_murder_another_immediately",
+      "role_transition": "on_acceptance",
+      "recruit_meets_traitors": "immediately"
+    },
+    "murder": {
+      "mode": "conclave",
+      "variants": [],
+      "reveal_delay": "breakfast",
+      "pool": "alive_faithful",
+      "traitors_know_teammates": true
+    },
+    "banishment": {
+      "vote": "private_then_sequential_reveal",
+      "tie_first": "runoff_tied_only",
+      "tie_second": "random_among_tied",
+      "role_reveal": "revealed_until_stop_point",
+      "role_reveal_stops_at": "last_banishment_before_endgame",
+      "override": "pardon"
+    },
+    "early_traitor_depletion": {
+      "sole_traitor": "director_ultimatum_available",
+      "all_traitors_gone": "continue_without_murder",
+      "majority_autowin": false
+    },
+    "finale": {
+      "entry_count": 5,
+      "entry_murder": false,
+      "mechanism": "vote_to_end",
+      "end_vote": "unanimous",
+      "continue_aggregation": "any_banish_again",
+      "terminal_at": 2,
+      "banish_vote": "private_then_sequential_reveal",
+      "role_reveal": false,
+      "prize_split": "traitors_split_equally_else_faithful_split_equally",
+      "dilemma": "none",
+      "terminal_policy_pack": "uk_s3_vote_or_end"
+    },
+    "lifecycle": {
+      "phase_graph_policy": "uk_s3_lifecycle",
+      "day_1_round_table": false
+    },
+    "missions": {
+      "shared_prize_building": true,
+      "role_conditioned_sabotage": false
+    },
+    "twists": {
+      "enabled": []
+    }
+  },
+  "provenance": [
+    {
+      "claim": "identity.series",
+      "value": 5,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "Wikipedia's US overview calls this NBC civilian cycle season 5, subtitled New Blood (aired 2026-09-17 to 2026-11-19); Fandom calls it New Blood Season 1. Not the unaired Peacock celebrity cycle"
+    },
+    {
+      "claim": "roster.size",
+      "value": 22,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "series table: 22 contestants"
+    },
+    {
+      "claim": "roster.initial_traitors",
+      "value": 2,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "Joe Vanella and Tomica Adams; Katie joined via the Accomplice trial (episode 3), Shane by ultimatum (episode 10)"
+    },
+    {
+      "claim": "roster.late_arrivals",
+      "value": "none",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "no mid-season intruder; Accomplices were existing contestants"
+    },
+    {
+      "claim": "prize.currency",
+      "value": "USD",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "missions can reach a maximum of $250,000"
+    },
+    {
+      "claim": "prize.ceiling",
+      "value": 250000,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "$250,000 cap; $246,300 won"
+    },
+    {
+      "claim": "prize.adjustments",
+      "value": [
+        "traitor_banish_bonus"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "+$15,000 for every Traitor banished before the finale; applied for Tomica (episode 8) and Joe (episode 10), not Katie's finale banishment"
+    },
+    {
+      "claim": "shield.enabled",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "shields listed on the mission table"
+    },
+    {
+      "claim": "shield.source",
+      "value": "mission",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "no Armoury draw documented"
+    },
+    {
+      "claim": "shield.protects",
+      "value": "murder_only",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(American_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "US format: immunity from murder that night, not banishment; New Blood keeps a similar format"
+    },
+    {
+      "claim": "shield.duration",
+      "value": "designated_murder_cycle",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(American_TV_series)",
+      "confidence": "inferred",
+      "note": "YAML next_murder: parent US format; no multi-night shield documented"
+    },
+    {
+      "claim": "shield.visibility",
+      "value": "per_grant",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "YAML mixed: some mission shields are visible to the group; no single rule"
+    },
+    {
+      "claim": "shield.failed_murder",
+      "value": "no_elimination",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(American_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "US format: attempted murder on a shield holder means no elimination; New Blood-specific sentence not extracted"
+    },
+    {
+      "claim": "dagger.enabled",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "unknown",
+      "note": "YAML not_documented; the US S4 dagger is not imported"
+    },
+    {
+      "claim": "seer.enabled",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "unknown",
+      "note": "YAML not_documented; the US S3 Seer is not assumed"
+    },
+    {
+      "claim": "recruitment.enabled",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "Katie via the Accomplice trial, Shane via ultimatum"
+    },
+    {
+      "claim": "recruitment.trigger",
+      "value": "director_triggered",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "Accomplice trial announced by the host in episode 3; ultimatum after Joe's banishment; the engine schedules offers by director directive"
+    },
+    {
+      "claim": "recruitment.modes",
+      "value": [
+        "standard_offer",
+        "sole_traitor_ultimatum",
+        "accomplice_trial"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "unknown",
+      "note": "Accomplice trial (two candidates do tests; Katie cloaked, Xavier murdered) and the sole-Traitor ultimatum are fan-wiki; the standard seduce is not documented as used and is the engine default"
+    },
+    {
+      "claim": "recruitment.standard_refusal",
+      "value": "remains_faithful_no_murder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "unknown",
+      "note": "YAML unknowns: whether a multi-Traitor seduce decline wastes the night"
+    },
+    {
+      "claim": "recruitment.ultimatum_refusal",
+      "value": "immediate_murder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "become a Traitor or be murdered; no refusal occurred"
+    },
+    {
+      "claim": "early_traitor_depletion.sole_traitor",
+      "value": "director_ultimatum_available",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "after Joe's banishment Katie ultimatumed Shane, who accepted"
+    },
+    {
+      "claim": "early_traitor_depletion.all_traitors_gone",
+      "value": "continue_without_murder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "Faithfuls split if all remaining are Faithful; no sentence says the show stops when the last Traitor is banished"
+    },
+    {
+      "claim": "early_traitor_depletion.majority_autowin",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "win condition is the Fire of Truth result, not a headcount"
+    },
+    {
+      "claim": "murder.mode",
+      "value": "conclave",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "most nights Traitors murder one player in the turret"
+    },
+    {
+      "claim": "murder.reveal_delay",
+      "value": "breakfast",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "Faithfuls discover the absence at breakfast"
+    },
+    {
+      "claim": "murder.pool",
+      "value": "alive_faithful",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "Traitors murder one player"
+    },
+    {
+      "claim": "banishment.tie_first",
+      "value": "runoff_tied_only",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(American_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "parent US page: run-off among those tied; no tie occurred in New Blood"
+    },
+    {
+      "claim": "banishment.tie_second",
+      "value": "random_among_tied",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(American_TV_series)",
+      "confidence": "unknown",
+      "note": "YAML unknown: no second-tie rule stated; engine default retained, not a sourced random fallback"
+    },
+    {
+      "claim": "banishment.role_reveal",
+      "value": "revealed_until_stop_point",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "after each banishment, except the last one before the endgame, the banished player reveals allegiance"
+    },
+    {
+      "claim": "banishment.role_reveal_stops_at",
+      "value": "last_banishment_before_endgame",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "explicit exception for the last banishment before the endgame, and the endgame"
+    },
+    {
+      "claim": "banishment.override",
+      "value": "pardon",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "mission winner Shane chose whether a banishment stands; he pardoned Victor, who reached the fire"
+    },
+    {
+      "claim": "finale.entry_count",
+      "value": 5,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "episode 12 table opens with five (Shane, Abbey, Wyatt, Victor, Katie); parent US design is four"
+    },
+    {
+      "claim": "finale.mechanism",
+      "value": "vote_to_end",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "Fire of Truth"
+    },
+    {
+      "claim": "finale.end_vote",
+      "value": "unanimous",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "vote to end must be unanimous"
+    },
+    {
+      "claim": "finale.continue_aggregation",
+      "value": "any_banish_again",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "any other vote causes another banishment"
+    },
+    {
+      "claim": "finale.terminal_at",
+      "value": 2,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "if only two remain the game ends immediately"
+    },
+    {
+      "claim": "finale.role_reveal",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "no reveal from the last pre-endgame banishment through the endgame"
+    },
+    {
+      "claim": "finale.prize_split",
+      "value": "traitors_split_equally_else_faithful_split_equally",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "any remaining Traitor wins the entire pot, Faithfuls split evenly; multi-Traitor 'divided amongst them' is the parent US page. Shane won as sole Traitor"
+    },
+    {
+      "claim": "finale.dilemma",
+      "value": "none",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "unknown",
+      "note": "YAML not_documented: no Share/Steal"
+    },
+    {
+      "claim": "finale.terminal_policy_pack",
+      "value": "uk_s3_vote_or_end",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "project terminal policy pack; no admitted pack has a five-player fire"
+    },
+    {
+      "claim": "lifecycle.phase_graph_policy",
+      "value": "uk_s3_lifecycle",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "project phase graph"
+    },
+    {
+      "claim": "missions.shared_prize_building",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "missions bank stated amounts; incomplete missions bank less"
+    }
+  ],
+  "omitted": [
+    {
+      "mechanic": "murder.variants:poisoned_apple",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "after the fourth round table the victim must catch a poisoned apple (Niyyah); identity revealed at the end of the Wake"
+    },
+    {
+      "mechanic": "murder.variants:poisoned_chalice",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "after the seventh round table one chalice is poisoned with a one-minute trade; a Traitor drinking it cancels the murder; Morgan murdered"
+    },
+    {
+      "mechanic": "murder.variants:death_parade",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "players caught by the Death Parade form the murder shortlist (not imprisoned as in UK Celebrity S2)"
+    },
+    {
+      "mechanic": "finale.tie:fire_revote",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "episode 12: a 2-2 at the fire was followed by a 3-1 revote that banished Victor, not a random draw; no plea described"
+    }
+  ],
+  "fidelity_policy": {
+    "accept_fan_wiki": true
+  }
+}
