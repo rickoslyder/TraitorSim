@@ -71,8 +71,6 @@ from ..events.replay import (
     is_valid_public_statement_text,
 )
 from ..director_contract.producer import (
-    announcement_token,
-    capture_announced,
     capture_event,
     capture_failed,
 )
@@ -662,11 +660,9 @@ class GameEngineAsync:
                 self.game_state.clear_pending_murder_reveal()
                 return
             victim = matches[0]
-            capture_token = announcement_token(self)
             narrative = await self.gm.announce_murder_async(
                 victim.name, self.game_state.day
             )
-            capture_announced(self, capture_token)
             self.logger.info(narrative)
 
             self.game_state.publicly_revealed_role_ids.add(victim.id)

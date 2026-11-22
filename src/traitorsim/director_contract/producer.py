@@ -18,6 +18,27 @@ PHASES = {
     "turret",
     "game_ended",
 }
+# Canon public events the producer records but does not treat as new authority.
+CANON_METADATA_EVENTS = {
+    "roundtable_statement",
+    "ballot_round_published",
+    "day_started",
+    "finale_started",
+    "finale_decision_round_published",
+    "finale_ballot_round_published",
+    "finalist_banished",
+    "finale_ended",
+    "finale_unresolved",
+}
+VOTE_COMPLETED_KEYS = {
+    "votes",
+    "vote_counts",
+    "revote_triggered",
+    "random_resolution",
+    "resolution",
+    "ballot_rounds",
+    "public_vote_explanations",
+}
 
 
 class CaptureError(ValueError):
@@ -57,7 +78,7 @@ def _bounded(value, depth=0):
         for v in value:
             _bounded(v, depth + 1)
     elif type(value) is str:
-        require(len(value) <= 160)
+        require(len(value) <= 500)
     else:
         require(value is None or type(value) in (bool, int, float))
 
@@ -198,25 +219,27 @@ def _compile(raw):
             else:
                 require(bool(roster) and r["initial_roles"] is None)
                 if k in ("player_banished", "player_murdered"):
-                    fields(
-                        p,
-                        "player_id player_name role role_revealed"
-                        if k == "player_banished"
-                        else "player_id player_name",
-                    )
-                    pid = p["player_id"]
-                    require(pid in roster and p["player_name"] == roster[pid])
                     if k == "player_banished":
                         require(
                             phase == "round_table"
-                            and p["role"] == roles[pid]
-                            and type(p["role_revealed"]) is bool
+                            and type(p.get("role_revealed")) is bool
+                            and {"player_id", "player_name", "role_revealed"} <= set(p)
+                            <= {"player_id", "player_name", "role", "role_revealed"}
                         )
+                    else:
+                        fields(p, "player_id player_name")
+                    pid = p["player_id"]
+                    require(pid in roster and p["player_name"] == roster[pid])
+                    if k == "player_banished":
+                        if "role" in p:
+                            require(p["role"] == roles[pid])
+                        elif p["role_revealed"]:
+                            require(False)
                         disclose(add("banishment", {"player_id": pid}))
-                        if p["role_revealed"]:
+                        if p["role_revealed"] and "role" in p:
                             disclose(role_ids[pid])
                     else:
-                        require(phase == "turret" and pending is None)
+                        require(phase in ("turret", "breakfast") and pending is None)
                         attempt = add("murder_attempt", {"player_id": pid})
                         resolution = add(
                             "murder_resolution",
@@ -226,8 +249,14 @@ def _compile(raw):
                                 "outcome": "successful",
                             },
                         )
-                        murders[ordinal] = (pid, last_day, attempt, resolution)
-                        pending = ordinal
+                        if phase == "breakfast":
+                            # Canon publishes the murder at breakfast. That event is
+                            # the reveal; there is no earlier private turret log line.
+                            disclose(attempt)
+                            disclose(resolution)
+                        else:
+                            murders[ordinal] = (pid, last_day, attempt, resolution)
+                            pending = ordinal
                 elif k == "phase_changed":
                     fields(p, "phase")
                     require(p["phase"] == phase)
@@ -236,11 +265,9 @@ def _compile(raw):
                     integer(p["day"], 1)
                     require(p["day"] == last_day)
                 elif k == "vote_completed":
-                    fields(
-                        p,
-                        "votes vote_counts revote_triggered random_resolution"
-                        if c["engine"] == "async"
-                        else "votes vote_counts",
+                    require(
+                        type(p) is dict
+                        and {"votes", "vote_counts"} <= set(p) <= VOTE_COMPLETED_KEYS
                     )
                     require(
                         phase == "round_table"
@@ -270,6 +297,8 @@ def _compile(raw):
                         type(p["prize_pot"]) in (int, float)
                         and 0 <= p["prize_pot"] <= 1e9
                     )
+                elif k in CANON_METADATA_EVENTS:
+                    require(type(p) is dict)
                 else:
                     require(False)
             coverage.append(

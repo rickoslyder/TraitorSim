@@ -47,7 +47,9 @@ def test_real_vertical(kind, reveal, tmp_path):
         view = result.current_view(len(c["records"]))
         players = {p["id"]: p for p in view["players"]}
         assert players["p1"]["state"] == "banished"
-        assert ("role" in players["p1"]) is reveal
+        # Canon ordinary Round Tables always reveal the banished role.
+        expect_role = True if kind == "async" else reveal
+        assert ("role" in players["p1"]) is expect_role
         assert players["p2"]["state"] == "murdered"
         assert "role" not in players["p2"]
         old = before.current_view(len(c["records"]) - 2)
@@ -89,23 +91,26 @@ def test_announcement_boundary(kind, tmp_path):
         cursor = len(json.loads(raw)["records"])
         assert compilation.current_view(cursor) == initial
         assert "through_seq" not in initial
+        # Canon does not publish a private turret murder. The omniscient
+        # producer view stays alive until breakfast emits player_murdered.
+        expected_state = "murdered" if kind == "containerized" else "alive"
         assert (
             next(
                 p
                 for p in compilation.current_view(cursor, "omniscient")["players"]
                 if p["id"] == "p2"
             )["state"]
-            == "murdered"
+            == expected_state
         )
         engine.game_state.day = 2
 
         async def failure(*args):
-            # Phase entry must NOT release before awaiting success.
+            # Narration failure must not write murder_announced.
             c = engine.director_recorder.export()
-            assert (
-                compile_capture(c).current_view(len(json.loads(c)["records"]))
-                == initial
-            )
+            records = json.loads(c)["records"]
+            assert not any(r["kind"] == "murder_announced" for r in records)
+            if kind == "containerized":
+                assert compile_capture(c).current_view(len(records)) == initial
             raise RuntimeError("scripted announcement failed")
 
         with patch.object(engine.gm, "announce_murder_async", failure):
@@ -118,17 +123,36 @@ def test_announcement_boundary(kind, tmp_path):
         engine.game_state.day = 3
         await engine._run_breakfast_phase_async()
         finished = json.loads(engine.director_recorder.export())
-        assert finished["records"][-1]["source_ordinal"] == 3
-        assert finished["records"][-1]["player_id"] == "p2"
-        assert finished["records"][-1]["day"] == 3
+        if kind == "async":
+            # Canon breakfast publication is the reveal. There is no separate
+            # murder_announced record, because there was no private turret log.
+            murdered = [
+                r
+                for r in finished["records"]
+                if r["kind"] == "event" and r["event"]["type"] == "player_murdered"
+            ]
+            assert len(murdered) == 1
+            assert murdered[0]["event"]["payload"]["player_id"] == "p2"
+            assert murdered[0]["event"]["day"] == 3
+        else:
+            announced = [
+                r for r in finished["records"] if r["kind"] == "murder_announced"
+            ]
+            assert len(announced) == 1
+            assert announced[0]["player_id"] == "p2"
+            assert announced[0]["day"] == 3
         await engine._run_breakfast_phase_async()
-        assert (
-            sum(
-                r["kind"] == "murder_announced"
-                for r in json.loads(engine.director_recorder.export())["records"]
+        records = json.loads(engine.director_recorder.export())["records"]
+        if kind == "async":
+            assert (
+                sum(
+                    r["kind"] == "event" and r["event"]["type"] == "player_murdered"
+                    for r in records
+                )
+                == 1
             )
-            == 1
-        )
+        else:
+            assert sum(r["kind"] == "murder_announced" for r in records) == 1
 
     with offline_guard():
         asyncio.run(run())
@@ -140,12 +164,15 @@ def test_owned_roles_legacy_off_and_capture_failure(kind, tmp_path, caplog):
         enabled = build_engine(kind, tmp_path / "enabled")
         disabled = build_engine(kind, tmp_path / "disabled", capture=False)
         assert (
-            inspect.signature(type(enabled)).parameters["director_recorder"].default
+            inspect.signature(type(enabled).__init__).parameters["director_recorder"].default
             is None
         )
-        # Exact entrypoint wiring without invoking production run_game_async.
+        # Canon async emits session start from the lifecycle bootstrap, not from
+        # the phase-graph cursor. The shared method must still be the only writer.
         source = inspect.getsource(type(enabled).run_game_async)
-        assert "self._emit_session_started()" in source
+        owner = getattr(type(enabled), "_bootstrap_lifecycle_async", None)
+        wired = source + (inspect.getsource(owner) if owner else "")
+        assert "self._emit_session_started()" in wired
         assert "EventType.SESSION_STARTED" not in source
         enabled._emit_session_started()
         disabled._emit_session_started()
@@ -160,9 +187,13 @@ def test_owned_roles_legacy_off_and_capture_failure(kind, tmp_path, caplog):
         )
         assert all(set(p) == {"id", "name"} for p in a["payload"]["players"])
         original = enabled.director_recorder.export()
+        saved_role = enabled.game_state.players[0].role
         enabled.game_state.players[0].role = enabled.game_state.players[1].role
         enabled.game_state.players[0].name = "mutated private sentinel"
         assert enabled.director_recorder.export() == original
+        # Canon session validation counts traitors from the live roster.
+        # Restore the role so the second emission stays a valid public log.
+        enabled.game_state.players[0].role = saved_role
         with patch.object(
             enabled.director_recorder,
             "record",
@@ -191,7 +222,16 @@ def test_bus_failure_missing_source_and_duplicate_names(kind, tmp_path):
         engine.game_state.day = 2
         await engine._run_breakfast_phase_async()
         c = json.loads(engine.director_recorder.export())
-        assert c["records"][-1]["player_id"] == "p2"
+        if kind == "async":
+            murdered = [
+                r
+                for r in c["records"]
+                if r["kind"] == "event" and r["event"]["type"] == "player_murdered"
+            ]
+            assert murdered[-1]["event"]["payload"]["player_id"] == "p2"
+        else:
+            announced = [r for r in c["records"] if r["kind"] == "murder_announced"]
+            assert announced[-1]["player_id"] == "p2"
         missing = build_engine(kind, tmp_path / "missing")
         missing._emit_session_started()
         missing.game_state.last_murder_victim = "Player 2"

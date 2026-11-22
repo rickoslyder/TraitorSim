@@ -20,6 +20,7 @@ from ..core.engine_authority import (
 from ..core.enums import GamePhase
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
+from ..events.replay import capture_knowledge_snapshot
 from ..director_contract.producer import (
     capture_event, capture_failed, announcement_token, capture_announced,
 )
@@ -98,12 +99,16 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         if not self.event_bus:
             capture_failed(self)
             return
+        payload = dict(payload or {})
+        if payload.get("role_revealed") is False:
+            payload.pop("role", None)
         try:
             event = self.event_bus.emit(
                 event_type,
                 day=self.game_state.day,
                 phase=self.game_state.phase,
                 payload=payload or {},
+                knowledge=capture_knowledge_snapshot(self.game_state),
             )
             capture_event(self, event)
             self.event_bus.write_snapshot(
@@ -939,6 +944,11 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
             {
                 "votes": votes.copy(),
                 "vote_counts": dict(vote_counts),
+                "revote_triggered": False,
+                "random_resolution": False,
+                "resolution": {"resolution_type": "legacy_containerized_tally"},
+                "ballot_rounds": [],
+                "public_vote_explanations": [],
             },
         )
         self._emit_event(

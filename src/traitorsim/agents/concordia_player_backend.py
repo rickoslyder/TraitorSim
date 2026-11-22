@@ -517,6 +517,7 @@ class ConcordiaPlayerBackend:
         self.game_state = game_state
         self.memory_manager = memory_manager
         self.config = config or GameConfig()
+        self.tool_context: dict[str, Any] = {}
         self._language_model = language_model
         self._embedder = embedder or deterministic_local_embedder
         self._entity = entity
@@ -580,6 +581,7 @@ class ConcordiaPlayerBackend:
             "player": self.player,
             "game_state": self.game_state,
             "memory_manager": self.memory_manager,
+            "active_ballot_round": self.tool_context.get("active_ballot_round"),
         }
         result = cast_vote(
             {"target_player_id": target_id, "reasoning": "concordia-choice"},
@@ -599,6 +601,9 @@ class ConcordiaPlayerBackend:
             "player": self.player,
             "game_state": self.game_state,
             "memory_manager": self.memory_manager,
+            "allowed_murder_target_ids": self.tool_context.get(
+                "allowed_murder_target_ids"
+            ),
         }
         result = choose_murder_victim(
             {"victim_player_id": victim_id, "reasoning": "concordia-choice"},

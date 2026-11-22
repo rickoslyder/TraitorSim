@@ -432,9 +432,16 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _session_with_events(tmp_path, session_id, events):
+    """Write the legacy v1 log the visual-plan reader consumes.
+
+    Canon EventBus.emit now rejects these synthetic historical payloads.
+    The plan compiler does not read the canonical authority log, so the
+    fixture stays a legacy events.jsonl and does not weaken that validation.
+    """
     bus = EventBus(session_id=session_id, base_dir=tmp_path)
-    for event in events:
-        bus.emit(event.type, day=event.day, phase=event.phase, payload=event.payload)
+    with bus.events_path.open("a", encoding="utf-8") as handle:
+        for event in events:
+            handle.write(event.model_dump_json() + "\n")
     return bus
 
 

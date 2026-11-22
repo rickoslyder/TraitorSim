@@ -15,6 +15,7 @@ vi.mock('../../api/hooks', () => ({
   useStartGame: () => ({ mutate: mutateStart, isPending: false }),
   useStopGame: () => ({ mutate: mutateStop, isPending: false }),
   useSyncGames: () => ({ mutate: mutateSync }),
+  useWorldProjection: () => ({ data: null, isLoading: false, isError: false }),
 }));
 
 class MockWebSocket {

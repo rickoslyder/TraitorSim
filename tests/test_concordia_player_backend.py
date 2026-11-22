@@ -286,12 +286,28 @@ def test_public_observation_is_role_safe_and_not_wholesale_state():
         assert player.role.value not in lowered
 
 
+def _open_ballot(backend):
+    """Mirror the engine-injected ordinary ballot the MCP vote tool requires."""
+    others = sorted(
+        player.id
+        for player in backend.game_state.alive_players
+        if player.id != backend.player.id
+    )
+    backend.tool_context["active_ballot_round"] = {
+        "round_id": "ordinary",
+        "stable_round_id": f"roundtable-day-{backend.game_state.day}-ordinary",
+        "eligible": True,
+        "allowed_target_ids": others,
+    }
+
+
 def test_vote_exposes_only_legal_targets_and_reuses_mcp_validation():
     from src.traitorsim.mcp.game_tools import cast_vote
 
     entity = FakeConcordiaEntity(name="Alice")
     entity.next_action = "player_03"
     backend = _backend_with_fake(entity, observer_index=0)
+    _open_ballot(backend)
     snapshot = [p.alive for p in backend.game_state.players]
 
     target = asyncio.run(backend.cast_vote_async())
@@ -306,6 +322,7 @@ def test_vote_exposes_only_legal_targets_and_reuses_mcp_validation():
         "player_id": backend.player.id,
         "player": backend.player,
         "game_state": backend.game_state,
+        "active_ballot_round": backend.tool_context["active_ballot_round"],
     }
     result = cast_vote({"target_player_id": target, "reasoning": "recheck"}, context)
     assert not result.get("isError")
@@ -454,6 +471,7 @@ def test_sync_concordia_work_is_offloaded_from_event_loop(monkeypatch):
     entity = FakeConcordiaEntity(name="Alice")
     entity.next_action = "player_02"
     backend = _backend_with_fake(entity, observer_index=0)
+    _open_ballot(backend)
     assert asyncio.run(backend.cast_vote_async()) == "player_02"
     assert seen
 

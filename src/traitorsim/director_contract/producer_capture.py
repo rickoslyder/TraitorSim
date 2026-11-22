@@ -67,11 +67,18 @@ class ScriptedPlayer:
     def __init__(self, player, target):
         self.player = player
         self.target = target
+        self.tool_context = {}
 
     async def cast_vote_async(self):
-        return "p3" if self.player.id == "p1" else "p1"
+        target = "p3" if self.player.id == "p1" else "p1"
+        self.tool_context["vote_result"] = {
+            "target": target,
+            "round_id": "ordinary",
+            "reasoning": "Scripted public ballot.",
+        }
+        return target
 
-    async def choose_murder_victim_async(self):
+    async def choose_murder_victim_async(self, **kwargs):
         return self.target
 
     async def reflect_on_day_async(self, events):
@@ -121,6 +128,9 @@ def build_engine(kind, base_dir, *, reveal=True, target="p2", capture=True):
     engine.player_agents = {
         p.id: ScriptedPlayer(p, target) for p in engine.game_state.players
     }
+    engine._pending_ballot_rounds = {}
+    engine._latest_vote_explanations = {}
+    engine._published_ballot_round_ids = set()
     engine.agent_reasoning_by_day = {}
     engine.agent_urls = {}
     if kind == "containerized":
