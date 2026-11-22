@@ -258,6 +258,9 @@ class GameEngineAsync:
         self.game_state.no_murder_final_transition = NoMurderFinalTransition()
         self.game_state.finale = FinaleState()
         self.game_state.publicly_revealed_role_ids = set()
+        self.game_state.secret_traitor_id = None
+        self.game_state.secret_traitor_active = False
+        self.game_state.secret_traitor_record = None
         self.game_state.clear_pending_murder_reveal()
         self.game_state.seer_holder = None
         self.game_state.shield_holder = None
@@ -456,11 +459,18 @@ class GameEngineAsync:
         # before any announcement, event, phase, or day execution.
         if self.config.seer_mission_day is not None and not self.game_state.seer_directives:
             self.schedule_seer_directive(day=self.config.seer_mission_day)
+        # UK S4: one starting Traitor is the Secret Traitor (director-named, or
+        # a recorded draw) before any announcement or night.
+        self._ensure_secret_traitor()
 
         # Game start announcement
         all_names = [p.name for p in self.game_state.players]
+        # The active Secret Traitor is audience-blind: never named to the GM.
+        concealed = set(self.game_state.concealed_traitor_ids)
         traitor_names = [
-            p.name for p in self.game_state.players if p.role == Role.TRAITOR
+            p.name
+            for p in self.game_state.players
+            if p.role == Role.TRAITOR and p.id not in concealed
         ]
         faithful_names = [
             p.name for p in self.game_state.players if p.role == Role.FAITHFUL
@@ -1257,13 +1267,22 @@ class GameEngineAsync:
             self._clear_roundtable_contexts()
             return
 
+        # Frozen UK S3 authority: ordinary Round Tables always reveal the role.
+        # Roster-entry seasons whose reveal stops at the final Round Table
+        # (UK S4 broadcast) hide the role of the banishment that brings the
+        # living roster to the finale entry count.
+        active_ruleset = self._active_ruleset()
+        should_reveal_role = not (
+            active_ruleset.round_table_reveal_stops_at_final
+            and len(self.game_state.alive_players) - 1
+            <= active_ruleset.finale_contract["target_roster"]
+        )
+
         # Banish player
         banished_player.alive = False
         self.game_state.banished_players.append(banished_player.name)
-        self.game_state.publicly_revealed_role_ids.add(banished_player.id)
-
-        # Frozen UK S3 authority: ordinary Round Tables always reveal the role.
-        should_reveal_role = True
+        if should_reveal_role:
+            self.game_state.publicly_revealed_role_ids.add(banished_player.id)
 
         # GM announces banishment
         final_vote_counts = Counter(final_votes.values())
@@ -1337,7 +1356,11 @@ class GameEngineAsync:
         # Agents reflect
         events = [
             f"{banished_player.name} was banished",
-            f"They were a {banished_player.role.value.upper()}",
+            (
+                f"They were a {banished_player.role.value.upper()}"
+                if should_reveal_role
+                else "Their role was not revealed"
+            ),
         ]
         if tie_info.get("resolution_type") == "dagger_chest_holder_decides":
             events.append("The runoff deadlock was decided by the dagger holder")
@@ -1592,6 +1615,10 @@ class GameEngineAsync:
         current = [
             directive for directive in pending if directive.night == self.game_state.day
         ]
+        # UK S4: settle the Secret Traitor's power before this night's murder
+        # mode is chosen (shortlist while active, conclave afterwards).
+        self._ensure_secret_traitor()
+        self._update_secret_traitor_power()
         if len(current) > 1:
             raise ValueError(
                 "Multiple recruitment directives exist for the current night"
@@ -1884,6 +1911,11 @@ class GameEngineAsync:
             or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
         ):
             raise RuntimeError("Ordinary murder is unavailable after final transition")
+        # Per-phase murder mode: while the Secret Traitor's power lasts, every
+        # murder is her shortlist plus the regular Traitors' pick.
+        if self.current_murder_mode() == "shortlist":
+            await self._run_shortlist_murder_async()
+            return
 
         alive_traitor_players = sorted(
             self.game_state.alive_traitors,
@@ -2031,6 +2063,8 @@ class GameEngineAsync:
             )
 
         decision["selected_target_id"] = victim_id
+        if self._active_ruleset().secret_traitor_enabled:
+            decision["mode"] = "conclave"
         self.game_state.murder_decision_history.append(decision)
         victim = self.game_state.get_player(victim_id)
         if victim is None:
@@ -2069,6 +2103,268 @@ class GameEngineAsync:
         self.game_state.murdered_players.append(victim.name)
         self.game_state.set_pending_murder_reveal(victim.id)
         self.logger.info(f"Traitors murdered: {victim.name}")
+
+    # --- UK S4 Secret Traitor and per-phase shortlist murder -----------------
+
+    def designate_secret_traitor(self, player_id: str) -> Dict[str, Any]:
+        """Director boundary: name the Secret Traitor before the first night.
+
+        She must be a living starting Traitor, with at least one other living
+        Traitor (the regulars). Without a designation the engine draws one
+        (``_ensure_secret_traitor``).
+        """
+        if not self._active_ruleset().secret_traitor_enabled:
+            raise ValueError("secret_traitor is not enabled by the active ruleset")
+        state = self.game_state
+        if state.secret_traitor_record is not None:
+            raise ValueError("The Secret Traitor is already designated")
+        if state.murder_decision_history or state.day != 1:
+            raise ValueError("The Secret Traitor is chosen before the first night")
+        candidates = self._secret_traitor_candidates()
+        if player_id not in candidates:
+            raise ValueError("The Secret Traitor must be a living starting Traitor")
+        return self._install_secret_traitor(player_id, selection={"method": "director"})
+
+    def schedule_secret_traitor_power_end(self, *, day: int) -> None:
+        """Director boundary: the regulars complete their secret mission on ``day``.
+
+        From that night the Secret Traitor joins the conclave and murder
+        reverts to conclave. The secret mission itself is not modelled.
+        """
+        if not self._active_ruleset().secret_traitor_enabled:
+            raise ValueError("secret_traitor is not enabled by the active ruleset")
+        if not isinstance(day, int) or isinstance(day, bool) or day < max(1, self.game_state.day):
+            raise ValueError("Secret Traitor power end must be a current or future day")
+        record = self.game_state.secret_traitor_record
+        if record is not None and record.get("power_ended_day") is not None:
+            raise ValueError("The Secret Traitor's power has already ended")
+        self.game_state.secret_traitor_power_end_day = day
+        if record is not None:
+            record["scheduled_power_end_day"] = day
+
+    def current_murder_mode(self) -> str:
+        """``shortlist`` while the Secret Traitor's power lasts, else ``conclave``."""
+        if self._active_ruleset().secret_traitor_enabled and self.game_state.concealed_traitor_ids:
+            return "shortlist"
+        return "conclave"
+
+    def _secret_traitor_candidates(self) -> List[str]:
+        starting = sorted(
+            p.id
+            for p in self.game_state.players
+            if p.alive and p.role is Role.TRAITOR and not p.was_recruited
+        )
+        return starting if len(starting) >= 2 else []
+
+    def _install_secret_traitor(
+        self, player_id: str, *, selection: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        state = self.game_state
+        record = {
+            "secret_traitor_id": player_id,
+            "selection": selection,
+            "scheduled_power_end_day": state.secret_traitor_power_end_day,
+            "power_ended_day": None,
+            "end_reason": None,
+        }
+        state.secret_traitor_id = player_id
+        state.secret_traitor_active = True
+        state.secret_traitor_record = record
+        return record
+
+    def _ensure_secret_traitor(self) -> None:
+        """Draw the Secret Traitor once if the director has not named one.
+
+        Inferred: a recorded SHA-256 draw among the living starting Traitors.
+        """
+        if not self._active_ruleset().secret_traitor_enabled:
+            return
+        state = self.game_state
+        if state.secret_traitor_record is not None or not state.players:
+            return
+        candidates = self._secret_traitor_candidates()
+        if not candidates:
+            raise RuntimeError("secret_traitor needs at least two living starting Traitors")
+        identity = self._active_ruleset().identity
+        canonical = {
+            "purpose": "secret_traitor",
+            "ruleset_id": identity["id"],
+            "ruleset_version": identity["version"],
+            "candidates": candidates,
+        }
+        digest = hashlib.sha256(
+            json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        index = int(digest, 16) % len(candidates)
+        self._install_secret_traitor(
+            candidates[index],
+            selection={
+                "method": "draw",
+                "algorithm": "sha256-modulo-index-v1",
+                "digest": digest,
+                "candidate_order": candidates,
+                "selected_index": index,
+            },
+        )
+
+    def _update_secret_traitor_power(self) -> None:
+        """End the power at the scheduled night, or once she or the regulars are gone."""
+        state = self.game_state
+        if not self._active_ruleset().secret_traitor_enabled or not state.secret_traitor_active:
+            return
+        secret = state.get_player(state.secret_traitor_id or "")
+        regulars = [p for p in state.alive_traitors if secret is None or p.id != secret.id]
+        reason = None
+        if secret is None or not secret.alive or secret.role is not Role.TRAITOR:
+            reason = "secret_traitor_eliminated"
+        elif not regulars:
+            reason = "no_living_regular_traitor"
+        elif (
+            state.secret_traitor_power_end_day is not None
+            and state.day >= state.secret_traitor_power_end_day
+        ):
+            reason = "regular_traitors_completed_secret_mission"
+        if reason is None:
+            return
+        state.secret_traitor_active = False
+        record = state.secret_traitor_record
+        if record is not None:
+            record["power_ended_day"] = state.day
+            record["end_reason"] = reason
+
+    async def _run_shortlist_murder_async(self) -> None:
+        """UK S4: the Secret Traitor writes a shortlist, the regulars pick one.
+
+        Sourced (uk-s04.yaml): she writes three names and the regular Traitors
+        murder one of them. Inferred: the shortlist is three distinct living
+        Faithfuls (fewer if fewer remain), built from three successive
+        nominations; a missing or illegal nomination falls back to highest
+        social influence, then player ID. The regulars see only the shortlist
+        IDs, never who wrote it, and pick by the ordinary conclave rule
+        (most proposals, then social influence, then player ID). Shields
+        resolve as for any murder; a shielded pick is not replaced.
+        """
+        state = self.game_state
+        secret = state.get_player(state.secret_traitor_id or "")
+        assert secret is not None
+        regulars = sorted(
+            (p for p in state.alive_traitors if p.id != secret.id), key=lambda p: p.id
+        )
+        eligible = sorted(p.id for p in state.alive_players if p.role is Role.FAITHFUL)
+        size = min(3, len(eligible))
+        decision: Dict[str, Any] = {
+            "day": state.day,
+            "mode": "shortlist",
+            "shortlist_author_id": secret.id,
+            "shortlist_nominations": [],
+            "shortlist_ids": [],
+            "living_traitor_proposer_ids": [p.id for p in regulars],
+            "proposals": [],
+            "eligible_target_ids": eligible,
+            "selected_target_id": None,
+            "resolution_method": "no_eligible_targets",
+        }
+        shortlist: List[str] = []
+        agent = self.player_agents.get(secret.id)
+        for _ in range(size):
+            remaining = [pid for pid in eligible if pid not in shortlist]
+            nomination = {"target_id": None, "status": "missing"}
+            try:
+                if agent is None:
+                    raise ValueError("missing Secret Traitor agent")
+                target_id = await agent.choose_murder_victim_async(
+                    allowed_target_ids=remaining,
+                    prior_proposals=[
+                        {"proposer_id": secret.id, "target_id": pid} for pid in shortlist
+                    ],
+                )
+                nomination["target_id"] = target_id
+                if target_id is not None:
+                    nomination["status"] = "valid" if target_id in remaining else "invalid"
+            except Exception:
+                nomination["status"] = "error"
+            finally:
+                if agent is not None:
+                    agent.tool_context.pop("allowed_murder_target_ids", None)
+                    agent.tool_context.pop("prior_murder_proposals", None)
+            shortlist.append(
+                nomination["target_id"]
+                if nomination["status"] == "valid"
+                else self._highest_threat_target(remaining)
+            )
+            decision["shortlist_nominations"].append(nomination)
+        decision["shortlist_ids"] = sorted(shortlist)
+
+        if not shortlist:
+            state.murder_decision_history.append(decision)
+            state.clear_pending_murder_reveal()
+            shield_resolution = state.resolve_shields_for_murder_cycle(
+                state.day, None, no_attempt_reason="cycle_completed_no_eligible_target"
+            )
+            if shield_resolution:
+                decision["shield_resolution"] = shield_resolution
+            return
+
+        allowed = sorted(shortlist)
+        for traitor in regulars:
+            proposal = {"proposer_id": traitor.id, "target_id": None, "reasoning": "", "status": "missing"}
+            regular_agent = self.player_agents.get(traitor.id)
+            try:
+                if regular_agent is None:
+                    raise ValueError("missing proposer agent")
+                target_id = await regular_agent.choose_murder_victim_async(
+                    allowed_target_ids=list(allowed),
+                    prior_proposals=list(decision["proposals"]),
+                )
+                proposal["target_id"] = target_id
+                proposal["reasoning"] = getattr(regular_agent, "last_murder_reasoning", "")
+                if target_id is not None:
+                    proposal["status"] = "valid" if target_id in allowed else "invalid"
+            except Exception:
+                proposal["status"] = "error"
+            finally:
+                if regular_agent is not None:
+                    regular_agent.tool_context.pop("allowed_murder_target_ids", None)
+                    regular_agent.tool_context.pop("prior_murder_proposals", None)
+            decision["proposals"].append(proposal)
+
+        counts = Counter(p["target_id"] for p in decision["proposals"] if p["status"] == "valid")
+        leaders = (
+            sorted(pid for pid, n in counts.items() if n == max(counts.values()))
+            if counts
+            else []
+        )
+        if len(leaders) == 1:
+            victim_id = leaders[0]
+            decision["resolution_method"] = "proposal_count"
+        elif leaders:
+            victim_id = self._highest_threat_target(leaders)
+            decision["resolution_method"] = "proposal_count_then_social_influence_then_player_id"
+        else:
+            victim_id = self._highest_threat_target(allowed)
+            decision["resolution_method"] = "all_invalid_fallback_social_influence_then_player_id"
+        decision["selected_target_id"] = victim_id
+        state.murder_decision_history.append(decision)
+        victim = state.get_player(victim_id)
+        if victim is None or not victim.alive or victim.role is not Role.FAITHFUL or victim_id not in allowed:
+            raise RuntimeError("Shortlist murder target is not a shortlisted living Faithful")
+
+        protecting_grant = state.active_shield_grant_for(victim.id, state.day)
+        shield_resolution = state.resolve_shields_for_murder_cycle(state.day, victim.id)
+        if shield_resolution:
+            decision["shield_resolution"] = shield_resolution
+        if protecting_grant is not None:
+            state.clear_pending_murder_reveal()
+            state.add_event(
+                "SHIELD_PROTECTED",
+                "turret",
+                data={"visibility": "public_safe"},
+                narrative="A Shield prevented the murder attempt.",
+            )
+            return
+        victim.alive = False
+        state.murdered_players.append(victim.name)
+        state.set_pending_murder_reveal(victim.id)
 
     async def _choose_duel_recruit_async(
         self, directive: RecruitmentDirective, pleaders: Tuple[Player, Player]

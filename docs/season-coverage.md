@@ -11,8 +11,10 @@ claim) and, for UK S4, the broadcast check in
 Celebrity S2), `tests/test_ruleset_seasons_p3b.py` (IE S2, US New Blood),
 `tests/test_finale_entry_and_charity_p4a.py` (P4a engine mechanics),
 `tests/test_ie_s2_runnable_p4b.py` (P4b: IE S2 recruit and dagger tie, plus
-a full scripted IE S2 game) and `tests/test_uk_celebrity_s2_duel_p4c.py`
-(P4c: the Celebrity duel, plus a full scripted UK Celebrity S2 game).
+a full scripted IE S2 game), `tests/test_uk_celebrity_s2_duel_p4c.py`
+(P4c: the Celebrity duel, plus a full scripted UK Celebrity S2 game) and
+`tests/test_uk_s4_secret_traitor_p4d.py` (P4d: the Secret Traitor and
+shortlist murder, plus a full scripted UK S4 game).
 
 How to read this:
 
@@ -36,7 +38,7 @@ How to read this:
 | Profile | Runnable | Fidelity | Refusal reasons (unsupported values) |
 | --- | --- | --- | --- |
 | `uk_s3` | yes | approximate | - |
-| `uk_s4` | no | approximate | `murder.mode=shortlist`, `murder.pool=shortlist_only`, `twists.enabled=[secret_traitor]` |
+| `uk_s4` | yes | approximate | - |
 | `uk_celebrity_s2` | yes | approximate | - |
 | `ie_s2` | yes | approximate | - |
 | `us_s5_new_blood` | no | approximate | `prize.adjustments=[traitor_banish_bonus]`, `recruitment.modes` contains `accomplice_trial`, `banishment.role_reveal_stops_at=last_banishment_before_endgame`, `banishment.override=pardon` |
@@ -47,9 +49,11 @@ charity` executable, so those reasons are gone from `uk_celebrity_s2`,
 `recruitment.modes: early_recruit_chooses_murder` and
 `banishment.tie_second: dagger_chest` executable, so `ie_s2` now runs. P4c
 (engine) made `recruitment.modes: duel` executable, so `uk_celebrity_s2` now
-runs. The other profiles' reasons are unchanged; a test pins every profile's
+runs. P4d (engine) made `twists.enabled: secret_traitor`, `murder.mode:
+shortlist` and `murder.pool: shortlist_only` executable, so `uk_s4` now runs.
+`us_s5_new_blood`'s reasons are unchanged; a test pins every profile's
 reasons. How it works: `docs/rulesets.md`, "Finale entry and prize award",
-"UK Celebrity S2 duel" and "Ireland S2 mechanics".
+"UK S4 Secret Traitor", "UK Celebrity S2 duel" and "Ireland S2 mechanics".
 
 None of these seasons is `faithful`: every one has `unknown` and `inferred`
 parameters and omitted mechanics. Fixing a profile's refusals makes it
@@ -64,12 +68,30 @@ and New Blood need was already registered.
 Roster 22 with 4 Traitors (Hugo, Rachel, Stephen, plus Fiona Hughes as Secret
 Traitor). GBP, ceiling 120000 (fan-wiki; £95,750 won). Fan-wiki claims accepted.
 
-Why unrunnable: the Secret Traitor is the season's defining twist. She is one
-of the four starting Traitors, and while her power lasted every murder was a
-three-name shortlist she wrote, from which the regular Traitors picked. Running
-the season without it would be a different game, so the profile keeps
-`murder.mode=shortlist`, `murder.pool=shortlist_only` and
-`twists.enabled=[secret_traitor]` and is refused.
+Runnable since P4d, and still `approximate`. Its core mechanic now runs
+(how: `docs/rulesets.md`, "UK S4 Secret Traitor"):
+
+- Secret Traitor (`twists.enabled=[secret_traitor]`, fan-wiki): one of the
+  four starting Traitors (director-named, else a recorded draw). While her
+  power lasts she knows the regular Traitors; they, the Faithfuls and the
+  public and audience views do not know her (`concealed_traitor_ids` in the
+  knowledge snapshot; the GM opening omits her). Her power ends at a
+  director-scheduled day standing in for the regulars' secret mission, then
+  she joins the conclave and appears in Traitor and audience views.
+- Shortlist murder (`murder.mode=shortlist`, `murder.pool=shortlist_only`,
+  fan-wiki): a per-phase mode. While she is active she writes three names
+  (legal living Faithfuls only) and the regular Traitors murder one of them;
+  afterwards murder reverts to conclave. Recorded in
+  `murder_decision_history` with `mode`.
+- A full scripted 22-player game (shortlist nights 1-3, power ends night 4,
+  fire entered at four, no role reveal from the final Round Table onward)
+  runs in `tests/test_uk_s4_secret_traitor_p4d.py`.
+
+Engine change shared with other roster-entry profiles: with
+`banishment.role_reveal_stops_at=final_round_table_and_fire`, the Round
+Table banishment that brings the roster to `finale.entry_count` no longer
+reveals the role (UK S4 E12, 00:41:37). This also applies to `ie_s2` and
+`uk_celebrity_s2`, which declare the same value; `uk_s3` is unchanged.
 
 Broadcast-verified (official, BBC One S4E12 via iPlayer, with timestamps in
 each claim note): fire entry at 4, vote-to-end, unanimous End, any Banish
@@ -79,7 +101,25 @@ dilemma, GBP, personal prize.
 
 Fidelity gaps:
 
-- unsupported by engine: `murder.mode`, `murder.pool`, `twists.enabled`.
+- inferred details of the P4d mechanics. The YAML is silent on each, so each
+  is a `twists.enabled:*` or `murder.mode:*` detail claim with confidence
+  `inferred`, listed as its own gap:
+  - `secret_traitor_selection`: the director names her before night one;
+    otherwise a recorded SHA-256 draw among the living starting Traitors.
+  - `secret_traitor_power_end`: the secret mission is not modelled; a
+    director-scheduled day stands in for it. The power also ends if she or
+    every regular Traitor is gone. Unscheduled, it lasts the whole game.
+  - `secret_traitor_knowledge`: she is hidden from regular Traitors,
+    Faithfuls, public and audience views and the GM opening while active;
+    afterwards she shows in Traitor and audience views. No public reveal.
+  - `shortlist_size`: three distinct living Faithfuls (fewer if fewer
+    remain), never a Traitor (YAML lists this as unknown).
+  - `shortlist_invalid_fallback`: a missing or illegal nomination falls back
+    to highest social influence, then player ID.
+  - `shortlist_pick`: the regulars see only the shortlist IDs and pick by
+    the conclave rule; she does not vote on the pick.
+  - `shortlist_shield`: a Shield on the pick blocks the murder with no
+    substitute.
 - confidence unknown: `shield.failed_murder` (BBC page does not say),
   `seer.enabled` (Seer not in the series 4 twist list; S3 Seer not assumed),
   `recruitment.enabled` (YAML says only that the series table shows no
@@ -99,16 +139,7 @@ Fidelity gaps:
   Traitor questioning in lieu of a murder, family-tree cage trial,
   Fyrish Monument blocked murder, secret relationships.
 
-Mechanics needed to make it runnable:
-
-1. Secret Traitor role (`twists.enabled: secret_traitor`): a fourth starting
-   Traitor with a red cloak, who knows the regular Traitors while they do not
-   know her and the audience view is blind. Her power ends when the regulars
-   complete a secret mission, after which she joins the conclave.
-2. Shortlist murder (`murder.mode: shortlist`, `murder.pool: shortlist_only`):
-   while the Secret Traitor is active she writes three names and the regular
-   Traitors murder one of them. Afterwards murder reverts to `conclave`. This
-   needs a per-phase murder mode, not one fixed season value.
+Done in P4d: the Secret Traitor and shortlist murder.
 
 Mechanics needed to make it faithful (after runnable):
 
@@ -121,7 +152,8 @@ Mechanics needed to make it faithful (after runnable):
    `blocked_by_mission`.
 6. A UK S4 terminal policy pack (or a shared UK pack) so the finale no longer
    borrows `uk_s3_vote_or_end`.
-7. Sources for the unknown and unsourced parameters above.
+7. Sources for the unknown and unsourced parameters above, and a modelled
+   secret mission that ends the Secret Traitor's power.
 
 ## uk_celebrity_s2: The Celebrity Traitors UK Series 2
 
@@ -372,14 +404,14 @@ Mechanics needed to make it faithful (after runnable):
 The next engine packet can group the runnable blockers by mechanic. Done in
 P4a: non-four fire entry (3, 5) and the charity beneficiary. Done in P4b:
 night-one recruit picks the murder and the dagger second tie (`ie_s2`). Done
-in P4c: the recruitment duel (`uk_celebrity_s2`). The P4c duel path (the
+in P4c: the recruitment duel (`uk_celebrity_s2`). Done in P4d: the Secret
+Traitor plus shortlist murder (`uk_s4`). The P4c duel path (the
 Traitors choose between two candidates, recruit one and murder the other) is
 a starting point for the accomplice trial.
 
 | Mechanic | Seasons blocked |
 | --- | --- |
 | Recruitment that also murders (accomplice trial) | `us_s5_new_blood` |
-| Secret Traitor plus shortlist murder | `uk_s4` |
 | Traitor banishment bonus | `us_s5_new_blood` |
 | Pardon | `us_s5_new_blood` |
 | Reveal cut-off at the last pre-endgame banishment | `us_s5_new_blood` |

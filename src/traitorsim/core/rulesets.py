@@ -697,6 +697,29 @@ class ActiveRuleset:
         return recruitment["enabled"] is True and "duel" in recruitment["modes"]
 
     @property
+    def secret_traitor_enabled(self) -> bool:
+        """True when ``twists.enabled`` includes ``secret_traitor`` (UK S4).
+
+        Profile validation ties it to ``murder.mode: shortlist`` and
+        ``murder.pool: shortlist_only``: the shortlist runs only while the
+        Secret Traitor's power is active, then murder reverts to conclave.
+        """
+        return "secret_traitor" in self.mechanics["twists"]["enabled"]
+
+    @property
+    def round_table_reveal_stops_at_final(self) -> bool:
+        """The final Round Table (and the fire) never reveal roles.
+
+        Only for roster-entry seasons: the final Round Table is the one whose
+        banishment brings the living roster to ``finale.entry_count``. uk_s3
+        keeps its frozen Seer-gated behaviour.
+        """
+        return self.finale_entry_by_roster and (
+            self.mechanics["banishment"]["role_reveal_stops_at"]
+            == "final_round_table_and_fire"
+        )
+
+    @property
     def finale_entry_by_roster(self) -> bool:
         """True when the fire starts once the living roster reaches entry_count.
 

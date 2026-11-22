@@ -2,7 +2,7 @@
   "schema_version": 2,
   "identity": {
     "id": "uk_s4",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "territory": "UK",
     "series": 4,
     "edition": "civilian",
@@ -346,6 +346,48 @@
       "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
       "confidence": "fan-wiki",
       "note": "Fiona Hughes, red cloak, knew the other Traitors, audience-blind; power ended after a secret mission, then she joined the conclave"
+    },
+    {
+      "claim": "twists.enabled:secret_traitor_selection",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "inferred",
+      "note": "YAML names Fiona Hughes but not how she was chosen. Engine: the director names one living starting Traitor before night one (designate_secret_traitor), else a recorded SHA-256 draw among the starting Traitors."
+    },
+    {
+      "claim": "twists.enabled:secret_traitor_power_end",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "inferred",
+      "note": "YAML: power ended when the regulars completed a secret mission. The mission is not modelled: a director-scheduled day (schedule_secret_traitor_power_end) stands in for it. The power also ends if she or every regular Traitor is eliminated. Unscheduled, it lasts the whole game."
+    },
+    {
+      "claim": "twists.enabled:secret_traitor_knowledge",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "inferred",
+      "note": "YAML: she knew the others; they and viewers did not know her. Engine: while active she is left out of every regular Traitor, Faithful, public and audience view and the GM opening; once the power ends she appears in the Traitor team and audience views like any Traitor. No public announcement."
+    },
+    {
+      "claim": "murder.mode:shortlist_size",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "inferred",
+      "note": "YAML: three names. Engine: three distinct living Faithfuls (fewer if fewer remain); never a Traitor (YAML lists this as unknown), never a dead player."
+    },
+    {
+      "claim": "murder.mode:shortlist_invalid_fallback",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "inferred",
+      "note": "A missing or illegal nomination falls back to highest social influence, then player ID."
+    },
+    {
+      "claim": "murder.mode:shortlist_pick",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "inferred",
+      "note": "The regular Traitors see only the shortlist IDs, not its author, and pick by the conclave rule (most proposals, then social influence, then player ID). She does not vote on the pick."
+    },
+    {
+      "claim": "murder.mode:shortlist_shield",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "inferred",
+      "note": "A Shield on the pick blocks that murder with no substitute (shield.failed_murder is itself unknown here)."
     }
   ],
   "omitted": [

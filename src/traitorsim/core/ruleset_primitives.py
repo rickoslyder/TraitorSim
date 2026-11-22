@@ -175,7 +175,6 @@ def _enum(supported: Iterable[Scalar], unsupported: Iterable[Scalar] = (), d: st
 
 
 _NOT_EXECUTABLE_TWISTS = (
-    "secret_traitor",
     "fake_start",
     "intruder",
     "role_choice",
@@ -326,8 +325,8 @@ _PRIMITIVE_LIST = (
         "murder",
         {
             "mode": _enum(
-                ("conclave",),
-                ("plain_sight", "face_to_face", "death_match", "shortlist", "blocked"),
+                ("conclave", "shortlist"),
+                ("plain_sight", "face_to_face", "death_match", "blocked"),
             ),
             "variants": ListParam(
                 _enum(
@@ -349,7 +348,7 @@ _PRIMITIVE_LIST = (
                 )
             ),
             "reveal_delay": _enum(("breakfast",), ("end_of_mission", "end_of_wake", "immediate")),
-            "pool": _enum(("alive_faithful",), ("shortlist_only",)),
+            "pool": _enum(("alive_faithful", "shortlist_only"), ()),
             "traitors_know_teammates": _enum((True,), (False,)),
         },
     ),
@@ -429,7 +428,7 @@ _PRIMITIVE_LIST = (
     ),
     Primitive(
         "twists",
-        {"enabled": ListParam(_enum((), _NOT_EXECUTABLE_TWISTS))},
+        {"enabled": ListParam(_enum(("secret_traitor",), _NOT_EXECUTABLE_TWISTS))},
     ),
 )
 

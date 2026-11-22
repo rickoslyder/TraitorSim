@@ -36,12 +36,8 @@ EXPECTED = {
         "roster": (22, 4),
         "currency": "GBP",
         "ceiling": 120000,
-        "reasons": [
-            "unsupported value 'shortlist' for mechanics.murder.mode" + _SUFFIX,
-            "unsupported value 'shortlist_only' for mechanics.murder.pool" + _SUFFIX,
-            "unsupported value 'secret_traitor' for mechanics.twists.enabled[0]" + _SUFFIX,
-        ],
-        "unsupported_gaps": {"murder.mode", "murder.pool", "twists.enabled"},
+        "reasons": [],  # P4d: the Secret Traitor and shortlist murder run
+        "unsupported_gaps": set(),
         "omitted": {
             "dagger.source:traitors_gift",
             "twists.enabled:questioning",

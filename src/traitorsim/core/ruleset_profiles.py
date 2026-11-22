@@ -184,6 +184,20 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
         "early_traitor_depletion.sole_traitor must match recruitment ultimatum availability",
     )
 
+    # UK S4: ``shortlist`` / ``shortlist_only`` is the Secret Traitor's
+    # per-phase murder mode (conclave again once her power ends), so the three
+    # values only execute together, and she needs at least one regular Traitor.
+    murder = mechanics["murder"]
+    secret_traitor = "secret_traitor" in mechanics["twists"]["enabled"]
+    _require(
+        (murder["mode"] == "shortlist") == (murder["pool"] == "shortlist_only") == secret_traitor,
+        "murder.mode shortlist, murder.pool shortlist_only and twists secret_traitor go together",
+    )
+    _require(
+        not secret_traitor or traitors >= 2,
+        "secret_traitor needs at least two starting Traitors",
+    )
+
     finale = mechanics["finale"]
     _require(finale["entry_count"] <= size, "finale.entry_count cannot exceed roster.size")
     _require(finale["terminal_at"] < finale["entry_count"], "finale.terminal_at must be below entry_count")

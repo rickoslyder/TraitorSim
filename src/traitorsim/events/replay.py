@@ -933,6 +933,14 @@ def capture_knowledge_snapshot(game_state: Any) -> dict:
         "seer_knowledge_by_holder": seer,
         "shields": shields,
     }
+    # UK S4 Secret Traitor: living Traitors hidden from the other Traitors and
+    # the audience. Present only while one is active, so other games' snapshots
+    # are unchanged.
+    concealed = sorted(getattr(game_state, "concealed_traitor_ids", []) or [])
+    if concealed:
+        if not set(concealed) <= set(living_traitors):
+            raise ReplayValidationError("Concealed Traitor must be a living Traitor")
+        snapshot["concealed_traitor_ids"] = concealed
     _bounded(snapshot, MAX_PAYLOAD_BYTES, "Knowledge snapshot")
     return json.loads(canonical_json(snapshot))
 
@@ -1007,7 +1015,9 @@ def validate_knowledge(value: Any) -> dict:
         "seer_knowledge_by_holder",
         "shields",
     }
-    if set(value) != required or not isinstance(value["roster"], list):
+    if set(value) not in (required, required | {"concealed_traitor_ids"}) or not isinstance(
+        value["roster"], list
+    ):
         raise ReplayIntegrityError("Malformed replay knowledge snapshot")
     ids = set()
     for player in value["roster"]:
@@ -1044,6 +1054,16 @@ def validate_knowledge(value: Any) -> dict:
         )
     ):
         raise ReplayIntegrityError("Malformed replay role knowledge")
+    if "concealed_traitor_ids" in value:
+        concealed = value["concealed_traitor_ids"]
+        if (
+            not isinstance(concealed, list)
+            or not concealed
+            or concealed != sorted(set(concealed))
+            or not set(concealed) <= set(team)
+            or len(concealed) >= len(team)
+        ):
+            raise ReplayIntegrityError("Malformed replay role knowledge")
     seer = value["seer_knowledge_by_holder"]
     if not isinstance(seer, dict) or set(seer) - ids:
         raise ReplayIntegrityError("Malformed replay private knowledge")
@@ -1261,19 +1281,24 @@ def _project_knowledge(
         raise ReplayValidationError("Viewer is not an authoritative living Traitor")
 
     reveal_ids = set(snapshot["public_role_reveal_ids"])
+    # The active Secret Traitor knows the whole team; nobody else (regular
+    # Traitors, Faithfuls, public, audience) learns her until her power ends.
+    concealed = set(snapshot.get("concealed_traitor_ids", []))
+    team = list(snapshot["living_traitor_team"])
+    visible_team = team if viewer_id in concealed else [pid for pid in team if pid not in concealed]
     roster = []
     for item in snapshot["roster"]:
         role = None
         if (
             item["id"] in reveal_ids
-            or mode == "audience"
+            or (mode == "audience" and item["id"] not in concealed)
             or (mode == "contestant" and item["id"] == viewer_id)
         ):
             role = item["role"]
         if (
             mode in {"contestant", "traitor_team"}
-            and viewer_id in snapshot["living_traitor_team"]
-            and item["id"] in snapshot["living_traitor_team"]
+            and viewer_id in team
+            and item["id"] in visible_team
         ):
             role = item["role"]
         roster.append(
@@ -1297,15 +1322,15 @@ def _project_knowledge(
         reveals = snapshot["seer_knowledge_by_holder"].get(viewer_id, [])
         if reveals:
             result["seer_knowledge"] = copy.deepcopy(reveals)
-        if viewer_id in snapshot["living_traitor_team"]:
-            result["living_traitor_team"] = list(snapshot["living_traitor_team"])
+        if viewer_id in team:
+            result["living_traitor_team"] = list(visible_team)
     elif mode == "traitor_team":
-        result["living_traitor_team"] = list(snapshot["living_traitor_team"])
+        result["living_traitor_team"] = list(visible_team)
         reveals = snapshot["seer_knowledge_by_holder"].get(viewer_id, [])
         if reveals:
             result["seer_knowledge"] = copy.deepcopy(reveals)
     elif mode == "audience":
-        result["living_traitor_team"] = list(snapshot["living_traitor_team"])
+        result["living_traitor_team"] = [pid for pid in team if pid not in concealed]
         result["seer_knowledge_by_holder"] = copy.deepcopy(
             snapshot["seer_knowledge_by_holder"]
         )

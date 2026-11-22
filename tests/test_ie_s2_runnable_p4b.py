@@ -203,11 +203,7 @@ def test_other_profiles_reasons_are_unchanged() -> None:
     expected = {
         "uk_s3": [],
         "uk_celebrity_s2": [],  # P4c: the duel runs
-        "uk_s4": [
-            "unsupported value 'shortlist' for mechanics.murder.mode" + suffix,
-            "unsupported value 'shortlist_only' for mechanics.murder.pool" + suffix,
-            "unsupported value 'secret_traitor' for mechanics.twists.enabled[0]" + suffix,
-        ],
+        "uk_s4": [],  # P4d: the Secret Traitor runs
         "us_s5_new_blood": [
             "unsupported value 'traitor_banish_bonus' for mechanics.prize.adjustments[0]" + suffix,
             "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + suffix,

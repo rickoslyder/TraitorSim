@@ -78,14 +78,14 @@ def test_list_rulesets_reports_bundled_profiles_only_by_default() -> None:
         "status": "runnable",
         "reasons": [],
     }
-    # P4b: ie_s2 runs; P4c: uk_celebrity_s2 runs (both approximate). The
-    # other two seasons stay refused.
-    for entry in listed[0:2]:
+    # P4b: ie_s2 runs; P4c: uk_celebrity_s2 runs; P4d: uk_s4 runs (all
+    # approximate). Only us_s5_new_blood stays refused.
+    for entry in listed[:4]:
         assert entry["status"] == "runnable" and entry["reasons"] == []
         assert entry["fidelity"] == "approximate"
-    for entry in listed[3:]:
-        assert entry["status"] == "unrunnable"
-        assert entry["reasons"] and all("unsupported value" in r for r in entry["reasons"])
+    entry = listed[4]
+    assert entry["id"] == "us_s5_new_blood" and entry["status"] == "unrunnable"
+    assert entry["reasons"] and all("unsupported value" in r for r in entry["reasons"])
 
 
 def test_list_rulesets_includes_search_paths_and_skips_invalid(tmp_path: Path) -> None:

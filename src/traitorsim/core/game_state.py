@@ -699,6 +699,15 @@ class GameState:
     publicly_revealed_role_ids: set[str] = field(default_factory=set)
     # Host-ground-truth evidence. This is deliberately not a public projection.
     murder_decision_history: List[Dict[str, Any]] = field(default_factory=list)
+    # UK S4 Secret Traitor (host-only authority). While ``secret_traitor_active``
+    # the Traitor ``secret_traitor_id`` knows the regular Traitors, they do not
+    # know her, and the audience view is blind to her. The power ends at the
+    # director-scheduled ``secret_traitor_power_end_day`` night (or when she or
+    # every regular Traitor is gone); she then joins the conclave.
+    secret_traitor_id: Optional[str] = None
+    secret_traitor_active: bool = False
+    secret_traitor_power_end_day: Optional[int] = None
+    secret_traitor_record: Optional[Dict[str, Any]] = None
     # Complete per-grant history. Compatibility fields are synchronized mirrors
     # only and never confer protection.
     shield_grants: List[ShieldGrant] = field(default_factory=list)
@@ -767,6 +776,31 @@ class GameState:
     def alive_traitors(self) -> List[Player]:
         """Get alive Traitor players."""
         return [p for p in self.alive_players if p.role == Role.TRAITOR]
+
+    @property
+    def concealed_traitor_ids(self) -> List[str]:
+        """Living Traitors hidden from the other Traitors and the audience.
+
+        Only the active, living Secret Traitor; empty in every other game.
+        """
+        if not self.secret_traitor_active or self.secret_traitor_id is None:
+            return []
+        player = self.get_player(self.secret_traitor_id)
+        if player is None or not player.alive or player.role is not Role.TRAITOR:
+            return []
+        if not any(other.id != player.id for other in self.alive_traitors):
+            return []  # nobody left to hide her from inside the team
+        return [player.id]
+
+    def visible_traitor_teammates_for(self, viewer: Player) -> List[Player]:
+        """Living Traitor teammates this Traitor viewer is allowed to know."""
+        concealed = set(self.concealed_traitor_ids)
+        return [
+            player
+            for player in sorted(self.alive_traitors, key=lambda player: player.id)
+            if player.id != viewer.id
+            and (viewer.id in concealed or player.id not in concealed)
+        ]
 
     def check_win_condition(self) -> Optional[Role]:
         """
@@ -1247,11 +1281,13 @@ class GameState:
         if visible_shields:
             knowledge["shield_grants"] = visible_shields
         if viewer.alive and viewer.role == Role.TRAITOR:
+            # A regular Traitor never learns the active Secret Traitor.
             knowledge["living_traitor_teammates"] = [
                 {"id": player.id, "name": player.name}
-                for player in sorted(self.alive_traitors, key=lambda player: player.id)
-                if player.id != viewer.id
+                for player in self.visible_traitor_teammates_for(viewer)
             ]
+            if viewer.id in self.concealed_traitor_ids:
+                knowledge["secret_traitor"] = {"active": True}
         if viewer.id in self.seer_private_knowledge:
             knowledge["seer_reveals"] = [
                 dict(reveal) for reveal in self.seer_private_knowledge[viewer.id]
@@ -1503,6 +1539,7 @@ class GameState:
             "roundtable_statement_history": self.roundtable_statement_history,
             "vote_explanation_history": self.vote_explanation_history,
             "murder_decision_history": self.murder_decision_history,
+            "secret_traitor": self.secret_traitor_record,
             "shield_grants": [
                 grant.to_dict()
                 for grant in sorted(self.shield_grants, key=self._shield_sort_key)

@@ -153,11 +153,6 @@ SHRUNK_REASONS = {
         "mechanics.banishment.role_reveal_stops_at" + _SUFFIX,
         "unsupported value 'pardon' for mechanics.banishment.override" + _SUFFIX,
     ],
-    "uk_s4": [
-        "unsupported value 'shortlist' for mechanics.murder.mode" + _SUFFIX,
-        "unsupported value 'shortlist_only' for mechanics.murder.pool" + _SUFFIX,
-        "unsupported value 'secret_traitor' for mechanics.twists.enabled[0]" + _SUFFIX,
-    ],
 }
 
 
