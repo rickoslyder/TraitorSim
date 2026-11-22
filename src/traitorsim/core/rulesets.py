@@ -27,6 +27,7 @@ from .phase_graph import (
 )
 from .ruleset_profiles import (
     ProfileError,
+    UnrunnableProfileError,
     adapt_uk_s3_v1,
     compute_fidelity,
     validate_profile,
@@ -80,6 +81,17 @@ _REQUIRED_SECTIONS = (
 
 class RulesetError(ValueError):
     """Raised when a ruleset cannot be resolved or is invalid."""
+
+
+class UnrunnableRulesetError(RulesetError):
+    """A well-formed ruleset that needs mechanics the engine cannot execute.
+
+    ``reasons`` holds every ``unsupported value ...`` message.
+    """
+
+    def __init__(self, message: str, reasons: Sequence[str]) -> None:
+        super().__init__(message)
+        self.reasons = tuple(reasons)
 
 
 def _freeze(value: Any) -> Any:
@@ -177,6 +189,8 @@ def validate_ruleset(contract: object) -> None:
     if type(version) is int and version == 2:
         try:
             validate_profile(contract)
+        except UnrunnableProfileError as error:
+            raise UnrunnableRulesetError(str(error), error.reasons) from error
         except ProfileError as error:
             raise RulesetError(str(error)) from error
         return
@@ -501,6 +515,15 @@ _RULESET_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 def _read_ruleset_json(
     ruleset_id: object, search_paths: Sequence[str | Path] = ()
 ) -> dict:
+    data = _read_unvalidated_json(ruleset_id, search_paths)
+    validate_ruleset(data)
+    return data
+
+
+def _read_unvalidated_json(
+    ruleset_id: object, search_paths: Sequence[str | Path] = ()
+) -> dict:
+    """Read one ruleset file and check its declared id; no rule validation."""
     if not isinstance(ruleset_id, str) or not _RULESET_ID_RE.match(ruleset_id):
         raise RulesetError(f"Unknown ruleset: {ruleset_id!r}")
     package_root = (__package__ or "traitorsim.core").rsplit(".", 1)[0]
@@ -515,7 +538,8 @@ def _read_ruleset_json(
             data = json.loads(resource.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as error:
             raise RulesetError(f"Unable to read {ruleset_id} ruleset") from error
-        validate_ruleset(data)
+        if not isinstance(data, dict):
+            raise RulesetError("Malformed schema: ruleset root must be an object")
         declared = (data.get("identity") or {}).get("id")
         if declared != ruleset_id:
             raise RulesetError(
@@ -701,12 +725,14 @@ def _ruleset_ids_in(directory: Any) -> list[str]:
 def list_rulesets(
     *, search_paths: Sequence[str | Path] = ()
 ) -> list[dict[str, Any]]:
-    """Discover loadable rulesets: bundled profiles first, then ``search_paths``.
+    """Discover rulesets: bundled profiles first, then ``search_paths``.
 
-    Each entry is ``{id, title, territory, series, edition, fidelity}`` where
-    ``fidelity`` is the computed label. Every listed profile has been fully
-    validated; invalid files are skipped (they would fail closed at load).
-    Bundled ids win over search-path files with the same id.
+    Each entry is ``{id, title, territory, series, edition, fidelity, status,
+    reasons}``. ``fidelity`` is the computed label. ``status`` is ``runnable``
+    (fully validated; ``reasons`` is empty) or ``unrunnable`` (well-formed but
+    needs mechanics the engine cannot execute; ``reasons`` lists every
+    ``unsupported value ...`` message, and loading it fails closed). Malformed
+    files are skipped. Bundled ids win over search-path files with the same id.
     """
     package_root = (__package__ or "traitorsim.core").rsplit(".", 1)[0]
     ids = set(_ruleset_ids_in(resources.files(f"{package_root}.rulesets")))
@@ -716,9 +742,17 @@ def list_rulesets(
     for ruleset_id in sorted(ids):
         try:
             active = resolve_ruleset(ruleset_id, search_paths=search_paths)
+        except UnrunnableRulesetError as error:
+            profile = _read_unvalidated_json(ruleset_id, search_paths)
+            identity = profile["identity"]
+            fidelity_label = compute_fidelity(profile)["label"]
+            status, reasons = "unrunnable", list(error.reasons)
         except RulesetError:
             continue
-        identity = active.identity
+        else:
+            identity = active.identity
+            fidelity_label = active.fidelity_label
+            status, reasons = "runnable", []
         listed.append(
             {
                 "id": identity["id"],
@@ -726,7 +760,9 @@ def list_rulesets(
                 "territory": identity["territory"],
                 "series": identity["series"],
                 "edition": identity["edition"],
-                "fidelity": active.fidelity_label,
+                "fidelity": fidelity_label,
+                "status": status,
+                "reasons": reasons,
             }
         )
     return listed

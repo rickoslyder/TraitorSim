@@ -54,14 +54,18 @@ class EnumParam:
     def is_unsupported(self, value: object) -> bool:
         return any(_same(value, candidate) for candidate in self.unsupported)
 
-    def check(self, value: object, path: str) -> None:
+    def check(self, value: object, path: str, unsupported: Optional[list] = None) -> None:
         if self.is_supported(value):
             return
         if self.is_unsupported(value):
-            raise PrimitiveError(
+            message = (
                 f"unsupported value {value!r} for {path}: registered vocabulary "
                 "that the engine cannot execute"
             )
+            if unsupported is not None:
+                unsupported.append(message)
+                return
+            raise PrimitiveError(message)
         raise PrimitiveError(f"unknown value {value!r} for {path}")
 
     def supported_text(self) -> str:
@@ -79,7 +83,7 @@ class IntParam:
     maximum: Optional[int] = None
     description: str = ""
 
-    def check(self, value: object, path: str) -> None:
+    def check(self, value: object, path: str, unsupported: Optional[list] = None) -> None:
         if not isinstance(value, int) or isinstance(value, bool):
             raise PrimitiveError(f"{path} must be an integer")
         if value < self.minimum or (self.maximum is not None and value > self.maximum):
@@ -102,7 +106,7 @@ class NumberParam:
     minimum: float = 0
     description: str = ""
 
-    def check(self, value: object, path: str) -> None:
+    def check(self, value: object, path: str, unsupported: Optional[list] = None) -> None:
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             raise PrimitiveError(f"{path} must be numeric")
         if value != value or value in (float("inf"), float("-inf")):
@@ -124,12 +128,12 @@ class ListParam:
     element: EnumParam
     description: str = ""
 
-    def check(self, value: object, path: str) -> None:
+    def check(self, value: object, path: str, unsupported: Optional[list] = None) -> None:
         if not isinstance(value, (list, tuple)):
             raise PrimitiveError(f"{path} must be an array")
         seen: list = []
         for index, item in enumerate(value):
-            self.element.check(item, f"{path}[{index}]")
+            self.element.check(item, f"{path}[{index}]", unsupported)
             if any(_same(item, other) for other in seen):
                 raise PrimitiveError(f"{path} contains duplicate value {item!r}")
             seen.append(item)
@@ -151,7 +155,7 @@ class Primitive:
     optional: Tuple[str, ...] = ()
     description: str = ""
 
-    def validate(self, section: object, path: str) -> None:
+    def validate(self, section: object, path: str, unsupported: Optional[list] = None) -> None:
         if not isinstance(section, Mapping):
             raise PrimitiveError(f"{path} must be an object")
         unknown = sorted(set(section) - set(self.params))
@@ -163,7 +167,7 @@ class Primitive:
         if missing:
             raise PrimitiveError(f"{path} is missing required parameters: {missing}")
         for name, value in section.items():
-            self.params[name].check(value, f"{path}.{name}")
+            self.params[name].check(value, f"{path}.{name}", unsupported)
 
 
 def _enum(supported: Iterable[Scalar], unsupported: Iterable[Scalar] = (), d: str = "") -> EnumParam:
@@ -335,6 +339,7 @@ _PRIMITIVE_LIST = (
                         "death_parade",
                         "cursed_object",
                         "condemnation",
+                        "family_tree_cage",
                     ),
                 )
             ),
@@ -427,8 +432,16 @@ PRIMITIVES: Mapping[str, Primitive] = MappingProxyType({p.name: p for p in _PRIM
 REQUIRED_PRIMITIVES: Tuple[str, ...] = tuple(p.name for p in _PRIMITIVE_LIST)
 
 
-def validate_mechanics(mechanics: object, path: str = "mechanics") -> None:
-    """Fail closed unless every primitive section matches the registry."""
+def validate_mechanics(
+    mechanics: object, path: str = "mechanics", unsupported: Optional[list] = None
+) -> None:
+    """Fail closed unless every primitive section matches the registry.
+
+    With ``unsupported`` (a list), registered-but-unexecutable values are
+    appended to it instead of raising, so a caller can report every reason a
+    well-formed profile is unrunnable. Unknown values and structural errors
+    always raise.
+    """
     if not isinstance(mechanics, Mapping):
         raise PrimitiveError(f"{path} must be an object")
     unknown = sorted(set(mechanics) - set(PRIMITIVES))
@@ -438,7 +451,21 @@ def validate_mechanics(mechanics: object, path: str = "mechanics") -> None:
     if missing:
         raise PrimitiveError(f"{path} is missing primitives: {missing}")
     for name in REQUIRED_PRIMITIVES:
-        PRIMITIVES[name].validate(mechanics[name], f"{path}.{name}")
+        PRIMITIVES[name].validate(mechanics[name], f"{path}.{name}", unsupported)
+
+
+def unsupported_reasons(path: str, value: object) -> list:
+    """``unsupported value ...`` messages for one ``primitive.param`` value.
+
+    Empty when the value is supported. Raises ``PrimitiveError`` for an
+    unregistered parameter or a value outside the vocabulary.
+    """
+    primitive, _, param = path.partition(".")
+    if primitive not in PRIMITIVES or param not in PRIMITIVES[primitive].params:
+        raise PrimitiveError(f"unregistered parameter {path!r}")
+    reasons: list = []
+    PRIMITIVES[primitive].params[param].check(value, f"mechanics.{path}", reasons)
+    return reasons
 
 
 def registry_rows() -> Tuple[Tuple[str, str, str], ...]:

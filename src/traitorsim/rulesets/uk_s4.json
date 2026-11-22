@@ -1,0 +1,386 @@
+{
+  "schema_version": 2,
+  "identity": {
+    "id": "uk_s4",
+    "version": "1.0.0",
+    "territory": "UK",
+    "series": 4,
+    "edition": "civilian",
+    "title": "The Traitors UK Series 4"
+  },
+  "mechanics": {
+    "roster": {
+      "size": 22,
+      "initial_traitors": 4,
+      "late_arrivals": "none",
+      "traitor_count_disclosed": false
+    },
+    "prize": {
+      "currency": "GBP",
+      "minimum": 0,
+      "ceiling": 120000,
+      "beneficiary": "personal",
+      "adjustments": []
+    },
+    "shield": {
+      "enabled": true,
+      "source": "mission",
+      "protects": "murder_only",
+      "duration": "designated_murder_cycle",
+      "visibility": "per_grant",
+      "transferable": false,
+      "failed_murder": "no_elimination",
+      "max_holders": 22,
+      "special": "none"
+    },
+    "dagger": {
+      "enabled": false
+    },
+    "seer": {
+      "enabled": false
+    },
+    "recruitment": {
+      "enabled": true,
+      "trigger": "director_triggered",
+      "modes": [
+        "standard_offer",
+        "sole_traitor_ultimatum"
+      ],
+      "standard_refusal": "remains_faithful_no_murder",
+      "standard_replaces_murder": true,
+      "ultimatum_refusal": "immediate_murder",
+      "ultimatum_accept_night": "pair_may_murder_another_immediately",
+      "role_transition": "on_acceptance",
+      "recruit_meets_traitors": "immediately"
+    },
+    "murder": {
+      "mode": "shortlist",
+      "variants": [],
+      "reveal_delay": "breakfast",
+      "pool": "shortlist_only",
+      "traitors_know_teammates": true
+    },
+    "banishment": {
+      "vote": "private_then_sequential_reveal",
+      "tie_first": "runoff_tied_only",
+      "tie_second": "random_among_tied",
+      "role_reveal": "revealed_until_stop_point",
+      "role_reveal_stops_at": "final_round_table_and_fire",
+      "override": "none"
+    },
+    "early_traitor_depletion": {
+      "sole_traitor": "director_ultimatum_available",
+      "all_traitors_gone": "continue_without_murder",
+      "majority_autowin": false
+    },
+    "finale": {
+      "entry_count": 4,
+      "entry_murder": false,
+      "mechanism": "vote_to_end",
+      "end_vote": "unanimous",
+      "continue_aggregation": "any_banish_again",
+      "terminal_at": 2,
+      "banish_vote": "private_then_sequential_reveal",
+      "role_reveal": false,
+      "prize_split": "traitors_split_equally_else_faithful_split_equally",
+      "dilemma": "none",
+      "terminal_policy_pack": "uk_s3_vote_or_end"
+    },
+    "lifecycle": {
+      "phase_graph_policy": "uk_s3_lifecycle",
+      "day_1_round_table": false
+    },
+    "missions": {
+      "shared_prize_building": true,
+      "role_conditioned_sabotage": false
+    },
+    "twists": {
+      "enabled": [
+        "secret_traitor"
+      ]
+    }
+  },
+  "provenance": [
+    {
+      "claim": "identity.series",
+      "value": 4,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "uk-s04.yaml: BBC One series 4, aired 2026-01-01 to 2026-01-23"
+    },
+    {
+      "claim": "roster.size",
+      "value": 22,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "22 contestants"
+    },
+    {
+      "claim": "roster.initial_traitors",
+      "value": 4,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "three regular Traitors (Hugo Lodge, Rachel Duffy, Stephen Libby) plus Fiona Hughes as Secret Traitor"
+    },
+    {
+      "claim": "roster.late_arrivals",
+      "value": "none",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "no recruit or intruder tag in the series table"
+    },
+    {
+      "claim": "prize.currency",
+      "value": "GBP",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 01:11:39 'You have each got £47,875.'"
+    },
+    {
+      "claim": "prize.ceiling",
+      "value": 120000,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "out of £120,000; £95,750 won"
+    },
+    {
+      "claim": "prize.beneficiary",
+      "value": "personal",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 00:59:57 'that money will be split equally amongst you'"
+    },
+    {
+      "claim": "shield.enabled",
+      "value": true,
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "shield is immunity from murder"
+    },
+    {
+      "claim": "shield.protects",
+      "value": "murder_only",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "immunity from murder, not banishment"
+    },
+    {
+      "claim": "shield.duration",
+      "value": "designated_murder_cycle",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "inferred",
+      "note": "YAML next_murder: BBC describes immunity from being murdered, not a multi-night shield"
+    },
+    {
+      "claim": "shield.visibility",
+      "value": "per_grant",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "YAML optional_or_mission_public: holder may not disclose; some missions make the winner obvious"
+    },
+    {
+      "claim": "shield.failed_murder",
+      "value": "no_elimination",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "unknown",
+      "note": "BBC page does not say a shield hit cancels the night; engine default retained, not imported from US/AU"
+    },
+    {
+      "claim": "seer.enabled",
+      "value": false,
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "unknown",
+      "note": "YAML: Seer not in the series 4 unique-twists list; series 3 Seer not assumed"
+    },
+    {
+      "claim": "recruitment.enabled",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "unknown",
+      "note": "YAML records only that no recruitment appears in the series 4 table; availability not verified, engine default retained"
+    },
+    {
+      "claim": "murder.mode",
+      "value": "shortlist",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "fan-wiki",
+      "note": "while the Secret Traitor twist lasted, she wrote a three-name shortlist and the regular Traitors picked one; conclave afterwards"
+    },
+    {
+      "claim": "murder.pool",
+      "value": "shortlist_only",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "fan-wiki",
+      "note": "Secret Traitor shortlist of three"
+    },
+    {
+      "claim": "banishment.vote",
+      "value": "private_then_sequential_reveal",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "most votes banishes; votes revealed in turn"
+    },
+    {
+      "claim": "banishment.tie_first",
+      "value": "runoff_tied_only",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "run-off between those tied with the highest tallies"
+    },
+    {
+      "claim": "banishment.tie_second",
+      "value": "random_among_tied",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "fan-wiki",
+      "note": "draw method not stated"
+    },
+    {
+      "claim": "banishment.role_reveal",
+      "value": "revealed_until_stop_point",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "banished player reveals whether Traitor or Faithful"
+    },
+    {
+      "claim": "banishment.role_reveal_stops_at",
+      "value": "final_round_table_and_fire",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 00:41:37 'banished players will no longer reveal their true identities as they leave' (final Round Table onward)"
+    },
+    {
+      "claim": "early_traitor_depletion.all_traitors_gone",
+      "value": "continue_without_murder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "inferred",
+      "note": "YAML game_continues_to_fire (inferred); immediate stop not stated"
+    },
+    {
+      "claim": "early_traitor_depletion.majority_autowin",
+      "value": false,
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "win decided at the end, not on Traitor majority"
+    },
+    {
+      "claim": "finale.entry_count",
+      "value": 4,
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 01:00:46 'all four of you will vote a player out'; fire entry Rachel, Stephen, Jack, Faraaz"
+    },
+    {
+      "claim": "finale.mechanism",
+      "value": "vote_to_end",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 01:00:46 'This game only ends when you choose or when there are two players remaining.'"
+    },
+    {
+      "claim": "finale.end_vote",
+      "value": "unanimous",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 01:00:46 'If just one of you chooses banish again, all four of you will vote a player out.'"
+    },
+    {
+      "claim": "finale.end_vote",
+      "value": "unanimous",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "they must agree unanimously to end the game"
+    },
+    {
+      "claim": "finale.continue_aggregation",
+      "value": "any_banish_again",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 01:00:46 'If just one of you chooses banish again ...'"
+    },
+    {
+      "claim": "finale.terminal_at",
+      "value": 2,
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 01:00:46 '... or when there are two players remaining'; 01:08:02 'the game automatically ends after this' at three"
+    },
+    {
+      "claim": "finale.role_reveal",
+      "value": false,
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 00:41:37 no identity reveal from the final Round Table onward"
+    },
+    {
+      "claim": "finale.prize_split",
+      "value": "traitors_split_equally_else_faithful_split_equally",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; 00:41:23 and 00:59:57 Faithful split equally, any Traitor takes it all; 01:11:39 two Traitors each got £47,875 of £95,750"
+    },
+    {
+      "claim": "finale.dilemma",
+      "value": "none",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "official",
+      "note": "BBC One broadcast S4E12 'The Final' (iPlayer WEB-DL, BBC subtitle track); evidence/traitorsim/uk-s04-finale/README.md; no share/steal or other dilemma offered anywhere in the episode"
+    },
+    {
+      "claim": "finale.terminal_policy_pack",
+      "value": "uk_s3_vote_or_end",
+      "source_url": "https://www.bbc.co.uk/iplayer/episode/m002q8sh/the-traitors-series-4-12-the-final",
+      "confidence": "inferred",
+      "note": "project terminal policy pack; its four-to-two vote-or-end layout matches the broadcast rules"
+    },
+    {
+      "claim": "lifecycle.phase_graph_policy",
+      "value": "uk_s3_lifecycle",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "inferred",
+      "note": "project phase graph"
+    },
+    {
+      "claim": "twists.enabled",
+      "value": [
+        "secret_traitor"
+      ],
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "fan-wiki",
+      "note": "Fiona Hughes, red cloak, knew the other Traitors, audience-blind; power ended after a secret mission, then she joined the conclave"
+    }
+  ],
+  "omitted": [
+    {
+      "mechanic": "dagger.source:traitors_gift",
+      "source_url": "https://thetraitors.fandom.com/wiki/Dagger",
+      "confidence": "fan-wiki",
+      "note": "after episode 9 there was no murder; Rachel and Stephen gave Faithful James Baker the dagger; vote counted double at the episode 10 round table"
+    },
+    {
+      "mechanic": "twists.enabled:questioning",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "fan-wiki",
+      "note": "three players each asked two written questions; Traitors need not answer truthfully; in lieu of a murder"
+    },
+    {
+      "mechanic": "murder.variants:family_tree_cage",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "fan-wiki",
+      "note": "nine marked on the family tree, mission saves five, rest caged, caged Traitors miss the conclave, one murdered face to face"
+    },
+    {
+      "mechanic": "murder.variants:blocked_by_mission",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "fan-wiki",
+      "note": "episode 11: all at Fyrish Monument in 45 minutes with enough golden rocks blocks the murder"
+    },
+    {
+      "mechanic": "twists.enabled:secret_relationship_mechanic",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
+      "confidence": "fan-wiki",
+      "note": "mother-daughter and dating couple plus unaware acquaintances (unique_twists list)"
+    }
+  ],
+  "fidelity_policy": {
+    "accept_fan_wiki": true
+  }
+}

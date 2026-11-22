@@ -61,16 +61,20 @@ def _state(count: int, traitors: int = 1) -> GameState:
 
 def test_list_rulesets_reports_bundled_profiles_only_by_default() -> None:
     listed = list_rulesets()
-    assert listed == [
-        {
-            "id": "uk_s3",
-            "title": "The Traitors UK Series 3",
-            "territory": "UK",
-            "series": 3,
-            "edition": "civilian",
-            "fidelity": "approximate",
-        }
-    ]
+    assert [entry["id"] for entry in listed] == ["uk_celebrity_s2", "uk_s3", "uk_s4"]
+    assert listed[1] == {
+        "id": "uk_s3",
+        "title": "The Traitors UK Series 3",
+        "territory": "UK",
+        "series": 3,
+        "edition": "civilian",
+        "fidelity": "approximate",
+        "status": "runnable",
+        "reasons": [],
+    }
+    for entry in (listed[0], listed[2]):
+        assert entry["status"] == "unrunnable"
+        assert entry["reasons"] and all("unsupported value" in r for r in entry["reasons"])
 
 
 def test_list_rulesets_includes_search_paths_and_skips_invalid(tmp_path: Path) -> None:
@@ -81,8 +85,20 @@ def test_list_rulesets_includes_search_paths_and_skips_invalid(tmp_path: Path) -
     bad["mechanics"]["dagger"] = {"enabled": True}
     (tmp_path / "broken_alt.json").write_text(json.dumps(bad), encoding="utf-8")
     (tmp_path / "not-an-id.json").write_text("{}", encoding="utf-8")
-    ids = [entry["id"] for entry in list_rulesets(search_paths=[tmp_path])]
-    assert ids == ["minimal_alt", "uk_s3"]
+    malformed = json.loads(json.dumps(alt))
+    malformed["identity"]["id"] = "malformed_alt"
+    malformed["mechanics"]["finale"]["end_vote"] = "plurality"
+    (tmp_path / "malformed_alt.json").write_text(json.dumps(malformed), encoding="utf-8")
+    listed = {entry["id"]: entry for entry in list_rulesets(search_paths=[tmp_path])}
+    assert sorted(listed) == ["broken_alt", "minimal_alt", "uk_celebrity_s2", "uk_s3", "uk_s4"]
+    # Well-formed but needs an unexecutable mechanic: listed, never runnable.
+    assert listed["broken_alt"]["status"] == "unrunnable"
+    assert listed["broken_alt"]["reasons"] == [
+        "unsupported value True for mechanics.dagger.enabled: registered "
+        "vocabulary that the engine cannot execute"
+    ]
+    with pytest.raises(RulesetError, match="unsupported value True"):
+        resolve_ruleset("broken_alt", search_paths=[tmp_path])
     entry = list_rulesets(search_paths=[FIXTURES])[0]
     assert entry == {
         "id": "minimal_alt",
@@ -91,6 +107,8 @@ def test_list_rulesets_includes_search_paths_and_skips_invalid(tmp_path: Path) -
         "series": 1,
         "edition": "civilian",
         "fidelity": "approximate",
+        "status": "runnable",
+        "reasons": [],
     }
 
 

@@ -1,0 +1,449 @@
+{
+  "schema_version": 2,
+  "identity": {
+    "id": "uk_celebrity_s2",
+    "version": "1.0.0",
+    "territory": "UK",
+    "series": 2,
+    "edition": "celebrity",
+    "title": "The Celebrity Traitors UK Series 2"
+  },
+  "mechanics": {
+    "roster": {
+      "size": 21,
+      "initial_traitors": 2,
+      "late_arrivals": "none",
+      "traitor_count_disclosed": false
+    },
+    "prize": {
+      "currency": "GBP",
+      "minimum": 0,
+      "ceiling": 100000,
+      "beneficiary": "charity",
+      "adjustments": []
+    },
+    "shield": {
+      "enabled": true,
+      "source": "mission",
+      "protects": "murder_only",
+      "duration": "designated_murder_cycle",
+      "visibility": "per_grant",
+      "transferable": false,
+      "failed_murder": "no_elimination",
+      "max_holders": 21,
+      "special": "none"
+    },
+    "dagger": {
+      "enabled": false
+    },
+    "seer": {
+      "enabled": false
+    },
+    "recruitment": {
+      "enabled": true,
+      "trigger": "director_triggered",
+      "modes": [
+        "standard_offer",
+        "sole_traitor_ultimatum",
+        "duel"
+      ],
+      "standard_refusal": "remains_faithful_no_murder",
+      "standard_replaces_murder": true,
+      "ultimatum_refusal": "immediate_murder",
+      "ultimatum_accept_night": "pair_may_murder_another_immediately",
+      "role_transition": "on_acceptance",
+      "recruit_meets_traitors": "immediately"
+    },
+    "murder": {
+      "mode": "conclave",
+      "variants": [],
+      "reveal_delay": "breakfast",
+      "pool": "alive_faithful",
+      "traitors_know_teammates": true
+    },
+    "banishment": {
+      "vote": "private_then_sequential_reveal",
+      "tie_first": "runoff_tied_only",
+      "tie_second": "random_among_tied",
+      "role_reveal": "revealed_until_stop_point",
+      "role_reveal_stops_at": "final_round_table_and_fire",
+      "override": "none"
+    },
+    "early_traitor_depletion": {
+      "sole_traitor": "director_ultimatum_available",
+      "all_traitors_gone": "continue_without_murder",
+      "majority_autowin": false
+    },
+    "finale": {
+      "entry_count": 5,
+      "entry_murder": false,
+      "mechanism": "vote_to_end",
+      "end_vote": "unanimous",
+      "continue_aggregation": "any_banish_again",
+      "terminal_at": 2,
+      "banish_vote": "private_then_sequential_reveal",
+      "role_reveal": false,
+      "prize_split": "traitors_split_equally_else_faithful_split_equally",
+      "dilemma": "none",
+      "terminal_policy_pack": "uk_s3_vote_or_end"
+    },
+    "lifecycle": {
+      "phase_graph_policy": "uk_s3_lifecycle",
+      "day_1_round_table": false
+    },
+    "missions": {
+      "shared_prize_building": true,
+      "role_conditioned_sabotage": false
+    },
+    "twists": {
+      "enabled": []
+    }
+  },
+  "provenance": [
+    {
+      "claim": "identity.series",
+      "value": 2,
+      "source_url": "https://www.bbc.co.uk/mediacentre/2026/the-celebrity-traitors-series-2-contestants",
+      "confidence": "official",
+      "note": "BBC One celebrity spin-off series 2, aired 2026-10-01 to 2026-10-30; not civilian UK series 5"
+    },
+    {
+      "claim": "roster.size",
+      "value": 21,
+      "source_url": "https://www.bbc.co.uk/mediacentre/2026/the-celebrity-traitors-series-2-contestants",
+      "confidence": "official",
+      "note": "'twenty-one famous faces head to The Traitors castle'"
+    },
+    {
+      "claim": "roster.initial_traitors",
+      "value": 2,
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "Maya Jama and Richard E. Grant; James (ep 2), Hannah (ep 3) and Kenny (ep 5) were recruited"
+    },
+    {
+      "claim": "roster.late_arrivals",
+      "value": "none",
+      "source_url": "https://www.bbc.co.uk/mediacentre/2026/the-celebrity-traitors-series-2-contestants",
+      "confidence": "official",
+      "note": "BBC named the full 21; no mid-season entrant"
+    },
+    {
+      "claim": "prize.currency",
+      "value": "GBP",
+      "source_url": "https://www.bbc.co.uk/mediacentre/2026/the-celebrity-traitors-series-2-contestants",
+      "confidence": "official",
+      "note": "'a cash prize of up to £100,000'"
+    },
+    {
+      "claim": "prize.ceiling",
+      "value": 100000,
+      "source_url": "https://www.bbc.co.uk/mediacentre/2026/the-celebrity-traitors-series-2-contestants",
+      "confidence": "official",
+      "note": "'up to £100,000 for a charity of their choice'; £83,000 won"
+    },
+    {
+      "claim": "prize.beneficiary",
+      "value": "charity",
+      "source_url": "https://www.bbc.co.uk/mediacentre/2026/the-celebrity-traitors-series-2-contestants",
+      "confidence": "official",
+      "note": "prize is for a charity of the winner's choice, not personal cash"
+    },
+    {
+      "claim": "shield.enabled",
+      "value": true,
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "celebrity format page points at the BBC page: shield is immunity from murder"
+    },
+    {
+      "claim": "shield.source",
+      "value": "mission",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "shields appear as mission outcomes; no Armoury draw documented"
+    },
+    {
+      "claim": "shield.protects",
+      "value": "murder_only",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "immunity from murder, not banishment"
+    },
+    {
+      "claim": "shield.duration",
+      "value": "designated_murder_cycle",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "inferred",
+      "note": "YAML next_murder_only: BBC baseline is immunity from that night's murder"
+    },
+    {
+      "claim": "shield.visibility",
+      "value": "per_grant",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "YAML optional_or_mission_public: holder may not disclose; some missions make winners obvious"
+    },
+    {
+      "claim": "shield.failed_murder",
+      "value": "no_elimination",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "unknown",
+      "note": "not verified for this series; engine default retained"
+    },
+    {
+      "claim": "seer.enabled",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "unknown",
+      "note": "celebrity format page does not mention a Seer; UK S3 Seer not assumed"
+    },
+    {
+      "claim": "recruitment.enabled",
+      "value": true,
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "if a Traitor is banished before the end game, Traitors may recruit a Faithful who agrees"
+    },
+    {
+      "claim": "recruitment.trigger",
+      "value": "director_triggered",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "inferred",
+      "note": "YAML seduce_after_traitor_banished: offers followed Richard's and Hannah's banishments; the engine schedules offers by director directive"
+    },
+    {
+      "claim": "recruitment.modes",
+      "value": [
+        "standard_offer",
+        "sole_traitor_ultimatum",
+        "duel"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "unknown",
+      "note": "duel (night one, two plead, James recruited, Amol murdered) and seduce are fan-wiki; the sole-Traitor ultimatum is not documented and is the engine default"
+    },
+    {
+      "claim": "recruitment.standard_refusal",
+      "value": "remains_faithful_no_murder",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "unknown",
+      "note": "YAML unknown_for_seduce: no refusal happened this series"
+    },
+    {
+      "claim": "recruitment.standard_replaces_murder",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "elimination grid marks Hannah's and Kenny's nights as Seduce, not an additional murder"
+    },
+    {
+      "claim": "early_traitor_depletion.sole_traitor",
+      "value": "director_ultimatum_available",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "unknown",
+      "note": "YAML: no sole-Traitor ultimatum documented"
+    },
+    {
+      "claim": "murder.mode",
+      "value": "conclave",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "most evenings Traitors choose one Faithful to murder"
+    },
+    {
+      "claim": "murder.reveal_delay",
+      "value": "breakfast",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "the group learns who at breakfast via absence"
+    },
+    {
+      "claim": "murder.pool",
+      "value": "alive_faithful",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "Traitors choose one Faithful"
+    },
+    {
+      "claim": "banishment.vote",
+      "value": "private_then_sequential_reveal",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "most votes banishes; votes revealed one by one"
+    },
+    {
+      "claim": "banishment.tie_first",
+      "value": "runoff_tied_only",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "YAML revote_tied_players_do_not_vote: tied players do not vote and others may only vote for those who tied"
+    },
+    {
+      "claim": "banishment.tie_second",
+      "value": "random_among_tied",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "format footnote; draw method unknown"
+    },
+    {
+      "claim": "banishment.role_reveal",
+      "value": "revealed_until_stop_point",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "YAML yes_midgame: the banished person reveals their identity before leaving"
+    },
+    {
+      "claim": "banishment.role_reveal_stops_at",
+      "value": "final_round_table_and_fire",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "unknown",
+      "note": "YAML unknown_for_finale: series 2 pages do not say whether fire banishments revealed roles; series 1 not copied"
+    },
+    {
+      "claim": "early_traitor_depletion.all_traitors_gone",
+      "value": "continue_without_murder",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "unknown",
+      "note": "official: remaining Faithfuls win if no Traitor remains at the end; immediate stop versus playing out to the fire not stated"
+    },
+    {
+      "claim": "early_traitor_depletion.majority_autowin",
+      "value": false,
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "win is evaluated at the end, not when Traitors outnumber Faithfuls"
+    },
+    {
+      "claim": "finale.entry_count",
+      "value": 5,
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "episode 10 endgame table starts with five after Maya's round-table banishment; format design is 'usually four'"
+    },
+    {
+      "claim": "finale.mechanism",
+      "value": "vote_to_end",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "unanimous end, or two players left, stops the game"
+    },
+    {
+      "claim": "finale.end_vote",
+      "value": "unanimous",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "YAML unanimous_end_game"
+    },
+    {
+      "claim": "finale.continue_aggregation",
+      "value": "any_banish_again",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "any vote to continue triggers another banishment; not re-verified on this series' tape"
+    },
+    {
+      "claim": "finale.terminal_at",
+      "value": 2,
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "game ends when only two remain; this series ended at three by unanimous End"
+    },
+    {
+      "claim": "finale.role_reveal",
+      "value": false,
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "unknown",
+      "note": "YAML unknowns: finale_banishment_role_reveal"
+    },
+    {
+      "claim": "finale.prize_split",
+      "value": "traitors_split_equally_else_faithful_split_equally",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "official",
+      "note": "YAML traitor_steal: if any Traitors remain at the end, the remaining Traitor(s) take it all"
+    },
+    {
+      "claim": "finale.prize_split",
+      "value": "traitors_split_equally_else_faithful_split_equally",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "fan-wiki",
+      "note": "all-Faithful remaining split the fund; Traitors share it for their charities"
+    },
+    {
+      "claim": "finale.dilemma",
+      "value": "none",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "unknown",
+      "note": "YAML not_documented: no Share/Steal dilemma in the celebrity format page"
+    },
+    {
+      "claim": "finale.terminal_policy_pack",
+      "value": "uk_s3_vote_or_end",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors",
+      "confidence": "inferred",
+      "note": "project terminal policy pack; no admitted pack has a five-player fire"
+    },
+    {
+      "claim": "lifecycle.phase_graph_policy",
+      "value": "uk_s3_lifecycle",
+      "source_url": "https://www.bbc.co.uk/programmes/articles/2xRtJpWRbKcwPdXs7bZnxxH/the-traitors-how-the-show-works",
+      "confidence": "inferred",
+      "note": "project phase graph"
+    },
+    {
+      "claim": "missions.shared_prize_building",
+      "value": true,
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "group missions add fixed amounts; episode 1 banked £15,000 of £15,000"
+    }
+  ],
+  "omitted": [
+    {
+      "mechanic": "dagger.source:traitors_gift",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "episode 8: James and Maya granted Kenny the dagger, vote counts twice at the next round table; Fandom: players first left three eligible names"
+    },
+    {
+      "mechanic": "shield.source:traitors_gift",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "Traitors gave Ross a shield; his teammate Romesh was also shielded"
+    },
+    {
+      "mechanic": "shield.source:trustworthy_assigns_two",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "Julie, nominated most trustworthy, assigned two shields (herself and Joe)"
+    },
+    {
+      "mechanic": "shield.special:sacrifice_banks_money",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "Myha'la and Sharon sacrificed shields in mission 3 to bank money"
+    },
+    {
+      "mechanic": "murder.mode:plain_sight",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "perfume yawn: Ross yawned and was murdered"
+    },
+    {
+      "mechanic": "murder.mode:face_to_face",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "crypt hide-and-seek: four shortlisted, one crypt can be locked, one murdered face to face"
+    },
+    {
+      "mechanic": "murder.variants:death_parade",
+      "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Celebrity_Series_2",
+      "confidence": "fan-wiki",
+      "note": "players caught by the Death Parade (episode 5) imprisoned until the round table and could not defend themselves"
+    }
+  ],
+  "fidelity_policy": {
+    "accept_fan_wiki": true
+  }
+}

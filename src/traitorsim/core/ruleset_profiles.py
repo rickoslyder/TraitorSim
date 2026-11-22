@@ -21,7 +21,12 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping
 
-from .ruleset_primitives import PRIMITIVES, PrimitiveError, validate_mechanics
+from .ruleset_primitives import (
+    PRIMITIVES,
+    PrimitiveError,
+    unsupported_reasons,
+    validate_mechanics,
+)
 from .terminal_policies import (
     RoleRevealMode,
     TerminalFamily,
@@ -42,6 +47,19 @@ _IDENTITY_KEYS = {"id", "version", "territory", "series", "edition", "title"}
 
 class ProfileError(ValueError):
     """Raised when a schema-v2 profile is malformed or not executable."""
+
+
+class UnrunnableProfileError(ProfileError):
+    """A well-formed profile that uses registered but unexecutable values.
+
+    ``reasons`` lists every ``unsupported value ...`` message, in registry
+    order. Identity, provenance, omitted and fidelity policy have all been
+    validated; only the engine's missing mechanics stop it from loading.
+    """
+
+    def __init__(self, reasons: List[str]) -> None:
+        self.reasons = tuple(reasons)
+        super().__init__("profile is unrunnable: " + "; ".join(self.reasons))
 
 
 def _require(condition: bool, message: str) -> None:
@@ -197,7 +215,14 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
 
 
 def validate_profile(profile: object) -> None:
-    """Generic schema-v2 validation; fail closed on any unexecutable value."""
+    """Generic schema-v2 validation; fail closed on any unexecutable value.
+
+    Structural errors and unknown values raise ``ProfileError`` at once. A
+    profile whose only problems are registered-but-unsupported values is fully
+    validated otherwise and then raises ``UnrunnableProfileError`` with every
+    reason. Cross-field checks and profile assertions assume executable values,
+    so they run only when nothing is unsupported.
+    """
     _require(isinstance(profile, Mapping), "profile root must be an object")
     assert isinstance(profile, Mapping)
     _require(
@@ -209,14 +234,16 @@ def validate_profile(profile: object) -> None:
     missing = (_V2_KEYS - {"omitted"}) - set(profile)
     _require(not missing, f"profile is missing {sorted(missing)}")
     _validate_identity(profile["identity"])
+    blockers: List[str] = []
     try:
-        validate_mechanics(profile["mechanics"])
+        validate_mechanics(profile["mechanics"], unsupported=blockers)
     except PrimitiveError as error:
         raise ProfileError(str(error)) from error
-    _validate_cross_fields(profile["mechanics"])
-    assertion = PROFILE_ASSERTIONS.get(profile["identity"]["id"])
-    if assertion is not None:
-        assertion(profile)
+    if not blockers:
+        _validate_cross_fields(profile["mechanics"])
+        assertion = PROFILE_ASSERTIONS.get(profile["identity"]["id"])
+        if assertion is not None:
+            assertion(profile)
     _validate_provenance(profile["provenance"], profile["mechanics"])
     _validate_omitted(profile.get("omitted", []))
     policy = profile["fidelity_policy"]
@@ -226,6 +253,8 @@ def validate_profile(profile: object) -> None:
         and isinstance(policy["accept_fan_wiki"], bool),
         "fidelity_policy must be {accept_fan_wiki: bool}",
     )
+    if blockers:
+        raise UnrunnableProfileError(blockers)
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +276,8 @@ def executed_parameters(mechanics: Mapping[str, Any]) -> List[str]:
 def compute_fidelity(profile: Mapping[str, Any]) -> Dict[str, Any]:
     """Return ``{"label": faithful|approximate, "gaps": [...], "rules": [...]}``.
 
+    A parameter whose value the engine cannot execute (an unrunnable profile)
+    is always a gap (``unsupported by engine``), never a rule.
     A parameter counts as a sourced *rule* only via official/press claims, or
     fan-wiki claims when the profile's ``fidelity_policy.accept_fan_wiki`` is
     true. ``inferred`` and ``unknown`` claims are never rules; they are gaps.
@@ -261,6 +292,11 @@ def compute_fidelity(profile: Mapping[str, Any]) -> Dict[str, Any]:
     gaps: List[Dict[str, str]] = []
     rules: List[str] = []
     for path in executed_parameters(profile["mechanics"]):
+        _, value = _param_value(profile["mechanics"], path)
+        if unsupported_reasons(path, value):
+            # Sourced or not, the engine cannot execute it: never a rule.
+            gaps.append({"parameter": path, "reason": "unsupported by engine"})
+            continue
         levels = by_claim.get(path)
         if not levels:
             gaps.append({"parameter": path, "reason": "unsourced"})
