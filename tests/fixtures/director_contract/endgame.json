@@ -1,0 +1,18 @@
+{
+ "schema_version":"director.contract.v1","label":"synthetic conformance","session_id":"s","possible_players":["a","b","c"],"endgame_rule":"unanimous_or_two",
+ "events":[
+  {"event_id":"e1","session_id":"s","sequence":1,"kind":"join","payload":{"player_id":"a","name":"A"}},
+  {"event_id":"e2","session_id":"s","sequence":2,"kind":"join","payload":{"player_id":"b","name":"B"}},
+  {"event_id":"e3","session_id":"s","sequence":3,"kind":"join","payload":{"player_id":"c","name":"C"}},
+  {"event_id":"e4","session_id":"s","sequence":4,"kind":"role","payload":{"player_id":"a","role":"faithful"}},
+  {"event_id":"e5","session_id":"s","sequence":5,"kind":"role","payload":{"player_id":"b","role":"faithful"}},
+  {"event_id":"e6","session_id":"s","sequence":6,"kind":"role","payload":{"player_id":"c","role":"traitor"}},
+  {"event_id":"e7","session_id":"s","sequence":7,"kind":"endgame_round","payload":{"choices":[{"player_id":"a","choice":"endgame"},{"player_id":"b","choice":"endgame"},{"player_id":"c","choice":"banish_again"}]}},
+  {"event_id":"e8","session_id":"s","sequence":8,"kind":"endgame_resolution","payload":{"round_id":"e7","outcome":"banish_again"}},
+  {"event_id":"e9","session_id":"s","sequence":9,"kind":"banishment","payload":{"player_id":"c"}},
+  {"event_id":"e10","session_id":"s","sequence":10,"kind":"endgame_resolution","payload":{"outcome":"end"}},
+  {"event_id":"e11","session_id":"s","sequence":11,"kind":"terminal","payload":{"resolution_id":"e10","winner":"faithful","survivors":["a","b"]}},
+  {"event_id":"e12","session_id":"s","sequence":12,"kind":"disclosure","payload":{"fact_id":"e11","audience":{"kind":"public"}}},
+  {"event_id":"e13","session_id":"s","sequence":13,"kind":"disclosure","payload":{"fact_id":"e6","audience":{"kind":"public"}}}
+ ]
+}
