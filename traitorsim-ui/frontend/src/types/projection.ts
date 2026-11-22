@@ -27,7 +27,17 @@ export interface WorldProjection {
   players: PlayerProjection[];
   prize_pot: number;
   alive_count: number;
+  /** Additive: active ruleset profile id (e.g. `uk_s3`). Absent/null on older sources. */
+  ruleset_id?: string | null;
+  /** Additive: human-readable ruleset title. */
+  ruleset_title?: string | null;
+  /** Additive: prize currency of the active ruleset (ISO code, e.g. `GBP`). */
+  ruleset_currency?: string | null;
+  /** Additive: computed ruleset fidelity label (see docs/rulesets.md). */
+  ruleset_fidelity?: RulesetFidelity | null;
 }
+
+export type RulesetFidelity = 'faithful' | 'approximate';
 
 export const UE_PROJECTION_URL =
   'https://traitorsim.rbnk.uk/api/sessions/{session_id}/projection/world';

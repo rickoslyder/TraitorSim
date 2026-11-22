@@ -10,15 +10,49 @@ Code:
 - `src/traitorsim/core/ruleset_profiles.py`: schema-v2 validation, fidelity,
   per-profile assertions, and the uk_s3 v1-to-v2 adapter.
 - `src/traitorsim/core/rulesets.py`: `load_ruleset`, `load_profile`,
-  `to_profile`, `ruleset_fidelity`, `validate_ruleset`.
+  `to_profile`, `ruleset_fidelity`, `validate_ruleset`, `resolve_ruleset`
+  (returns the frozen `ActiveRuleset`), `list_rulesets`.
 - `src/traitorsim/rulesets/*.json`: shipped profiles (only `uk_s3` today).
 - `tests/fixtures/rulesets/minimal_alt.json`: test-only profile, not shipped.
 
-Status (packet P1a): the loader, registry, fidelity and config selection are
-in place. `GameConfig.from_ruleset(id)` derives the roster from the selected
-profile. The engine still reads `load_ruleset("uk_s3")` at its internal call
-sites; threading the config-selected ruleset through the engine, plus
-`list_rulesets()` and the world projection fields, is packet P1b.
+Status: the loader, registry, fidelity, config selection and engine
+selection are in place (packets P1a + P1b). Only `uk_s3` ships.
+
+## Engine selection (one frozen ruleset per game)
+
+- `GameConfig.ruleset_id` selects the profile. `None` (legacy direct
+  constructors) means the default `uk_s3`. `GameConfig.from_ruleset(id)` sets
+  the id and derives the roster. `ruleset_search_paths` adds non-bundled
+  directories (tests only); bundled ids always win.
+- `GameEngineAsync.__init__` calls `resolve_ruleset(config.ruleset_id)` once,
+  before the Game Master, voice emitter or any agent backend is created, and
+  stores the result as `engine.ruleset` (an immutable `ActiveRuleset`). Unknown
+  ids, unsupported values, or a config roster that contradicts the selected
+  profile fail closed with `RulesetError` there.
+- Every mechanic the engine used to read from `load_ruleset("uk_s3")` now comes
+  from `engine.ruleset`: the lifecycle cursor identity, the Shield holder cap
+  (`shield.max_holders`), Seer availability (`seer.enabled`), the tie-draw
+  evidence identity, and the finale roster bounds and terminal pack
+  (`finale.entry_count`, `finale.terminal_at`, `finale.terminal_policy_pack`).
+  For `uk_s3` these are the same values as the v1 contract. A test asserts
+  they are equal.
+- The lifecycle cursor is bound to the selected ruleset id and version.
+  Restoring a cursor bound to a different ruleset is rejected (`ruleset
+  mismatch`). The phase-graph policy stays pinned to `uk_s3_lifecycle`, the
+  only graph the engine executes.
+
+## Discovery and projection
+
+`list_rulesets(search_paths=())` returns the profiles that load, sorted by id:
+`[{id, title, territory, series, edition, fidelity}]`, where `fidelity` is the
+computed label. Files that fail validation are left out because they would
+fail closed at load anyway.
+
+The public world projection (`/api/sessions/{id}/projection/world`) carries
+four additive fields from `ActiveRuleset.projection_fields()`: `ruleset_id`,
+`ruleset_title`, `ruleset_currency` and `ruleset_fidelity` (the label only;
+the gap list is not exposed). See `API-CONTRACT.md` and
+`traitorsim-ui/frontend/src/types/projection.ts`.
 
 ## Formats
 
@@ -225,5 +259,6 @@ civilian series 3, 22 players and 3 Traitors, GBP, a 120000 ceiling and the
    mechanics you are not modelling in `omitted`.
 5. Add season invariants to `PROFILE_ASSERTIONS` if the profile should pin
    them.
-6. Add tests: it loads, its fidelity label and gaps are what you expect, and
-   `GameConfig.from_ruleset("<id>")` derives the roster.
+6. Add tests: it loads, its fidelity label and gaps are what you expect,
+   `GameConfig.from_ruleset("<id>")` derives the roster, and it appears in
+   `list_rulesets()`.

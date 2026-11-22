@@ -40,14 +40,14 @@ from ..core.game_state import (
 )
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
-from ..core.rulesets import load_ruleset
+from ..core.rulesets import ActiveRuleset, RulesetError, resolve_ruleset
 from ..core.phase_graph import (
     CursorStatus,
     PhaseGraphError,
     PhaseNode,
     advance_cursor,
     cursor_from_mapping,
-    initial_cursor_from_ruleset,
+    initial_cursor,
 )
 from ..core.terminal_policies import (
     LayoutId,
@@ -102,6 +102,10 @@ class GameEngineAsync:
                 and config.enable_event_log is set, one is created at game start
         """
         self.config = config or GameConfig()
+        # One resolved, frozen ruleset per game, selected by the config
+        # (default uk_s3). Resolved before any provider/agent initialization so
+        # an unexecutable profile fails closed here.
+        self.ruleset = self._resolve_config_ruleset(self.config)
         self.game_state = GameState()
         self.event_bus = event_bus
         self.director_recorder = director_recorder
@@ -162,13 +166,51 @@ class GameEngineAsync:
                 knowledge=capture_knowledge_snapshot(self.game_state),
             )
             capture_event(self, event)
-            self.event_bus.write_snapshot(
-                build_projection_from_state(self.game_state, self.event_bus.session_id)
-            )
+            self.event_bus.write_snapshot(self._world_projection())
             self.event_bus.write_host_snapshot(self.game_state)
         except Exception as e:
             capture_failed(self)
             self.logger.warning(f"Event log emission failed ({event_type}): {e}")
+
+    @staticmethod
+    def _resolve_config_ruleset(config: GameConfig) -> ActiveRuleset:
+        """Resolve the config-selected ruleset; fail closed on any mismatch."""
+        active = resolve_ruleset(
+            config.ruleset_id,
+            search_paths=tuple(getattr(config, "ruleset_search_paths", ()) or ()),
+        )
+        if config.ruleset_id is not None:
+            roster = active.mechanics["roster"]
+            if (config.total_players, config.num_traitors) != (
+                roster["size"],
+                roster["initial_traitors"],
+            ):
+                raise RulesetError(
+                    f"config roster {config.total_players}/{config.num_traitors} "
+                    f"does not match {active.ruleset_id} roster "
+                    f"{roster['size']}/{roster['initial_traitors']}"
+                )
+        return active
+
+    def _active_ruleset(self) -> ActiveRuleset:
+        """The game's resolved ruleset (resolved lazily for ``__new__`` engines)."""
+        active = getattr(self, "ruleset", None)
+        if not isinstance(active, ActiveRuleset):
+            config = getattr(self, "config", None)
+            active = (
+                self._resolve_config_ruleset(config)
+                if config is not None
+                else resolve_ruleset(None)
+            )
+            self.ruleset = active
+        return active
+
+    def _world_projection(self):
+        return build_projection_from_state(
+            self.game_state,
+            self.event_bus.session_id,
+            ruleset=self._active_ruleset().projection_fields(),
+        )
 
     def _emit_session_started(self) -> None:
         """Shared bootstrap emission, after initial assignment/start announcement."""
@@ -390,9 +432,12 @@ class GameEngineAsync:
 
         # Resume path: authoritative state already carries a validated cursor.
         if self.game_state.phase_cursor is not None:
+            identity = self._active_ruleset().cursor_identity
             restored = self.game_state.restore_phase_cursor(
                 self.game_state.phase_cursor,
                 max_days=self.config.max_days,
+                expected_ruleset_id=identity["ruleset_id"],
+                expected_ruleset_version=identity["ruleset_version"],
             )
             self.game_state.day = restored["day"]
             self._lifecycle_bootstrapped = True
@@ -432,8 +477,7 @@ class GameEngineAsync:
         # SESSION_STARTED is emitted exactly once per fresh bootstrap.
         self._emit_session_started()
 
-        ruleset = load_ruleset("uk_s3")
-        cursor = initial_cursor_from_ruleset(ruleset)
+        cursor = initial_cursor(**self._active_ruleset().cursor_identity)
         self.game_state.phase_cursor = cursor.to_dict()
         self.game_state.day = cursor.day
 
@@ -445,7 +489,13 @@ class GameEngineAsync:
         raw = self.game_state.phase_cursor
         if raw is None:
             raise PhaseGraphError("lifecycle cursor is missing")
-        return cursor_from_mapping(raw, max_days=self.config.max_days)
+        identity = self._active_ruleset().cursor_identity
+        return cursor_from_mapping(
+            raw,
+            max_days=self.config.max_days,
+            expected_ruleset_id=identity["ruleset_id"],
+            expected_ruleset_version=identity["ruleset_version"],
+        )
 
     def _store_cursor(self, cursor) -> None:
         self.game_state.phase_cursor = cursor.to_dict()
@@ -714,9 +764,7 @@ class GameEngineAsync:
             )
             if after != before:
                 capture_event(self, event)
-            self.event_bus.write_snapshot(
-                build_projection_from_state(self.game_state, self.event_bus.session_id)
-            )
+            self.event_bus.write_snapshot(self._world_projection())
             self.event_bus.write_host_snapshot(self.game_state)
             return True
         except Exception as exc:
@@ -770,7 +818,7 @@ class GameEngineAsync:
         # Missions explicitly request zero, one, or many grants. The engine only
         # validates/applies that boundary; it does not invent an acquisition rule.
         shield_requests = self._normalize_mission_shield_requests(result)
-        shield_maximum = load_ruleset("uk_s3")["shields"]["holders"]["maximum"]
+        shield_maximum = self._active_ruleset().shield_max_holders
         self._validate_mission_shield_requests(shield_requests, shield_maximum)
         self.game_state.apply_shield_grants(
             shield_requests,
@@ -858,7 +906,7 @@ class GameEngineAsync:
 
     def schedule_seer_directive(self, *, day: int) -> SeerDirective:
         """Strict host/director boundary for the one relevant mission."""
-        ruleset_enabled = load_ruleset("uk_s3")["seer"]["enabled"] is True
+        ruleset_enabled = self._active_ruleset().seer_enabled
         return self.game_state.schedule_seer_directive(
             day=day, enabled=self.config.enable_seer and ruleset_enabled
         )
@@ -2320,7 +2368,7 @@ class GameEngineAsync:
         still_tied_ids: List[str],
     ) -> Dict[str, Any]:
         """Resolve a true second deadlock with reproducible SHA-256 evidence."""
-        identity = load_ruleset("uk_s3")["identity"]
+        identity = self._active_ruleset().identity
         candidates = sorted(still_tied_ids)
         canonical = {
             "ruleset_id": identity["id"],
@@ -2646,7 +2694,7 @@ class GameEngineAsync:
 
     def _ensure_finale_ended_published(self) -> Role:
         finale = self.game_state.finale
-        finale_contract = load_ruleset("uk_s3")["finale"]
+        finale_contract = self._active_ruleset().finale_contract
         minimum_roster = finale_contract["minimum_roster"]
         target_roster = finale_contract["target_roster"]
         winner = self._validate_ended_finale_resume(
@@ -3343,7 +3391,7 @@ class GameEngineAsync:
         """Consume B6a (or resume ACTIVE) and resolve the UK S3 finale."""
         state = self.game_state
         transition = state.no_murder_final_transition
-        finale_contract = load_ruleset("uk_s3")["finale"]
+        finale_contract = self._active_ruleset().finale_contract
         terminal_pack = self._require_uk_s3_terminal_policy_pack(finale_contract)
         tie_policy = terminal_pack.tie
         assert tie_policy is not None

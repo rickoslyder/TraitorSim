@@ -194,8 +194,12 @@ class GameConfig:
     # ===========================================
     max_days: int = 20  # Typical season is 10-12 days
 
-    # Legacy and synthetic direct constructors intentionally leave this unset.
+    # Legacy and synthetic direct constructors intentionally leave this unset;
+    # the engine then runs the default ``uk_s3`` ruleset.
     ruleset_id: Optional[str] = None
+    # Extra directories for non-bundled (e.g. test fixture) profiles. Bundled
+    # profiles always win over these.
+    ruleset_search_paths: Tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Validate the explicit director plan without inferring one."""
@@ -240,5 +244,6 @@ class GameConfig:
             total_players=contract_players,
             num_traitors=contract_traitors,
             ruleset_id=contract["identity"]["id"],
+            ruleset_search_paths=tuple(str(path) for path in ruleset_search_paths),
             **settings,
         )

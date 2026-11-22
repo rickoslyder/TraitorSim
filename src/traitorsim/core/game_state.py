@@ -1430,7 +1430,12 @@ class GameState:
         }
 
     def restore_phase_cursor(
-        self, cursor_data: object, *, max_days: Optional[int] = None
+        self,
+        cursor_data: object,
+        *,
+        max_days: Optional[int] = None,
+        expected_ruleset_id: Optional[str] = None,
+        expected_ruleset_version: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Strictly validate and install a phase-graph cursor dict.
 
@@ -1438,11 +1443,23 @@ class GameState:
         an authoritative in-memory state; this only restores the lifecycle
         resumption boundary. When ``max_days`` is provided, READY cursors whose
         day exceeds that bound are rejected unless they are exactly the
-        graph-produced MAX_DAYS_UNRESOLVED boundary for that bound.
+        graph-produced MAX_DAYS_UNRESOLVED boundary for that bound. The
+        cursor must be bound to the expected ruleset identity (default
+        ``uk_s3``); engines pass their game-selected ruleset.
         """
-        from .phase_graph import cursor_from_mapping
+        from .phase_graph import (
+            UK_S3_RULESET_ID,
+            UK_S3_RULESET_VERSION,
+            cursor_from_mapping,
+        )
 
-        cursor = cursor_from_mapping(cursor_data, max_days=max_days)
+        cursor = cursor_from_mapping(
+            cursor_data,
+            max_days=max_days,
+            expected_ruleset_id=expected_ruleset_id or UK_S3_RULESET_ID,
+            expected_ruleset_version=expected_ruleset_version
+            or UK_S3_RULESET_VERSION,
+        )
         payload = cursor.to_dict()
         self.phase_cursor = payload
         self.day = cursor.day
@@ -1454,8 +1471,20 @@ class GameState:
             return None
         from .phase_graph import cursor_from_mapping
 
+        # The installed cursor was bound to its ruleset when restored/stored;
+        # export re-validates structure against that same bound identity.
+        raw = self.phase_cursor
+        ruleset_id = raw.get("ruleset_id") if isinstance(raw, dict) else None
+        ruleset_version = raw.get("ruleset_version") if isinstance(raw, dict) else None
+        if not isinstance(ruleset_id, str) or not isinstance(ruleset_version, str):
+            # Fail closed through the strict validator's own error path.
+            return cursor_from_mapping(raw).to_dict()
         # to_dict() rebuilds nested lists so callers cannot alias authoritative state.
-        return cursor_from_mapping(self.phase_cursor).to_dict()
+        return cursor_from_mapping(
+            raw,
+            expected_ruleset_id=ruleset_id,
+            expected_ruleset_version=ruleset_version,
+        ).to_dict()
 
     def restore_lifecycle_authority(
         self,

@@ -148,7 +148,11 @@ def initial_cursor(
         status=CursorStatus.READY.value,
         pre_cursor_resolved=PRE_CURSOR_RESOLVED,
     )
-    validate_cursor(cursor.to_dict())
+    validate_cursor(
+        cursor.to_dict(),
+        expected_ruleset_id=ruleset_id,
+        expected_ruleset_version=ruleset_version,
+    )
     return cursor
 
 
@@ -395,14 +399,39 @@ def validate_cursor(
 
 
 def cursor_from_mapping(
-    data: object, *, max_days: Optional[int] = None
+    data: object,
+    *,
+    max_days: Optional[int] = None,
+    expected_ruleset_id: str = UK_S3_RULESET_ID,
+    expected_ruleset_version: str = UK_S3_RULESET_VERSION,
 ) -> PhaseCursor:
-    return validate_cursor(data, max_days=max_days)
+    """Strict restore bound to the expected (game-selected) ruleset identity."""
+    return validate_cursor(
+        data,
+        max_days=max_days,
+        expected_ruleset_id=expected_ruleset_id,
+        expected_ruleset_version=expected_ruleset_version,
+    )
+
+
+def _revalidate(cursor: PhaseCursor, *, max_days: Optional[int] = None) -> PhaseCursor:
+    """Re-validate an in-process cursor against its own bound ruleset identity.
+
+    The ruleset binding itself is enforced at restore time against the
+    game-selected ruleset (``cursor_from_mapping``); graph policy identity stays
+    pinned to the only supported lifecycle graph.
+    """
+    return validate_cursor(
+        cursor.to_dict(),
+        max_days=max_days,
+        expected_ruleset_id=cursor.ruleset_id,
+        expected_ruleset_version=cursor.ruleset_version,
+    )
 
 
 def mark_failed(cursor: PhaseCursor) -> PhaseCursor:
     """Record failure without advancing off the failing node."""
-    validate_cursor(cursor.to_dict())
+    _revalidate(cursor)
     if cursor.status != CursorStatus.READY.value:
         raise PhaseGraphError("only a ready cursor can be marked failed")
     return PhaseCursor(
@@ -432,7 +461,7 @@ def advance_cursor(
     has_winner / no_murder_final_active are authoritative engine facts at the
     boundary — not guessed by the graph.
     """
-    validate_cursor(cursor.to_dict(), max_days=max_days)
+    _revalidate(cursor, max_days=max_days)
     if cursor.status != CursorStatus.READY.value:
         raise PhaseGraphError(f"cannot advance cursor in status {cursor.status!r}")
     if type(max_days) is not int or max_days < 1:
@@ -462,7 +491,7 @@ def advance_cursor(
             status=CursorStatus.READY.value,
             pre_cursor_resolved=cursor.pre_cursor_resolved,
         )
-        validate_cursor(out.to_dict())
+        _revalidate(out)
         return out
 
     def _terminal(status: str, next_node: str) -> PhaseCursor:
@@ -478,7 +507,7 @@ def advance_cursor(
             status=status,
             pre_cursor_resolved=cursor.pre_cursor_resolved,
         )
-        validate_cursor(out.to_dict())
+        _revalidate(out)
         return out
 
     if node == PhaseNode.DAY_START.value:

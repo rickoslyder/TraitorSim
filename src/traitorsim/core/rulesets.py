@@ -13,12 +13,18 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
-from .phase_graph import PhaseGraphError, validate_phase_graph_policy
+from .phase_graph import (
+    UK_S3_GRAPH_POLICY_ID,
+    UK_S3_GRAPH_POLICY_VERSION,
+    PhaseGraphError,
+    validate_phase_graph_policy,
+)
 from .ruleset_profiles import (
     ProfileError,
     adapt_uk_s3_v1,
@@ -559,3 +565,168 @@ def _thaw(value: Any) -> Any:
     if isinstance(value, (list, tuple)):
         return [_thaw(item) for item in value]
     return value
+
+
+DEFAULT_RULESET_ID = "uk_s3"
+
+# Phase-graph policies the engine can execute, keyed by policy id -> version.
+_GRAPH_POLICY_VERSIONS = {UK_S3_GRAPH_POLICY_ID: UK_S3_GRAPH_POLICY_VERSION}
+
+
+@dataclass(frozen=True)
+class ActiveRuleset:
+    """One resolved, validated, deeply immutable ruleset for a single game.
+
+    ``contract`` keeps the on-disk shape (v1 for ``uk_s3``); ``profile`` is the
+    schema-v2 view (with computed ``fidelity``) that the engine reads mechanic
+    parameters from. Both are frozen mappings.
+    """
+
+    contract: Ruleset
+    profile: Ruleset
+
+    @property
+    def identity(self) -> Mapping[str, Any]:
+        return self.profile["identity"]
+
+    @property
+    def ruleset_id(self) -> str:
+        return self.identity["id"]
+
+    @property
+    def version(self) -> str:
+        return self.identity["version"]
+
+    @property
+    def title(self) -> str:
+        return self.identity["title"]
+
+    @property
+    def mechanics(self) -> Mapping[str, Any]:
+        return self.profile["mechanics"]
+
+    @property
+    def currency(self) -> str:
+        return self.mechanics["prize"]["currency"]
+
+    @property
+    def fidelity(self) -> Mapping[str, Any]:
+        return self.profile["fidelity"]
+
+    @property
+    def fidelity_label(self) -> str:
+        return self.fidelity["label"]
+
+    @property
+    def shield_max_holders(self) -> int:
+        return self.mechanics["shield"]["max_holders"]
+
+    @property
+    def seer_enabled(self) -> bool:
+        return self.mechanics["seer"]["enabled"] is True
+
+    @property
+    def finale_contract(self) -> Mapping[str, Any]:
+        """The engine finale's roster bounds and terminal policy pack id."""
+        finale = self.mechanics["finale"]
+        return MappingProxyType(
+            {
+                "terminal_policy_pack_id": finale["terminal_policy_pack"],
+                "minimum_roster": finale["terminal_at"],
+                "target_roster": finale["entry_count"],
+            }
+        )
+
+    @property
+    def cursor_identity(self) -> Mapping[str, str]:
+        """Ruleset + phase-graph policy identity a lifecycle cursor binds to."""
+        policy_id = self.mechanics["lifecycle"]["phase_graph_policy"]
+        try:
+            policy_version = _GRAPH_POLICY_VERSIONS[policy_id]
+        except KeyError as error:
+            raise RulesetError(f"unsupported phase graph policy: {policy_id!r}") from error
+        return MappingProxyType(
+            {
+                "ruleset_id": self.ruleset_id,
+                "ruleset_version": self.version,
+                "graph_policy_id": policy_id,
+                "graph_policy_version": policy_version,
+            }
+        )
+
+    def projection_fields(self) -> Mapping[str, Any]:
+        """Additive public world-projection fields for the active ruleset."""
+        return MappingProxyType(
+            {
+                "ruleset_id": self.ruleset_id,
+                "ruleset_title": self.title,
+                "ruleset_currency": self.currency,
+                "ruleset_fidelity": self.fidelity_label,
+            }
+        )
+
+
+def resolve_ruleset(
+    ruleset_id: str | None = None, *, search_paths: Sequence[str | Path] = ()
+) -> ActiveRuleset:
+    """Load and validate one ruleset into a frozen ``ActiveRuleset``.
+
+    ``None`` selects the default ``uk_s3``. Fails closed (``RulesetError``) on
+    unknown ids or any unexecutable primitive value.
+    """
+    selected = DEFAULT_RULESET_ID if ruleset_id is None else ruleset_id
+    data = _read_ruleset_json(selected, search_paths)
+    profile = to_profile(data)
+    profile["fidelity"] = compute_fidelity(profile)
+    active = ActiveRuleset(contract=_freeze(data), profile=_freeze(profile))
+    active.cursor_identity  # fail closed on an unexecutable phase graph policy
+    return active
+
+
+def _ruleset_ids_in(directory: Any) -> list[str]:
+    ids = []
+    try:
+        entries = list(directory.iterdir())
+    except (OSError, FileNotFoundError, NotADirectoryError):
+        return ids
+    for entry in entries:
+        name = entry.name
+        if name.endswith(".json") and entry.is_file():
+            stem = name[: -len(".json")]
+            if _RULESET_ID_RE.match(stem):
+                ids.append(stem)
+    return ids
+
+
+def list_rulesets(
+    *, search_paths: Sequence[str | Path] = ()
+) -> list[dict[str, Any]]:
+    """Discover loadable rulesets: bundled profiles first, then ``search_paths``.
+
+    Each entry is ``{id, title, territory, series, edition, fidelity}`` where
+    ``fidelity`` is the computed label. Every listed profile has been fully
+    validated; invalid files are skipped (they would fail closed at load).
+    Bundled ids win over search-path files with the same id.
+    """
+    package_root = (__package__ or "traitorsim.core").rsplit(".", 1)[0]
+    ids = set(_ruleset_ids_in(resources.files(f"{package_root}.rulesets")))
+    for path in search_paths:
+        ids.update(_ruleset_ids_in(Path(path)))
+    listed = []
+    for ruleset_id in sorted(ids):
+        try:
+            active = resolve_ruleset(ruleset_id, search_paths=search_paths)
+        except RulesetError:
+            continue
+        identity = active.identity
+        listed.append(
+            {
+                "id": identity["id"],
+                "title": identity["title"],
+                "territory": identity["territory"],
+                "series": identity["series"],
+                "edition": identity["edition"],
+                "fidelity": active.fidelity_label,
+            }
+        )
+    return listed

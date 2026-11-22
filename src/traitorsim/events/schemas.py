@@ -134,6 +134,12 @@ class WorldProjection(BaseModel):
     players: List[PlayerProjection] = Field(default_factory=list)
     prize_pot: float = 0.0
     alive_count: int = 0
+    # Additive (v1-compatible): the game's active ruleset profile. Null when the
+    # source predates these fields (old snapshots, completed-report fallback).
+    ruleset_id: Optional[str] = None
+    ruleset_title: Optional[str] = None
+    ruleset_currency: Optional[str] = None
+    ruleset_fidelity: Optional[Literal["faithful", "approximate"]] = None
 
 
 class ShieldProjectionV2(BaseModel):

@@ -86,8 +86,29 @@ def _player_projections(
     return projections
 
 
-def build_projection_from_state(game_state: Any, session_id: str) -> WorldProjection:
-    """Project a live GameState (duck-typed; no core imports to avoid cycles)."""
+def _ruleset_projection_fields(ruleset: Any) -> Dict[str, Any]:
+    """Additive, public ruleset descriptors (id/title/currency/fidelity label)."""
+    if not ruleset:
+        return {}
+    return {
+        key: ruleset.get(key)
+        for key in (
+            "ruleset_id",
+            "ruleset_title",
+            "ruleset_currency",
+            "ruleset_fidelity",
+        )
+    }
+
+
+def build_projection_from_state(
+    game_state: Any, session_id: str, *, ruleset: Any = None
+) -> WorldProjection:
+    """Project a live GameState (duck-typed; no core imports to avoid cycles).
+
+    ``ruleset`` is the engine's ``ActiveRuleset.projection_fields()`` mapping;
+    when omitted the ruleset fields stay null.
+    """
     phase = normalize_phase(getattr(game_state, "phase", None))
     revealed_ids = set(getattr(game_state, "publicly_revealed_role_ids", set()))
     players = [
@@ -112,6 +133,7 @@ def build_projection_from_state(game_state: Any, session_id: str) -> WorldProjec
         players=players,
         prize_pot=float(getattr(game_state, "prize_pot", 0.0)),
         alive_count=sum(1 for p in players if p.alive),
+        **_ruleset_projection_fields(ruleset),
     )
 
 

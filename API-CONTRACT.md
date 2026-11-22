@@ -73,7 +73,11 @@ GET /api/sessions/{session_id}/projection/world
     }
   ],
   "prize_pot": 47280.49,
-  "alive_count": 3
+  "alive_count": 3,
+  "ruleset_id": "uk_s3",
+  "ruleset_title": "The Traitors UK Series 3",
+  "ruleset_currency": "GBP",
+  "ruleset_fidelity": "approximate"
 }
 ```
 
@@ -89,6 +93,14 @@ GET /api/sessions/{session_id}/projection/world
 | `players` | array | One entry per player, stable `seat_index` ordering |
 | `prize_pot` | float | Current prize pot |
 | `alive_count` | int | Count of players with `alive: true` |
+| `ruleset_id` | string \| null | Additive. Active ruleset profile id selected by the game config (default `"uk_s3"`). |
+| `ruleset_title` | string \| null | Additive. Human-readable ruleset title, e.g. `"The Traitors UK Series 3"`. |
+| `ruleset_currency` | string \| null | Additive. Prize currency of the active ruleset (`GBP`, `EUR`, ...). `prize_pot` is in this currency. |
+| `ruleset_fidelity` | `"faithful"` \| `"approximate"` \| null | Additive. Computed fidelity label of the profile (see `docs/rulesets.md`); the gap list stays server-side. |
+
+The four `ruleset_*` fields are present on live snapshots written by the
+current engine. They are `null` for older snapshots and for the
+completed-report fallback, so clients must treat them as optional.
 
 ### Field reference — player entry
 
