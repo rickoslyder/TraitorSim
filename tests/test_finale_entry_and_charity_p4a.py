@@ -147,10 +147,7 @@ def test_registry_supports_entry_3_4_5_and_charity_only() -> None:
 
 SHRUNK_REASONS = {
     "us_s5_new_blood": [
-        "unsupported value 'traitor_banish_bonus' for mechanics.prize.adjustments[0]" + _SUFFIX,
         "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + _SUFFIX,
-        "unsupported value 'last_banishment_before_endgame' for "
-        "mechanics.banishment.role_reveal_stops_at" + _SUFFIX,
         "unsupported value 'pardon' for mechanics.banishment.override" + _SUFFIX,
     ],
 }

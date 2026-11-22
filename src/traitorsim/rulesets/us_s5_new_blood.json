@@ -2,7 +2,7 @@
   "schema_version": 2,
   "identity": {
     "id": "us_s5_new_blood",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "territory": "US",
     "series": 5,
     "edition": "civilian",
@@ -22,7 +22,8 @@
       "beneficiary": "personal",
       "adjustments": [
         "traitor_banish_bonus"
-      ]
+      ],
+      "traitor_banish_bonus": 15000
     },
     "shield": {
       "enabled": true,
@@ -152,6 +153,37 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
       "confidence": "fan-wiki",
       "note": "+$15,000 for every Traitor banished before the finale; applied for Tomica (episode 8) and Joe (episode 10), not Katie's finale banishment"
+    },
+    {
+      "claim": "prize.traitor_banish_bonus",
+      "value": 15000,
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "For every Traitor banished before the finale, add $15,000 (applied after Tomica, episode 8, and Joe, episode 10)"
+    },
+    {
+      "claim": "prize.adjustments:bonus_timing",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "pre_finale_only: Katie was banished in the finale, so no third bonus; fire banishments never add the bonus"
+    },
+    {
+      "claim": "prize.adjustments:bonus_on_silent_banishment",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML silent on a Traitor banished at the unrevealed last pre-endgame banishment; the engine adds nothing there, because moving the pot would reveal the role"
+    },
+    {
+      "claim": "prize.adjustments:bonus_pot_ceiling",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML gives the $250,000 cap and a $246,300 final ledger that includes both bonuses, but no rule for a bonus that would pass the cap; the engine caps the pot at prize.ceiling"
+    },
+    {
+      "claim": "prize.adjustments:bonus_recruited_traitor",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML silent: the bonus follows the role at banishment, so a recruited Traitor counts like an original"
     },
     {
       "claim": "shield.enabled",
@@ -317,6 +349,12 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
       "confidence": "fan-wiki",
       "note": "explicit exception for the last banishment before the endgame, and the endgame"
+    },
+    {
+      "claim": "banishment.role_reveal_stops_at:stop_point",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "the endgame is the fire entered at finale.entry_count; the last banishment before it is the Round Table banishment that brings the living roster to that count. If a night murder reaches the count instead, the preceding banishment was already revealed and no Round Table is silenced"
     },
     {
       "claim": "banishment.override",

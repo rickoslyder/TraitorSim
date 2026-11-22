@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Mapping
 
 from .ruleset_primitives import (
     PRIMITIVES,
+    ROSTER_ENTRY_REVEAL_STOPS,
     PrimitiveError,
     unsupported_reasons,
     validate_mechanics,
@@ -159,6 +160,15 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
     _require(traitors < size, "roster.initial_traitors must leave at least one Faithful")
     prize = mechanics["prize"]
     _require(prize["minimum"] <= prize["ceiling"], "prize.minimum cannot exceed prize.ceiling")
+    bonus_listed = "traitor_banish_bonus" in prize["adjustments"]
+    _require(
+        bonus_listed == ("traitor_banish_bonus" in prize),
+        "prize.traitor_banish_bonus is declared exactly when adjustments lists traitor_banish_bonus",
+    )
+    _require(
+        not bonus_listed or prize["traitor_banish_bonus"] > 0,
+        "prize.traitor_banish_bonus must be positive",
+    )
     shield = mechanics["shield"]
     _require(shield["max_holders"] <= size, "shield.max_holders cannot exceed roster.size")
     dagger = mechanics["dagger"]
@@ -236,8 +246,14 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
         "banishment tie policy must match the terminal policy pack tie policy",
     )
     _require(
-        banishment["role_reveal_stops_at"] != "final_round_table_and_fire" or finale["role_reveal"] is False,
+        banishment["role_reveal_stops_at"] not in ROSTER_ENTRY_REVEAL_STOPS or finale["role_reveal"] is False,
         "role reveal that stops at the final round table forbids finale role reveal",
+    )
+    # Only uk_s3's frozen v1 contract runs final_round_table_and_fire with the
+    # Seer-gated entry; the New Blood stop point needs roster-driven entry.
+    _require(
+        banishment["role_reveal_stops_at"] != "last_banishment_before_endgame" or seer["enabled"] is False,
+        "last_banishment_before_endgame needs roster-driven finale entry (seer disabled)",
     )
 
 

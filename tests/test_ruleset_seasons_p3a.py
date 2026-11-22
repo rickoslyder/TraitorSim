@@ -83,27 +83,39 @@ def _raw(ruleset_id: str) -> dict:
     return json.loads(resource.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("ruleset_id", REFUSED)
-def test_season_is_refused_at_every_entry_point_with_exact_reasons(ruleset_id) -> None:
-    reasons = EXPECTED[ruleset_id]["reasons"]
-    with pytest.raises(UnrunnableRulesetError) as caught:
-        validate_ruleset(_raw(ruleset_id))
-    assert list(caught.value.reasons) == reasons
-    for load in (load_ruleset, load_profile, resolve_ruleset, GameConfig.from_ruleset):
-        with pytest.raises(UnrunnableRulesetError) as caught:
-            load(ruleset_id)
-        assert list(caught.value.reasons) == reasons
+# P4c and P4d made both seasons runnable, so the refusal invariants of P3a
+# now hold in their positive form: every load entry point accepts the season,
+# the engine builds without refusing it, and it is listed runnable.
+assert not REFUSED, "P3a seasons are all runnable; update EXPECTED if that changes"
 
 
-@pytest.mark.parametrize("ruleset_id", REFUSED)
-def test_engine_refuses_season_before_any_provider(ruleset_id, monkeypatch) -> None:
+@pytest.mark.parametrize("ruleset_id", SEASONS)
+def test_season_loads_at_every_entry_point_with_no_reasons(ruleset_id) -> None:
+    validate_ruleset(_raw(ruleset_id))
+    for load in (load_ruleset, load_profile, resolve_ruleset):
+        load(ruleset_id)
+    config = GameConfig.from_ruleset(ruleset_id)
+    assert (config.total_players, config.num_traitors) == EXPECTED[ruleset_id]["roster"]
+
+
+@pytest.mark.parametrize("ruleset_id", SEASONS)
+def test_engine_resolves_season_before_any_provider(ruleset_id, monkeypatch) -> None:
     from src.traitorsim.core import game_engine_async as engine_module
 
-    def forbidden(*args, **kwargs):
-        raise AssertionError("provider initialized before ruleset validation")
+    order = []
+    real_resolve = engine_module.resolve_ruleset
 
-    monkeypatch.setattr(engine_module, "GameMasterInteractions", forbidden)
-    monkeypatch.setattr(engine_module, "create_voice_emitter", forbidden)
+    def resolve(*args, **kwargs):
+        order.append("ruleset")
+        return real_resolve(*args, **kwargs)
+
+    def provider(*args, **kwargs):
+        order.append("provider")
+        raise AssertionError("stop after the first provider")
+
+    monkeypatch.setattr(engine_module, "resolve_ruleset", resolve)
+    monkeypatch.setattr(engine_module, "create_voice_emitter", provider)
+    monkeypatch.setattr(engine_module, "GameMasterInteractions", provider)
     size, traitors = EXPECTED[ruleset_id]["roster"]
     config = GameConfig(
         total_players=size,
@@ -111,24 +123,25 @@ def test_engine_refuses_season_before_any_provider(ruleset_id, monkeypatch) -> N
         ruleset_id=ruleset_id,
         enable_event_log=False,
     )
-    with pytest.raises(RulesetError, match="unsupported value"):
+    with pytest.raises(AssertionError, match="first provider"):
         GameEngineAsync(config)
+    # The ruleset resolved (no RulesetError) before any provider was touched.
+    assert order[:2] == ["ruleset", "provider"]
 
 
-@pytest.mark.parametrize("ruleset_id", REFUSED)
-def test_season_is_listed_unrunnable_with_reasons(ruleset_id) -> None:
+@pytest.mark.parametrize("ruleset_id", SEASONS)
+def test_season_is_listed_runnable_with_no_reasons(ruleset_id) -> None:
     listed = {entry["id"]: entry for entry in list_rulesets()}
-    entry = listed[ruleset_id]
     territory, series, edition, title = EXPECTED[ruleset_id]["identity"]
-    assert entry == {
+    assert listed[ruleset_id] == {
         "id": ruleset_id,
         "title": title,
         "territory": territory,
         "series": series,
         "edition": edition,
         "fidelity": "approximate",
-        "status": "unrunnable",
-        "reasons": EXPECTED[ruleset_id]["reasons"],
+        "status": "runnable",
+        "reasons": [],
     }
 
 

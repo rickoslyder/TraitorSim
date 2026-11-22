@@ -14,7 +14,10 @@ Celebrity S2), `tests/test_ruleset_seasons_p3b.py` (IE S2, US New Blood),
 a full scripted IE S2 game), `tests/test_uk_celebrity_s2_duel_p4c.py`
 (P4c: the Celebrity duel, plus a full scripted UK Celebrity S2 game) and
 `tests/test_uk_s4_secret_traitor_p4d.py` (P4d: the Secret Traitor and
-shortlist murder, plus a full scripted UK S4 game).
+shortlist murder, plus a full scripted UK S4 game) and
+`tests/test_us_s5_bonus_and_reveal_stop_p4e.py` (P4e: New Blood's Traitor
+banishment bonus and reveal cut-off, plus a full scripted game on a test-only
+copy of the profile).
 
 How to read this:
 
@@ -41,7 +44,7 @@ How to read this:
 | `uk_s4` | yes | approximate | - |
 | `uk_celebrity_s2` | yes | approximate | - |
 | `ie_s2` | yes | approximate | - |
-| `us_s5_new_blood` | no | approximate | `prize.adjustments=[traitor_banish_bonus]`, `recruitment.modes` contains `accomplice_trial`, `banishment.role_reveal_stops_at=last_banishment_before_endgame`, `banishment.override=pardon` |
+| `us_s5_new_blood` | no | approximate | `recruitment.modes` contains `accomplice_trial`, `banishment.override=pardon` |
 
 P4a (engine) made `finale.entry_count` 3, 4 and 5 and `prize.beneficiary:
 charity` executable, so those reasons are gone from `uk_celebrity_s2`,
@@ -51,9 +54,13 @@ charity` executable, so those reasons are gone from `uk_celebrity_s2`,
 (engine) made `recruitment.modes: duel` executable, so `uk_celebrity_s2` now
 runs. P4d (engine) made `twists.enabled: secret_traitor`, `murder.mode:
 shortlist` and `murder.pool: shortlist_only` executable, so `uk_s4` now runs.
-`us_s5_new_blood`'s reasons are unchanged; a test pins every profile's
-reasons. How it works: `docs/rulesets.md`, "Finale entry and prize award",
-"UK S4 Secret Traitor", "UK Celebrity S2 duel" and "Ireland S2 mechanics".
+P4e (engine) made `prize.adjustments: traitor_banish_bonus` and
+`banishment.role_reveal_stops_at: last_banishment_before_endgame`
+executable, so `us_s5_new_blood` is down to two reasons (accomplice trial and
+pardon, P4f); a test pins every profile's reasons. How it works:
+`docs/rulesets.md`, "Finale entry and prize award", "US New Blood bonus and
+reveal cut-off", "UK S4 Secret Traitor", "UK Celebrity S2 duel" and "Ireland
+S2 mechanics".
 
 None of these seasons is `faithful`: every one has `unknown` and `inferred`
 parameters and omitted mechanics. Fixing a profile's refusals makes it
@@ -324,28 +331,50 @@ Katie joined via the Accomplice trial and Shane by ultimatum. USD, ceiling
 250000 (Wikipedia; $246,300 won by Shane as the sole Traitor). Every claim is
 Wikipedia (fan-wiki) or weaker. Fan-wiki is accepted.
 
-Why unrunnable, four remaining core mechanics (P4a made the five-player fire
-executable):
+Why unrunnable, two remaining core mechanics (P4a made the five-player fire
+executable; P4e the bonus and the reveal cut-off):
 
-- Traitor banishment bonus (`prize.adjustments=[traitor_banish_bonus]`):
-  +$15,000 per Traitor banished before the finale (Tomica, Joe). It is part of
-  how the $246,300 pot was built.
 - Accomplice trial (`recruitment.modes` contains `accomplice_trial`): two
   contestants do tests, the Traitors cloak one (Katie) and murder the other
   (Xavier). It produced the Traitor who later recruited the winner.
 - Pardon (`banishment.override=pardon`): a mission winner (Shane) may undo one
   banishment. He pardoned Victor, who then reached the fire.
-- Reveal cut-off (`banishment.role_reveal_stops_at=last_banishment_before_endgame`):
-  the New Blood page states its own cut-off. The engine only runs the UK
-  "final round table and fire" stop.
 
 Executable since P4a: fire entry at five (`finale.entry_count=5`; the endgame
 opened with Shane, Abbey, Wyatt, Victor and Katie).
 
+Executable since P4e (how: `docs/rulesets.md`, "US New Blood bonus and reveal
+cut-off"):
+
+- Traitor banishment bonus (`prize.adjustments=[traitor_banish_bonus]`,
+  `prize.traitor_banish_bonus=15000`, fan-wiki): each Traitor banished at a
+  revealed Round Table before the finale adds $15,000 (Tomica, Joe). Fire
+  banishments never add it (Katie). Recorded in
+  `GameState.prize_adjustment_history` and a `PRIZE_ADJUSTMENT` event.
+- Reveal cut-off (`banishment.role_reveal_stops_at=last_banishment_before_endgame`,
+  fan-wiki): the Round Table banishment that brings the roster to five is
+  silent, as are all fire banishments. It shares the stop point with UK S4's
+  `final_round_table_and_fire`.
+
 Fidelity gaps:
 
-- unsupported by engine: `prize.adjustments`, `recruitment.modes`,
-  `banishment.role_reveal_stops_at`, `banishment.override`.
+- unsupported by engine: `recruitment.modes`, `banishment.override`.
+- inferred details of the P4e mechanics. The YAML is silent on each, so each
+  is a detail claim with confidence `inferred`, listed as its own gap:
+  - `prize.adjustments:bonus_on_silent_banishment`: a Traitor banished at the
+    unrevealed last pre-endgame banishment adds nothing, because a moving pot
+    would reveal the role.
+  - `prize.adjustments:bonus_pot_ceiling`: a bonus never lifts the pot above
+    `prize.ceiling` ($250,000); it is capped there (applied amount recorded),
+    and a pot already above the cap is never reduced.
+  - `prize.adjustments:bonus_recruited_traitor`: the bonus follows the role at
+    banishment, so a recruited Traitor counts like an original.
+  - `banishment.role_reveal_stops_at:stop_point`: the last banishment before
+    the endgame is the Round Table banishment that brings the living roster
+    to `finale.entry_count`. If a night murder reaches the count instead, the
+    previous banishment was already revealed and no Round Table is silenced.
+  `prize.adjustments:bonus_timing` (pre-finale only) is a fan-wiki detail
+  claim and counts as sourced.
 - confidence unknown: `dagger.enabled` (US S4 dagger not imported),
   `seer.enabled` (US S3 Seer not assumed), `recruitment.standard_refusal`,
   `banishment.tie_second` (no second-tie rule stated; engine default kept, not
@@ -369,11 +398,8 @@ Fidelity gaps:
   cancels the murder), Death Parade murder shortlist, fire tie resolved by
   revote (2-2 then 3-1, no plea described).
 
-Mechanics needed to make it runnable:
+Mechanics needed to make it runnable (P4f):
 
-1. `prize.adjustments: traitor_banish_bonus`: add a fixed amount ($15,000) to
-   the pot for each Traitor banished at a round table before the finale; the
-   fire banishments do not count. Needs a per-profile amount and cut-off.
 2. Accomplice trial (`recruitment.modes: accomplice_trial`): the Traitors
    name two candidates, both do tests, the Traitors cloak one and murder the
    other that night. Recruit plus murder, like the IE and Celebrity modes.
@@ -382,11 +408,9 @@ Mechanics needed to make it runnable:
    may cancel one banishment, after the vote and before the player leaves.
    The cancelled player stays in the game and the round table ends with no
    banishment.
-4. Reveal cut-off `last_banishment_before_endgame`: the last round-table
-   banishment before the fire and all fire banishments do not reveal roles.
-   The terminal pack role-reveal policy must agree.
 
-Done in P4a: five-player fire entry.
+Done in P4a: five-player fire entry. Done in P4e: the Traitor banishment
+bonus (1) and the reveal cut-off (4).
 
 Mechanics needed to make it faithful (after runnable):
 
@@ -405,13 +429,13 @@ The next engine packet can group the runnable blockers by mechanic. Done in
 P4a: non-four fire entry (3, 5) and the charity beneficiary. Done in P4b:
 night-one recruit picks the murder and the dagger second tie (`ie_s2`). Done
 in P4c: the recruitment duel (`uk_celebrity_s2`). Done in P4d: the Secret
-Traitor plus shortlist murder (`uk_s4`). The P4c duel path (the
+Traitor plus shortlist murder (`uk_s4`). Done in P4e: the Traitor
+banishment bonus and the last-pre-endgame reveal cut-off (`us_s5_new_blood`).
+The P4c duel path (the
 Traitors choose between two candidates, recruit one and murder the other) is
 a starting point for the accomplice trial.
 
 | Mechanic | Seasons blocked |
 | --- | --- |
 | Recruitment that also murders (accomplice trial) | `us_s5_new_blood` |
-| Traitor banishment bonus | `us_s5_new_blood` |
 | Pardon | `us_s5_new_blood` |
-| Reveal cut-off at the last pre-endgame banishment | `us_s5_new_blood` |

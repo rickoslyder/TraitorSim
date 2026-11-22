@@ -174,6 +174,16 @@ def _enum(supported: Iterable[Scalar], unsupported: Iterable[Scalar] = (), d: st
     return EnumParam(tuple(supported), tuple(unsupported), d)
 
 
+# Reveal stops whose stop point is the Round Table banishment that brings the
+# living roster to ``finale.entry_count``: that banishment and every fire
+# banishment are silent. UK S4 states it as "final round table and fire", New
+# Blood as "the last banishment before the endgame"; the endgame is the fire.
+ROSTER_ENTRY_REVEAL_STOPS: Tuple[str, ...] = (
+    "final_round_table_and_fire",
+    "last_banishment_before_endgame",
+)
+
+
 _NOT_EXECUTABLE_TWISTS = (
     "fake_start",
     "intruder",
@@ -210,9 +220,8 @@ _PRIMITIVE_LIST = (
             "beneficiary": _enum(("personal", "charity")),
             "adjustments": ListParam(
                 _enum(
-                    (),
+                    ("traitor_banish_bonus",),
                     (
-                        "traitor_banish_bonus",
                         "traitor_secret_mission",
                         "optional_banishment_night",
                         "bribe_to_leave",
@@ -223,7 +232,11 @@ _PRIMITIVE_LIST = (
                     ),
                 )
             ),
+            # Amount per pre-finale Traitor banishment; declared exactly when
+            # ``adjustments`` lists ``traitor_banish_bonus``.
+            "traitor_banish_bonus": NumberParam(0),
         },
+        optional=("traitor_banish_bonus",),
     ),
     Primitive(
         "shield",
@@ -363,12 +376,11 @@ _PRIMITIVE_LIST = (
             ),
             "role_reveal": _enum(("revealed_until_stop_point",), ()),
             "role_reveal_stops_at": _enum(
-                ("final_round_table_and_fire",),
+                ROSTER_ENTRY_REVEAL_STOPS,
                 (
                     "never",
                     "finale_banishments",
                     "final_day",
-                    "last_banishment_before_endgame",
                     "fire_only",
                     "banishment_to_four",
                 ),

@@ -60,16 +60,11 @@ EXPECTED = {
         "currency": "USD",
         "ceiling": 250000,
         "reasons": [
-            "unsupported value 'traitor_banish_bonus' for mechanics.prize.adjustments[0]" + _SUFFIX,
             "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + _SUFFIX,
-            "unsupported value 'last_banishment_before_endgame' for mechanics.banishment.role_reveal_stops_at"
-            + _SUFFIX,
             "unsupported value 'pardon' for mechanics.banishment.override" + _SUFFIX,
         ],
         "unsupported_gaps": {
-            "prize.adjustments",
             "recruitment.modes",
-            "banishment.role_reveal_stops_at",
             "banishment.override",
         },
         "omitted": {
@@ -187,8 +182,9 @@ def test_every_unsupported_value_is_registered_vocabulary() -> None:
     # Fail-closed reasons come from the registry, not from unknown values.
     assert unsupported_reasons("recruitment.modes", ["accomplice_trial"])
     assert unsupported_reasons("banishment.override", "pardon")
-    assert unsupported_reasons("prize.adjustments", ["traitor_banish_bonus"])
-    assert unsupported_reasons("banishment.role_reveal_stops_at", "last_banishment_before_endgame")
+    # P4e: the New Blood bonus and reveal cut-off are executable now.
+    assert unsupported_reasons("prize.adjustments", ["traitor_banish_bonus"]) == []
+    assert unsupported_reasons("banishment.role_reveal_stops_at", "last_banishment_before_endgame") == []
     # P4a: fire entry at 3 and 5 is executable now.
     assert unsupported_reasons("finale.entry_count", 3) == []
     assert unsupported_reasons("finale.entry_count", 5) == []

@@ -258,6 +258,7 @@ class GameEngineAsync:
         self.game_state.no_murder_final_transition = NoMurderFinalTransition()
         self.game_state.finale = FinaleState()
         self.game_state.publicly_revealed_role_ids = set()
+        self.game_state.prize_adjustment_history = []
         self.game_state.secret_traitor_id = None
         self.game_state.secret_traitor_active = False
         self.game_state.secret_traitor_record = None
@@ -1184,6 +1185,46 @@ class GameEngineAsync:
             self.game_state.seer_holder = None
             self._clear_seer_contexts()
 
+    def _apply_traitor_banish_bonus(self, banished_player: Player) -> None:
+        """New Blood: add the bonus for a Traitor banished before the finale.
+
+        Called only for a revealed ordinary Round Table banishment, so a
+        silent stop-point banishment never moves the pot (that would leak the
+        role) and fire banishments never count. The pot never rises above
+        ``prize.ceiling``; a bonus that would pass it is capped there.
+        """
+        active = self._active_ruleset()
+        bonus = active.traitor_banish_bonus
+        state = self.game_state
+        if (
+            bonus is None
+            or banished_player.role != Role.TRAITOR
+            or state.no_murder_final_transition.active
+            or state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            return
+        before = float(state.prize_pot)
+        applied = max(0.0, min(bonus, active.prize_ceiling - before))
+        after = before + applied
+        state.prize_pot = after
+        record = {
+            "day": state.day,
+            "adjustment": "traitor_banish_bonus",
+            "player_id": banished_player.id,
+            "bonus": bonus,
+            "applied": applied,
+            "pot_before": before,
+            "pot_after": after,
+        }
+        state.prize_adjustment_history.append(record)
+        state.add_event(
+            "PRIZE_ADJUSTMENT",
+            GamePhase.ROUNDTABLE.value,
+            target=banished_player.id,
+            data=dict(record),
+            narrative=f"A Traitor was banished: {applied:,.0f} added to the pot.",
+        )
+
     def _enter_finale_at_entry_count(self, *, reason: str) -> bool:
         """Enter the fire when the living roster reaches ``finale.entry_count``.
 
@@ -1271,11 +1312,10 @@ class GameEngineAsync:
         # Roster-entry seasons whose reveal stops at the final Round Table
         # (UK S4 broadcast) hide the role of the banishment that brings the
         # living roster to the finale entry count.
+        # New Blood's "last banishment before the endgame" is the same stop.
         active_ruleset = self._active_ruleset()
-        should_reveal_role = not (
-            active_ruleset.round_table_reveal_stops_at_final
-            and len(self.game_state.alive_players) - 1
-            <= active_ruleset.finale_contract["target_roster"]
+        should_reveal_role = active_ruleset.round_table_reveals_role(
+            len(self.game_state.alive_players) - 1
         )
 
         # Banish player
@@ -1283,6 +1323,7 @@ class GameEngineAsync:
         self.game_state.banished_players.append(banished_player.name)
         if should_reveal_role:
             self.game_state.publicly_revealed_role_ids.add(banished_player.id)
+            self._apply_traitor_banish_bonus(banished_player)
 
         # GM announces banishment
         final_vote_counts = Counter(final_votes.values())

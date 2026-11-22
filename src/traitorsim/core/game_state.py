@@ -667,6 +667,9 @@ class GameState:
     # Finale payout record (beneficiary, recipients, equal share), set at
     # GAME_END. ``beneficiary: charity`` means the pot goes to charity.
     prize_award: Optional[Dict[str, Any]] = None
+    # Pot adjustments outside missions (New Blood ``traitor_banish_bonus``).
+    # Public facts: each follows a revealed Traitor banishment.
+    prize_adjustment_history: List[Dict[str, Any]] = field(default_factory=list)
 
     players: List[Player] = field(default_factory=list)
     trust_matrix: Optional[TrustMatrix] = None
@@ -1479,6 +1482,9 @@ class GameState:
             "prize_award": (
                 dict(self.prize_award) if self.prize_award is not None else None
             ),
+            "prize_adjustment_history": [
+                dict(record) for record in self.prize_adjustment_history
+            ],
             "players": {
                 p.id: {
                     "id": p.id,

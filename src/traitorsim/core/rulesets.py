@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 from .phase_graph import (
     UK_S3_GRAPH_POLICY_ID,
@@ -25,6 +25,7 @@ from .phase_graph import (
     PhaseGraphError,
     validate_phase_graph_policy,
 )
+from .ruleset_primitives import ROSTER_ENTRY_REVEAL_STOPS
 from .ruleset_profiles import (
     ProfileError,
     UnrunnableProfileError,
@@ -711,13 +712,40 @@ class ActiveRuleset:
         """The final Round Table (and the fire) never reveal roles.
 
         Only for roster-entry seasons: the final Round Table is the one whose
-        banishment brings the living roster to ``finale.entry_count``. uk_s3
+        banishment brings the living roster to ``finale.entry_count``. Both
+        stop values in ``ROSTER_ENTRY_REVEAL_STOPS`` share this stop point:
+        UK S4's ``final_round_table_and_fire`` and New Blood's
+        ``last_banishment_before_endgame`` (the endgame is the fire). uk_s3
         keeps its frozen Seer-gated behaviour.
         """
         return self.finale_entry_by_roster and (
             self.mechanics["banishment"]["role_reveal_stops_at"]
-            == "final_round_table_and_fire"
+            in ROSTER_ENTRY_REVEAL_STOPS
         )
+
+    def round_table_reveals_role(self, alive_after_banishment: int) -> bool:
+        """Whether an ordinary Round Table banishment publicly reveals the role.
+
+        Roles are revealed until the stop point: the banishment that leaves
+        ``alive_after_banishment`` at or below ``finale.entry_count`` is silent
+        when the reveal stop is a roster-entry stop.
+        """
+        return not (
+            self.round_table_reveal_stops_at_final
+            and alive_after_banishment <= self.finale_contract["target_roster"]
+        )
+
+    @property
+    def traitor_banish_bonus(self) -> Optional[float]:
+        """Amount added per revealed pre-finale Traitor banishment, else None."""
+        prize = self.mechanics["prize"]
+        if "traitor_banish_bonus" not in prize["adjustments"]:
+            return None
+        return float(prize["traitor_banish_bonus"])
+
+    @property
+    def prize_ceiling(self) -> float:
+        return float(self.mechanics["prize"]["ceiling"])
 
     @property
     def finale_entry_by_roster(self) -> bool:
