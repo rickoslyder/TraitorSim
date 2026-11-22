@@ -17,7 +17,7 @@ import re
 import sys
 import time
 from types import SimpleNamespace
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Iterable, Optional, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -67,7 +67,22 @@ def legal_vote_targets(game_state: GameState, player: Player) -> list[str]:
     return [p.id for p in game_state.alive_players if p.id != player.id]
 
 
-def legal_murder_targets(game_state: GameState, player: Player) -> list[str]:
+def legal_murder_targets(
+    game_state: GameState,
+    player: Player,
+    allowed_target_ids: Optional[Iterable[str]] = None,
+) -> list[str]:
+    """Living Faithfuls this Traitor may be offered, limited to the allowed set.
+
+    Without an allowed set, a regular Traitor gets nothing while a Secret
+    Traitor is concealed: the alive-Faithful list would expose her.
+    """
+    if allowed_target_ids is not None:
+        allowed = set(allowed_target_ids)
+        return [p.id for p in game_state.alive_faithful if p.id in allowed]
+    concealed = set(getattr(game_state, "concealed_traitor_ids", []) or [])
+    if concealed and player.id not in concealed:
+        return []
     return [p.id for p in game_state.alive_faithful]
 
 
@@ -632,7 +647,11 @@ class ConcordiaPlayerBackend:
         return self._validate_vote(raw)
 
     def _choose_murder_sync(self) -> str:
-        options = legal_murder_targets(self.game_state, self.player)
+        options = legal_murder_targets(
+            self.game_state,
+            self.player,
+            self.tool_context.get("allowed_murder_target_ids"),
+        )
         raw = self._request_choice(
             call_to_action=(
                 "{name} must choose one living Faithful to murder. "

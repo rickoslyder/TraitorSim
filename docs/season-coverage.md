@@ -86,9 +86,11 @@ Runnable since P4d, and still `approximate`. Its core mechanic now runs
   four starting Traitors (director-named, else a recorded draw). While her
   power lasts she knows the regular Traitors; they, the Faithfuls and the
   public and audience views do not know her (`concealed_traitor_ids` in the
-  knowledge snapshot; the GM opening omits her). Her power ends at a
-  director-scheduled day standing in for the regulars' secret mission, then
-  she joins the conclave and appears in Traitor and audience views.
+  knowledge snapshot; the audience sees no living Faithful's role meanwhile,
+  so she cannot be singled out; the GM opening counts her with the
+  Faithfuls). Her power ends at a director-scheduled day standing in for the
+  regulars' secret mission (or at GAME_END at the latest), then she joins
+  the conclave and appears in Traitor and audience views.
 - Shortlist murder (`murder.mode=shortlist`, `murder.pool=shortlist_only`,
   fan-wiki): a per-phase mode. While she is active she writes three names
   (legal living Faithfuls only) and the regular Traitors murder one of them;

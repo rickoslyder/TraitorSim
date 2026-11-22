@@ -182,9 +182,22 @@ Silent details are `inferred` detail claims in the profile.
   teammates to her but leaves her out of every regular Traitor's teammates.
   The knowledge snapshot carries `concealed_traitor_ids` (only while active),
   and `project_knowledge` hides her role and team membership from regular
-  Traitors, Faithfuls, public and audience views. The GM opening omits her.
-  Once the power ends the field disappears and she shows in the Traitor team
-  and audience views like any Traitor.
+  Traitors, Faithfuls, public and audience views. While she is concealed the
+  audience view also hides every living Faithful's role (dead players and
+  the known Traitors stay labelled), so she is not the only unlabelled
+  player. The GM opening never names her as a Traitor: she is counted with
+  the Faithfuls, so the two lists still cover the roster. The murder tool
+  checks the active allowed set first and its errors echo only that set,
+  never the alive-Faithful list; a regular Traitor with no allowed set is
+  refused with the same text for every ID. Once the power ends (at the
+  scheduled night, when she or every regular is gone, or at GAME_END, with
+  `end_reason: game_ended`) the field disappears and she shows in the
+  Traitor team and audience views like any Traitor, including on the
+  `game_ended` record.
+- `twists.enabled: secret_traitor` cannot be combined with the `duel`,
+  `accomplice_trial` or `early_recruit_chooses_murder` recruitment modes
+  (cross-field check): their proposer conclaves would show her proposals to
+  the regulars.
 - Shortlist night: she nominates three distinct living Faithfuls in turn
   (fewer if fewer remain); a missing or illegal nomination falls back to
   highest social influence, then player ID. Each regular Traitor then

@@ -207,6 +207,17 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
         not secret_traitor or traitors >= 2,
         "secret_traitor needs at least two starting Traitors",
     )
+    # Pair and early-recruit murders run a conclave of every living (original)
+    # Traitor with earlier proposals shown to later proposers, which would name
+    # an active Secret Traitor to the regulars. Not modelled together.
+    conclave_recruit_modes = sorted(
+        {"duel", "accomplice_trial", "early_recruit_chooses_murder"}
+        & set(recruitment.get("modes", ()) if recruitment["enabled"] is True else ())
+    )
+    _require(
+        not secret_traitor or not conclave_recruit_modes,
+        f"secret_traitor cannot be combined with recruitment.modes {conclave_recruit_modes}",
+    )
 
     finale = mechanics["finale"]
     _require(finale["entry_count"] <= size, "finale.entry_count cannot exceed roster.size")

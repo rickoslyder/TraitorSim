@@ -1289,9 +1289,15 @@ def _project_knowledge(
     roster = []
     for item in snapshot["roster"]:
         role = None
+        # While a Traitor is concealed the audience sees the known Traitors and
+        # the dead, but no living Faithful's role: otherwise she would be the
+        # only living player without one.
+        audience_sees = item["id"] not in concealed and (
+            not concealed or not item["alive"] or item["role"] == "traitor"
+        )
         if (
             item["id"] in reveal_ids
-            or (mode == "audience" and item["id"] not in concealed)
+            or (mode == "audience" and audience_sees)
             or (mode == "contestant" and item["id"] == viewer_id)
         ):
             role = item["role"]

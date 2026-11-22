@@ -469,6 +469,8 @@ class GameEngineAsync:
         # Game start announcement
         all_names = [p.name for p in self.game_state.players]
         # The active Secret Traitor is audience-blind: never named to the GM.
+        # She is listed with the Faithfuls, so the two lists still cover the
+        # whole roster and she cannot be recovered by set difference or count.
         concealed = set(self.game_state.concealed_traitor_ids)
         traitor_names = [
             p.name
@@ -476,7 +478,9 @@ class GameEngineAsync:
             if p.role == Role.TRAITOR and p.id not in concealed
         ]
         faithful_names = [
-            p.name for p in self.game_state.players if p.role == Role.FAITHFUL
+            p.name
+            for p in self.game_state.players
+            if p.role == Role.FAITHFUL or p.id in concealed
         ]
 
         opening = await self.gm.announce_game_start_async(
@@ -657,6 +661,7 @@ class GameEngineAsync:
         self.game_state.lifecycle_result = result
         self._lifecycle_winner = winner
         self._lifecycle_result = result
+        self._end_secret_traitor_power_at_game_end()
         survivors = [p.name for p in self.game_state.alive_players]
         active = self._active_ruleset()
         award = active.prize_award(
@@ -2411,6 +2416,17 @@ class GameEngineAsync:
         if record is not None:
             record["power_ended_day"] = state.day
             record["end_reason"] = reason
+
+    def _end_secret_traitor_power_at_game_end(self) -> None:
+        """The game is over: she is no longer concealed in the final record."""
+        state = self.game_state
+        if not self._active_ruleset().secret_traitor_enabled or not state.secret_traitor_active:
+            return
+        state.secret_traitor_active = False
+        record = state.secret_traitor_record
+        if record is not None and record.get("power_ended_day") is None:
+            record["power_ended_day"] = state.day
+            record["end_reason"] = "game_ended"
 
     async def _run_shortlist_murder_async(self) -> None:
         """UK S4: the Secret Traitor writes a shortlist, the regulars pick one.

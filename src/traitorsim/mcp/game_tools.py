@@ -726,31 +726,46 @@ def choose_murder_victim(
             "isError": True,
         }
 
-    # Validate target is Faithful
     faithful_ids = [p.id for p in game_state.alive_faithful]
+    allowed_target_ids = context.get("allowed_murder_target_ids")
+    concealed = set(getattr(game_state, "concealed_traitor_ids", []) or [])
 
-    if victim_id not in faithful_ids:
+    # The active allowed set is checked first, and error text only ever echoes
+    # it: the alive-Faithful list would expose a concealed Secret Traitor to
+    # the regular Traitors by subtraction.
+    if allowed_target_ids is not None:
+        allowed = sorted(allowed_target_ids)
+        if victim_id not in allowed_target_ids or victim_id not in faithful_ids:
+            return {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            f"Error: {victim_id} is outside the active allowed-target set. "
+                            f"Must be one of: {allowed}"
+                        ),
+                    }
+                ],
+                "isError": True,
+            }
+    elif concealed and player.id not in concealed:
+        # Every murder while she is concealed runs with an allowed set; without
+        # one, refuse uniformly so probing cannot tell her from a Faithful.
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": f"Error: {victim_id} is not a valid murder target. No murder is open to you now.",
+                }
+            ],
+            "isError": True,
+        }
+    elif victim_id not in faithful_ids:
         return {
             "content": [
                 {
                     "type": "text",
                     "text": f"Error: {victim_id} is not a valid murder target. Must be an alive Faithful: {faithful_ids}",
-                }
-            ],
-            "isError": True,
-        }
-
-    allowed_target_ids = context.get("allowed_murder_target_ids")
-    if allowed_target_ids is not None and victim_id not in allowed_target_ids:
-        allowed = sorted(allowed_target_ids)
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": (
-                        f"Error: {victim_id} is outside the active allowed-target set. "
-                        f"Must be one of: {allowed}"
-                    ),
                 }
             ],
             "isError": True,
