@@ -1,0 +1,102 @@
+{
+ "label":"synthetic conformance: hand-authored expected views, not producer recordings",
+ "fixtures": {
+  "delayed": {
+   "facts": {
+    "e1":{"kind":"join","data":{"player_id":"a","name":"A"}},
+    "e3":{"kind":"role","data":{"player_id":"a","role":"traitor"}},
+    "e4":{"kind":"banishment","data":{"player_id":"a"}}
+   },
+   "cases":[
+    {"seq":5,"view":"public","players":[{"id":"a","name":"A","state":"banished"}],"fact_ids":["e1","e4"]},
+    {"seq":5,"view":"player","viewer_id":"a","players":[{"id":"a","name":"A","state":"banished"}],"fact_ids":["e1","e4"]},
+    {"seq":5,"view":"omniscient","players":[{"id":"a","name":"A","state":"banished","role":"traitor","role_source_id":"e3"}],"fact_ids":["e1","e3","e4"]},
+    {"seq":6,"view":"public","players":[{"id":"a","name":"A","state":"banished","role":"traitor","role_source_id":"e3"}],"fact_ids":["e1","e3","e4"]}
+   ]
+  },
+  "refusal": {
+   "facts": {
+    "e1":{"kind":"join","data":{"player_id":"a","name":"A"}},
+    "e3":{"kind":"role","data":{"player_id":"a","role":"faithful"}},
+    "e5":{"kind":"recruitment_offer","data":{"player_id":"a","offered_role":"traitor"}},
+    "e6":{"kind":"recruitment_resolution","data":{"player_id":"a","decision":"refused"}},
+    "e8":{"kind":"night_outcome","data":{"outcome":"no_murder"}}
+   },
+   "cases":[
+    {"seq":7,"view":"public","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1"]},
+    {"seq":7,"view":"player","viewer_id":"a","players":[{"id":"a","name":"A","state":"alive","role":"faithful","role_source_id":"e3"}],"fact_ids":["e1","e3","e6"]},
+    {"seq":7,"view":"omniscient","players":[{"id":"a","name":"A","state":"alive","role":"faithful","role_source_id":"e3"}],"fact_ids":["e1","e3","e5","e6"]},
+    {"seq":9,"view":"public","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1","e8"]}
+   ]
+  },
+  "acceptance": {
+   "facts": {
+    "e1":{"kind":"join","data":{"player_id":"a","name":"A"}},
+    "e3":{"kind":"role","data":{"player_id":"a","role":"faithful"}},
+    "e5":{"kind":"recruitment_offer","data":{"player_id":"a","offered_role":"traitor"}},
+    "e6":{"kind":"recruitment_resolution","data":{"player_id":"a","decision":"accepted"}},
+    "e7":{"kind":"role_change","data":{"player_id":"a","role":"traitor"}}
+   },
+   "cases":[
+    {"seq":6,"view":"omniscient","players":[{"id":"a","name":"A","state":"alive","role":"faithful","role_source_id":"e3"}],"fact_ids":["e1","e3","e5","e6"]},
+    {"seq":8,"view":"public","players":[{"id":"a","name":"A","state":"alive","role":"faithful","role_source_id":"e3"}],"fact_ids":["e1","e3"]},
+    {"seq":8,"view":"player","viewer_id":"a","players":[{"id":"a","name":"A","state":"alive","role":"traitor","role_source_id":"e7"}],"fact_ids":["e1","e3","e7"]},
+    {"seq":8,"view":"omniscient","players":[{"id":"a","name":"A","state":"alive","role":"traitor","role_source_id":"e7"}],"fact_ids":["e1","e3","e5","e6","e7"]}
+   ]
+  },
+  "protection": {
+   "facts": {
+    "e1":{"kind":"join","data":{"player_id":"a","name":"A"}},
+    "e3":{"kind":"protection","data":{"player_id":"a","action":"murder","start_seq":3,"end_seq":8}},
+    "e5":{"kind":"murder_attempt","data":{"player_id":"a"}},
+    "e6":{"kind":"murder_resolution","data":{"player_id":"a","outcome":"blocked"}}
+   },
+   "cases":[
+    {"seq":6,"view":"public","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1"]},
+    {"seq":6,"view":"player","viewer_id":"a","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1","e3"]},
+    {"seq":6,"view":"omniscient","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1","e3","e5","e6"]},
+    {"seq":7,"view":"public","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1","e6"]},
+    {"seq":8,"view":"public","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1","e3","e6"]}
+   ]
+  },
+  "late-join": {
+   "facts": {
+    "e1":{"kind":"join","data":{"player_id":"a","name":"A"}},
+    "e3":{"kind":"join","data":{"player_id":"b","name":"B"}},
+    "e5":{"kind":"restriction","data":{"player_id":"b","action":"vote","start_seq":5,"end_seq":7}},
+    "e7":{"kind":"night_outcome","data":{"outcome":"no_murder"}},
+    "e8":{"kind":"night_outcome","data":{"outcome":"no_murder"}}
+   },
+   "cases":[
+    {"seq":2,"view":"omniscient","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1"]},
+    {"seq":3,"view":"public","players":[{"id":"a","name":"A","state":"alive"}],"fact_ids":["e1"]},
+    {"seq":6,"view":"public","players":[{"id":"a","name":"A","state":"alive"},{"id":"b","name":"B","state":"alive","restrictions":["vote"]}],"fact_ids":["e1","e3","e5"]},
+    {"seq":6,"view":"player","viewer_id":"b","players":[{"id":"a","name":"A","state":"alive"},{"id":"b","name":"B","state":"alive","restrictions":["vote"]}],"fact_ids":["e1","e3","e5"]},
+    {"seq":6,"view":"omniscient","players":[{"id":"a","name":"A","state":"alive"},{"id":"b","name":"B","state":"alive","restrictions":["vote"]}],"fact_ids":["e1","e3","e5"]},
+    {"seq":8,"view":"public","players":[{"id":"a","name":"A","state":"alive"},{"id":"b","name":"B","state":"alive"}],"fact_ids":["e1","e3","e5"]}
+   ]
+  },
+  "endgame": {
+   "facts": {
+    "e1":{"kind":"join","data":{"player_id":"a","name":"A"}},
+    "e2":{"kind":"join","data":{"player_id":"b","name":"B"}},
+    "e3":{"kind":"join","data":{"player_id":"c","name":"C"}},
+    "e4":{"kind":"role","data":{"player_id":"a","role":"faithful"}},
+    "e5":{"kind":"role","data":{"player_id":"b","role":"faithful"}},
+    "e6":{"kind":"role","data":{"player_id":"c","role":"traitor"}},
+    "e7":{"kind":"endgame_round","data":{"choices":[{"player_id":"a","choice":"endgame"},{"player_id":"b","choice":"endgame"},{"player_id":"c","choice":"banish_again"}]}},
+    "e8":{"kind":"endgame_resolution","data":{"outcome":"banish_again"}},
+    "e9":{"kind":"banishment","data":{"player_id":"c"}},
+    "e10":{"kind":"endgame_resolution","data":{"outcome":"end"}},
+    "e11":{"kind":"terminal","data":{"winner":"faithful","survivors":["a","b"]}}
+   },
+   "cases":[
+    {"seq":11,"view":"public","players":[],"fact_ids":[]},
+    {"seq":12,"view":"public","players":[],"fact_ids":["e11"],"terminal":{"source_event_id":"e11","winner":"faithful","survivors":["a","b"]}},
+    {"seq":12,"view":"player","viewer_id":"a","players":[],"fact_ids":["e11"],"terminal":{"source_event_id":"e11","winner":"faithful","survivors":["a","b"]}},
+    {"seq":12,"view":"omniscient","players":[{"id":"a","name":"A","state":"alive","role":"faithful","role_source_id":"e4"},{"id":"b","name":"B","state":"alive","role":"faithful","role_source_id":"e5"},{"id":"c","name":"C","state":"banished","role":"traitor","role_source_id":"e6"}],"fact_ids":["e1","e2","e3","e4","e5","e6","e7","e8","e9","e10","e11"],"terminal":{"source_event_id":"e11","winner":"faithful","survivors":["a","b"]}},
+    {"seq":13,"view":"public","players":[],"fact_ids":["e6","e11"],"terminal":{"source_event_id":"e11","winner":"faithful","survivors":["a","b"]}}
+   ]
+  }
+ }
+}
