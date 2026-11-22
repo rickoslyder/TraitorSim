@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Replay Director · TraitorSim</title>
+  <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./player.js"></script>
+</head>
+<body>
+<main id="replay-player">
+  <header class="masthead"><div><p class="eyebrow">TraitorSim / Evidence replay</p><h1 id="replay-title">Replay Director</h1></div><p id="fixture" class="fixture">Synthetic demonstration</p></header>
+  <fieldset id="lenses" class="lenses" disabled>
+    <legend>Choose a learning lens</legend>
+    <label for="pov">Perspective<select id="pov" aria-describedby="lens-help"><option value="faithful">Faithful · limited knowledge</option><option value="traitor">Traitor · known viewer required</option><option value="omniscient">Omniscient · role spoilers</option></select></label>
+    <label for="viewer">Viewer<select id="viewer" aria-describedby="lens-help"><option value="">Spectator / no viewer</option></select></label>
+    <p id="lens-help">Learning lenses, not access controls. Omniscient reveals spoilers; Traitor needs a verified viewer.</p>
+  </fieldset>
+  <section aria-labelledby="beat-title" class="replay">
+    <div class="beat-heading"><div><p class="eyebrow" id="beat-status"></p><h2 id="beat-title">Loading presentation</h2></div><p id="state-message">Only recorded state will appear here.</p></div>
+    <p id="error" role="alert"></p><button id="load-retry" type="button" hidden>Retry metadata</button><button id="retry" type="button" hidden>Retry frame</button>
+    <fieldset id="transport" class="transport" disabled>
+      <legend>Replay controls</legend>
+      <div class="transport-buttons"><button type="button" id="restart">Restart</button><button type="button" id="previous">Previous beat</button><button type="button" id="play" aria-pressed="false">Play</button><button type="button" id="next">Next beat</button><output id="clock" for="scrub">0:00 / 1:05</output></div>
+      <label for="scrub">Replay position</label><input id="scrub" type="range" min="0" max="65000" step="1" value="0">
+      <nav id="beats" aria-label="Neutral beat navigation"></nav>
+    </fieldset>
+    <div id="stage" class="stage" data-scene="round-table">
+      <div class="atmosphere" aria-hidden="true"><img id="poster" alt="" hidden><video id="atmosphere" muted playsinline preload="metadata" hidden></video></div>
+      <p id="media-label" class="media-label" hidden>AI DRAMATIZATION — NOT GAME FOOTAGE</p>
+      <div id="table-diagram" class="floor" aria-hidden="true" hidden></div><p id="scene-title" class="scene-title"></p>
+      <ol id="seats" class="seats" aria-label="State map, not room attendance"></ol>
+    </div>
+    <div class="stage-caption"><p id="scene-caption">No current state map</p><p id="media-status">Deterministic scene · no game footage</p></div>
+    <div class="evidence">
+      <section aria-labelledby="selection-heading"><h3 id="selection-heading">Recorded selection</h3><p id="outcome"></p><h4 id="tally-heading">Public vote tally (recorded earlier)</h4><ul id="tally" aria-labelledby="tally-heading"></ul><details><summary>Individual public ballots</summary><ul id="ballots"></ul></details></section>
+      <section aria-labelledby="attendance-heading"><h3 id="attendance-heading">Breakfast / editorial arrival grouping</h3><p class="muted">Editorial groups from this frame; historical arrival chronology is unavailable.</p><h4>Arrivals disclosed</h4><ul id="arrivals"></ul><h4>Still unresolved</h4><ul id="unresolved"></ul></section>
+    </div>
+    <details class="provenance"><summary>Provenance &amp; how this view works</summary><p id="coverage">No current frame.</p><p id="session"></p><h3>How this view works</h3><p>Lenses are teaching perspectives, not access identities. Traitor view needs a known traitor selected from the full roster; a wrong selection is rejected without revealing roles. Omniscient reveals role spoilers. Viewer verification validates a learning slice, not identity ownership or access authorization.</p><p>This player requests only the current presentation slice. The server limits what each lens can see. Positions carry identity, never suspicion. Hidden roles read “Role hidden”; absence appears only when the current frame records elimination. Playback motion does not add game facts.</p><p>Authoritative means backed by recorded state; editorial means presentation context; unavailable means the source does not support a claim. No dialogue, accusation edges, reactions or arrival chronology are invented. Clips are optional generated room atmosphere, never evidence.</p><h3>Current source event IDs</h3><ul id="sources"></ul><h3>Coverage gaps</h3><ul id="gaps"></ul><h3>Editorial notes</h3><ul id="notes"></ul></details>
+  </section>
+  <p id="beat-live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+  <footer>Witness the change. Inspect the source. <span>Space to play / pause outside controls.</span></footer>
+  <noscript>This replay requires JavaScript to request server-filtered presentation frames.</noscript>
+</main>
+</body>
+</html>
