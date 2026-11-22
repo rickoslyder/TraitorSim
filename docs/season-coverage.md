@@ -17,7 +17,9 @@ a full scripted IE S2 game), `tests/test_uk_celebrity_s2_duel_p4c.py`
 shortlist murder, plus a full scripted UK S4 game) and
 `tests/test_us_s5_bonus_and_reveal_stop_p4e.py` (P4e: New Blood's Traitor
 banishment bonus and reveal cut-off, plus a full scripted game on a test-only
-copy of the profile).
+copy of the profile) and `tests/test_us_s5_accomplice_and_pardon_p4f.py`
+(P4f: the Accomplice trial and the pardon, plus a full scripted
+`us_s5_new_blood` game).
 
 How to read this:
 
@@ -44,7 +46,7 @@ How to read this:
 | `uk_s4` | yes | approximate | - |
 | `uk_celebrity_s2` | yes | approximate | - |
 | `ie_s2` | yes | approximate | - |
-| `us_s5_new_blood` | no | approximate | `recruitment.modes` contains `accomplice_trial`, `banishment.override=pardon` |
+| `us_s5_new_blood` | yes | approximate | - |
 
 P4a (engine) made `finale.entry_count` 3, 4 and 5 and `prize.beneficiary:
 charity` executable, so those reasons are gone from `uk_celebrity_s2`,
@@ -56,11 +58,13 @@ runs. P4d (engine) made `twists.enabled: secret_traitor`, `murder.mode:
 shortlist` and `murder.pool: shortlist_only` executable, so `uk_s4` now runs.
 P4e (engine) made `prize.adjustments: traitor_banish_bonus` and
 `banishment.role_reveal_stops_at: last_banishment_before_endgame`
-executable, so `us_s5_new_blood` is down to two reasons (accomplice trial and
-pardon, P4f); a test pins every profile's reasons. How it works:
-`docs/rulesets.md`, "Finale entry and prize award", "US New Blood bonus and
-reveal cut-off", "UK S4 Secret Traitor", "UK Celebrity S2 duel" and "Ireland
-S2 mechanics".
+executable. P4f (engine) made `recruitment.modes: accomplice_trial` and
+`banishment.override: pardon` executable, so `us_s5_new_blood` now runs and
+every shipped profile is runnable; a test pins every profile's (empty)
+reasons. How it works: `docs/rulesets.md`, "US New Blood Accomplice trial and
+pardon", "Finale entry and prize award", "US New Blood bonus and reveal
+cut-off", "UK S4 Secret Traitor", "UK Celebrity S2 duel" and "Ireland S2
+mechanics".
 
 None of these seasons is `faithful`: every one has `unknown` and `inferred`
 parameters and omitted mechanics. Fixing a profile's refusals makes it
@@ -331,14 +335,15 @@ Katie joined via the Accomplice trial and Shane by ultimatum. USD, ceiling
 250000 (Wikipedia; $246,300 won by Shane as the sole Traitor). Every claim is
 Wikipedia (fan-wiki) or weaker. Fan-wiki is accepted.
 
-Why unrunnable, two remaining core mechanics (P4a made the five-player fire
-executable; P4e the bonus and the reveal cut-off):
+Runnable since P4f, and still `approximate` (how: `docs/rulesets.md`, "US
+New Blood Accomplice trial and pardon"):
 
-- Accomplice trial (`recruitment.modes` contains `accomplice_trial`): two
-  contestants do tests, the Traitors cloak one (Katie) and murder the other
-  (Xavier). It produced the Traitor who later recruited the winner.
-- Pardon (`banishment.override=pardon`): a mission winner (Shane) may undo one
-  banishment. He pardoned Victor, who then reached the fire.
+- Accomplice trial (`recruitment.modes` contains `accomplice_trial`,
+  fan-wiki): two contestants are Accomplices; the original Traitors cloak one
+  (Katie) and murder the other (Xavier) that night. It produced the Traitor
+  who later recruited the winner.
+- Pardon (`banishment.override=pardon`, fan-wiki): a mission winner (Shane)
+  may undo one banishment. He pardoned Victor, who then reached the fire.
 
 Executable since P4a: fire entry at five (`finale.entry_count=5`; the endgame
 opened with Shane, Abbey, Wyatt, Victor and Katie).
@@ -358,7 +363,32 @@ cut-off"):
 
 Fidelity gaps:
 
-- unsupported by engine: `recruitment.modes`, `banishment.override`.
+- unsupported by engine: none.
+- inferred details of the P4f mechanics (each a detail claim with confidence
+  `inferred`, listed as its own gap):
+  - `recruitment.modes:accomplice_trial_candidates`: the director schedules
+    the trial on any night with two distinct living Faithfuls; the tests are
+    not modelled.
+  - `recruitment.modes:accomplice_trial_choice`: each living original Traitor
+    (every living Traitor if no original is alive) proposes which Accomplice
+    dies; most proposals, then social influence, then player ID.
+  - `recruitment.modes:accomplice_trial_decline`: missing answer accepts; a
+    decline stays Faithful; the other is murdered either way; one murder.
+  - `recruitment.modes:accomplice_trial_shield`: a Shield on the reject blocks
+    the murder with no substitute.
+  - `banishment.override:pardon_holder`: the director grants the pardon to one
+    living player for one day (the mission is not modelled).
+  - `banishment.override:pardon_uses`: one per game, only at that day's
+    ordinary Round Table; never at the fire; unused, it expires.
+  - `banishment.override:pardon_timing`: asked after the vote and tie-break,
+    before the player leaves or any reveal; pardoned means no banishment that
+    day (no revote), no reveal, no Traitor bonus.
+  - `banishment.override:pardon_fallback`: a missing or malformed answer lets
+    the banishment stand.
+  - `banishment.override:pardon_role_hidden`: the pardoned player's role never
+    reaches player or public views.
+  `recruitment.modes:accomplice_trial` is a fan-wiki detail claim and counts
+  as sourced.
 - inferred details of the P4e mechanics. The YAML is silent on each, so each
   is a detail claim with confidence `inferred`, listed as its own gap:
   - `prize.adjustments:bonus_on_silent_banishment`: a Traitor banished at the
@@ -378,9 +408,9 @@ Fidelity gaps:
 - confidence unknown: `dagger.enabled` (US S4 dagger not imported),
   `seer.enabled` (US S3 Seer not assumed), `recruitment.standard_refusal`,
   `banishment.tie_second` (no second-tie rule stated; engine default kept, not
-  a sourced random draw), `finale.dilemma`. `recruitment.modes` is also
-  `unknown`-sourced (standard seduce not documented as used), but it is listed
-  under unsupported.
+  a sourced random draw), `finale.dilemma`, `recruitment.modes` (the
+  parameter claim is `unknown` because the standard seduce is not documented
+  as used; the accomplice trial itself is a fan-wiki detail).
 - confidence inferred: `shield.duration`, `recruitment.trigger`,
   `early_traitor_depletion.all_traitors_gone`,
   `early_traitor_depletion.majority_autowin`, `finale.terminal_policy_pack`,
@@ -398,19 +428,10 @@ Fidelity gaps:
   cancels the murder), Death Parade murder shortlist, fire tie resolved by
   revote (2-2 then 3-1, no plea described).
 
-Mechanics needed to make it runnable (P4f):
-
-2. Accomplice trial (`recruitment.modes: accomplice_trial`): the Traitors
-   name two candidates, both do tests, the Traitors cloak one and murder the
-   other that night. Recruit plus murder, like the IE and Celebrity modes.
-3. Pardon (`banishment.override: pardon`, and the matching
-   `twists.enabled: pardon` if it is modelled as a twist): a mission winner
-   may cancel one banishment, after the vote and before the player leaves.
-   The cancelled player stays in the game and the round table ends with no
-   banishment.
-
 Done in P4a: five-player fire entry. Done in P4e: the Traitor banishment
-bonus (1) and the reveal cut-off (4).
+bonus (1) and the reveal cut-off (4). Done in P4f: the Accomplice trial (2)
+and the pardon (3), modelled as `banishment.override` only
+(`twists.enabled: pardon` stays unexecutable vocabulary).
 
 Mechanics needed to make it faithful (after runnable):
 
@@ -431,11 +452,8 @@ night-one recruit picks the murder and the dagger second tie (`ie_s2`). Done
 in P4c: the recruitment duel (`uk_celebrity_s2`). Done in P4d: the Secret
 Traitor plus shortlist murder (`uk_s4`). Done in P4e: the Traitor
 banishment bonus and the last-pre-endgame reveal cut-off (`us_s5_new_blood`).
-The P4c duel path (the
-Traitors choose between two candidates, recruit one and murder the other) is
-a starting point for the accomplice trial.
+Done in P4f: the Accomplice trial (built on the P4c duel's pair path) and the
+pardon (`us_s5_new_blood`).
 
-| Mechanic | Seasons blocked |
-| --- | --- |
-| Recruitment that also murders (accomplice trial) | `us_s5_new_blood` |
-| Pardon | `us_s5_new_blood` |
+No shipped season is blocked any more. The remaining work is fidelity (the
+omitted mechanics and `unknown` claims listed per season above).

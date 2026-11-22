@@ -115,16 +115,12 @@ def test_every_profiles_reasons_after_p4d() -> None:
         "ie_s2": [],
         "uk_celebrity_s2": [],
         "uk_s4": [],
-        # Unchanged by P4d.
-        "us_s5_new_blood": [
-            "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + suffix,
-            "unsupported value 'pardon' for mechanics.banishment.override" + suffix,
-        ],
+        "us_s5_new_blood": [],  # P4f: accomplice trial and pardon run
     }
     listed = {e["id"]: e for e in list_rulesets()}
     assert {k: v["reasons"] for k, v in listed.items()} == expected
     assert listed[UK4]["status"] == "runnable" and listed[UK4]["fidelity"] == "approximate"
-    assert listed["us_s5_new_blood"]["status"] == "unrunnable"
+    assert listed["us_s5_new_blood"]["status"] == "runnable"
 
 
 @pytest.mark.parametrize(

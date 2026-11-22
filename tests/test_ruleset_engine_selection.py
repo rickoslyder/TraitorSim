@@ -78,14 +78,11 @@ def test_list_rulesets_reports_bundled_profiles_only_by_default() -> None:
         "status": "runnable",
         "reasons": [],
     }
-    # P4b: ie_s2 runs; P4c: uk_celebrity_s2 runs; P4d: uk_s4 runs (all
-    # approximate). Only us_s5_new_blood stays refused.
-    for entry in listed[:4]:
+    # P4b: ie_s2 runs; P4c: uk_celebrity_s2; P4d: uk_s4; P4f: us_s5_new_blood
+    # (all approximate). No bundled profile is refused.
+    for entry in listed:
         assert entry["status"] == "runnable" and entry["reasons"] == []
         assert entry["fidelity"] == "approximate"
-    entry = listed[4]
-    assert entry["id"] == "us_s5_new_blood" and entry["status"] == "unrunnable"
-    assert entry["reasons"] and all("unsupported value" in r for r in entry["reasons"])
 
 
 def test_list_rulesets_includes_search_paths_and_skips_invalid(tmp_path: Path) -> None:

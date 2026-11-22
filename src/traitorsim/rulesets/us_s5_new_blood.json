@@ -2,7 +2,7 @@
   "schema_version": 2,
   "identity": {
     "id": "us_s5_new_blood",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "territory": "US",
     "series": 5,
     "edition": "civilian",
@@ -267,6 +267,36 @@
       "note": "Accomplice trial (two candidates do tests; Katie cloaked, Xavier murdered) and the sole-Traitor ultimatum are fan-wiki; the standard seduce is not documented as used and is the engine default"
     },
     {
+      "claim": "recruitment.modes:accomplice_trial",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "fan-wiki",
+      "note": "Cumming said two contestants would be Accomplices and must complete tests before the original Traitors decide who joins the turret; Katie joined (cloaked), Xavier was murdered (episode 3)"
+    },
+    {
+      "claim": "recruitment.modes:accomplice_trial_candidates",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML silent on who names the two Accomplices and when: the director schedules the trial on any night with two distinct living Faithfuls (at least one living Traitor); the tests themselves are not modelled"
+    },
+    {
+      "claim": "recruitment.modes:accomplice_trial_choice",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "each living original (never recruited) Traitor proposes which Accomplice is murdered (every living Traitor if no original is alive); most proposals wins, a tie or no valid proposal falls back to highest social influence, then player ID"
+    },
+    {
+      "claim": "recruitment.modes:accomplice_trial_decline",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML silent: the chosen Accomplice gets a private offer; a missing answer accepts; a decline leaves them Faithful; the other Accomplice is murdered either way and no other murder happens that night"
+    },
+    {
+      "claim": "recruitment.modes:accomplice_trial_shield",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML silent: a Shield on the rejected Accomplice blocks the murder with no substitute victim, as for any murder"
+    },
+    {
       "claim": "recruitment.standard_refusal",
       "value": "remains_faithful_no_murder",
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
@@ -362,6 +392,36 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
       "confidence": "fan-wiki",
       "note": "mission winner Shane chose whether a banishment stands; he pardoned Victor, who reached the fire"
+    },
+    {
+      "claim": "banishment.override:pardon_holder",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML: the mission winner (Shane) chose. The mission is not modelled; the director grants the pardon to one living player for one day (engine.grant_pardon)"
+    },
+    {
+      "claim": "banishment.override:pardon_uses",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "one pardon observed; the engine allows one per game, usable only at the granted day's ordinary Round Table (never at the fire); unused, it expires"
+    },
+    {
+      "claim": "banishment.override:pardon_timing",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML: the holder chooses whether a banishment stands. The engine asks after the vote and any tie-break, before the player leaves or any role is revealed. Pardoned: nobody is banished that day (no revote), no role is revealed and no Traitor bonus applies"
+    },
+    {
+      "claim": "banishment.override:pardon_fallback",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "a missing or malformed holder answer lets the banishment stand"
+    },
+    {
+      "claim": "banishment.override:pardon_role_hidden",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "YAML says only that Victor's banishment did not stand; a banishment that does not stand reveals nothing, so the pardoned player's role never reaches player or public views"
     },
     {
       "claim": "finale.entry_count",

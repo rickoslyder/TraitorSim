@@ -21,7 +21,6 @@ from src.traitorsim.core.game_engine_async import GameEngineAsync
 from src.traitorsim.core.game_state import FinaleStatus, GameState, Player, TrustMatrix
 from src.traitorsim.core.ruleset_primitives import unsupported_reasons
 from src.traitorsim.core.rulesets import (
-    UnrunnableRulesetError,
     list_rulesets,
     load_ruleset,
     resolve_ruleset,
@@ -145,24 +144,13 @@ def test_registry_supports_entry_3_4_5_and_charity_only() -> None:
     assert unsupported_reasons("prize.beneficiary", "personal") == []
 
 
-SHRUNK_REASONS = {
-    "us_s5_new_blood": [
-        "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + _SUFFIX,
-        "unsupported value 'pardon' for mechanics.banishment.override" + _SUFFIX,
-    ],
-}
-
-
-@pytest.mark.parametrize("ruleset_id", sorted(SHRUNK_REASONS))
-def test_season_profiles_stay_refused_with_only_the_fixed_reasons_removed(ruleset_id) -> None:
-    with pytest.raises(UnrunnableRulesetError) as caught:
-        load_ruleset(ruleset_id)
-    assert list(caught.value.reasons) == SHRUNK_REASONS[ruleset_id]
+def test_new_blood_runs_with_its_five_player_fire() -> None:
+    # P4f removed New Blood's last refusals; the P4a fire entry at five holds.
+    load_ruleset("us_s5_new_blood")
     listed = {entry["id"]: entry for entry in list_rulesets()}
-    assert listed[ruleset_id]["status"] == "unrunnable"
-    assert listed[ruleset_id]["reasons"] == SHRUNK_REASONS[ruleset_id]
-    joined = " ".join(caught.value.reasons)
-    assert "finale.entry_count" not in joined and "prize.beneficiary" not in joined
+    assert listed["us_s5_new_blood"]["status"] == "runnable"
+    assert listed["us_s5_new_blood"]["reasons"] == []
+    assert resolve_ruleset("us_s5_new_blood").finale_contract["target_roster"] == 5
 
 
 def test_uk_s3_mechanics_unchanged() -> None:

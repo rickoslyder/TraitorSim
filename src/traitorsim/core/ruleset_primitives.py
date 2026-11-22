@@ -303,10 +303,15 @@ _PRIMITIVE_LIST = (
             ),
             "modes": ListParam(
                 _enum(
-                    ("standard_offer", "sole_traitor_ultimatum", "early_recruit_chooses_murder", "duel"),
+                    (
+                        "standard_offer",
+                        "sole_traitor_ultimatum",
+                        "early_recruit_chooses_murder",
+                        "duel",
+                        "accomplice_trial",
+                    ),
                     (
                         "blackmail",
-                        "accomplice_trial",
                         "cloak_one_of_two",
                         "midnight_plea",
                     ),
@@ -385,7 +390,7 @@ _PRIMITIVE_LIST = (
                     "banishment_to_four",
                 ),
             ),
-            "override": _enum(("none",), ("pardon",)),
+            "override": _enum(("none", "pardon")),
         },
     ),
     Primitive(

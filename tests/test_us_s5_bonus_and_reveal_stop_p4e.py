@@ -3,9 +3,9 @@
 Source: traitorsim-research/season-rules-2026-11/us-s05-new-blood.yaml
 (``prize.traitor_banish_bonus``: $15,000 for every Traitor banished before the
 finale; ``banishment.role_revealed_at_banishment``: every banishment reveals
-except the last one before the endgame). ``us_s5_new_blood`` itself stays
-unrunnable (accomplice trial and pardon are P4f), so engine tests run a
-test-only copy with only those two values neutralised.
+except the last one before the endgame). Engine tests run a test-only copy
+with the P4f values (accomplice trial, pardon) neutralised, so these two
+mechanics are exercised in isolation; P4f tests cover the shipped profile.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from src.traitorsim.core.game_state import FinaleStatus, Player
 from src.traitorsim.core.ruleset_primitives import unsupported_reasons
 from src.traitorsim.core.rulesets import (
     RulesetError,
-    UnrunnableRulesetError,
     list_rulesets,
     load_profile,
     resolve_ruleset,
@@ -38,11 +37,6 @@ NB = "us_s5_new_blood"
 NB_TEST = "p4e_new_blood_core"
 BONUS = 15000.0
 CEILING = 250000.0
-_SUFFIX = ": registered vocabulary that the engine cannot execute"
-NB_REASONS = [
-    "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + _SUFFIX,
-    "unsupported value 'pardon' for mechanics.banishment.override" + _SUFFIX,
-]
 INFERRED_DETAILS = {
     "prize.adjustments:bonus_on_silent_banishment",
     "prize.adjustments:bonus_pot_ceiling",
@@ -134,33 +128,19 @@ def test_bonus_and_reveal_stop_are_supported_and_nothing_else_moved() -> None:
         assert unsupported_reasons("prize.adjustments", [other])
     for stop in ("never", "finale_banishments", "final_day", "fire_only", "banishment_to_four"):
         assert unsupported_reasons("banishment.role_reveal_stops_at", stop)
-    # P4f scope stays refused.
-    assert unsupported_reasons("recruitment.modes", ["accomplice_trial"])
-    assert unsupported_reasons("banishment.override", "pardon")
+    # P4f: the accomplice trial and pardon are executable too.
+    assert unsupported_reasons("recruitment.modes", ["accomplice_trial"]) == []
+    assert unsupported_reasons("banishment.override", "pardon") == []
 
 
-def test_every_profiles_reasons_after_p4e() -> None:
-    expected = {
-        "uk_s3": [],
-        "ie_s2": [],
-        "uk_celebrity_s2": [],
-        "uk_s4": [],
-        NB: NB_REASONS,
-    }
+def test_every_profiles_reasons_after_p4f() -> None:
     listed = {e["id"]: e for e in list_rulesets()}
-    assert {k: v["reasons"] for k, v in listed.items()} == expected
-    assert {k: v["status"] for k, v in listed.items()} == {
-        "uk_s3": "runnable",
-        "ie_s2": "runnable",
-        "uk_celebrity_s2": "runnable",
-        "uk_s4": "runnable",
-        NB: "unrunnable",
+    assert {k: v["reasons"] for k, v in listed.items()} == {
+        k: [] for k in ("uk_s3", "ie_s2", "uk_celebrity_s2", "uk_s4", NB)
     }
-    with pytest.raises(UnrunnableRulesetError) as caught:
-        validate_ruleset(_shipped())
-    assert list(caught.value.reasons) == NB_REASONS
-    with pytest.raises(UnrunnableRulesetError):
-        resolve_ruleset(NB)
+    assert {v["status"] for v in listed.values()} == {"runnable"}
+    validate_ruleset(_shipped())
+    assert resolve_ruleset(NB).traitor_banish_bonus == BONUS
 
 
 def test_shipped_profile_declares_the_sourced_amount_and_inferred_details() -> None:

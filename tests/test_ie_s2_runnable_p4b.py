@@ -204,10 +204,7 @@ def test_other_profiles_reasons_are_unchanged() -> None:
         "uk_s3": [],
         "uk_celebrity_s2": [],  # P4c: the duel runs
         "uk_s4": [],  # P4d: the Secret Traitor runs
-        "us_s5_new_blood": [
-            "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + suffix,
-            "unsupported value 'pardon' for mechanics.banishment.override" + suffix,
-        ],
+        "us_s5_new_blood": [],  # P4f: accomplice trial and pardon run
         "ie_s2": [],
     }
     listed = {e["id"]: e for e in list_rulesets()}

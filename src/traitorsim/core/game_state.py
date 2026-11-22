@@ -48,6 +48,13 @@ class RecruitmentMode(str, Enum):
     # UK Celebrity S2: night-one duel. Two Faithfuls plead; the Traitors
     # recruit one and murder the other (recruit plus murder of the reject).
     DUEL = "duel"
+    # US New Blood: two Accomplices; the original Traitors cloak one and
+    # murder the other (recruit plus murder, any director-scheduled night).
+    ACCOMPLICE_TRIAL = "accomplice_trial"
+
+
+# Modes that name two candidates: one is offered recruitment, one is murdered.
+PAIR_RECRUITMENT_MODES = frozenset({RecruitmentMode.DUEL, RecruitmentMode.ACCOMPLICE_TRIAL})
 
 
 class RecruitmentStatus(str, Enum):
@@ -476,7 +483,7 @@ class NoMurderFinalTransition:
 def recruitment_directive_id(
     night: int, mode: RecruitmentMode, target_player_id: str, second: Optional[str] = None
 ) -> str:
-    """Deterministic directive ID; a duel lists both (sorted) pleaders."""
+    """Deterministic directive ID; a pair mode lists both (sorted) candidates."""
     suffix = target_player_id if second is None else f"{target_player_id}-{second}"
     return f"recruitment-night-{night:03d}-{mode.value}-{suffix}"
 
@@ -491,8 +498,8 @@ class RecruitmentDirective:
     target_player_id: str
     status: RecruitmentStatus = RecruitmentStatus.PENDING
     resolution: Optional[Dict[str, Any]] = None
-    # Duel only: the second pleader (``target_player_id`` is the first; the
-    # pair is stored in sorted order).
+    # Pair modes only (duel, accomplice trial): the second candidate
+    # (``target_player_id`` is the first; the pair is stored sorted).
     second_target_player_id: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -511,7 +518,7 @@ class RecruitmentDirective:
 
     @property
     def pleader_ids(self) -> List[str]:
-        """Duel pleaders (empty for single-target modes)."""
+        """Pair-mode candidates (empty for single-target modes)."""
         if self.second_target_player_id is None:
             return []
         return [self.target_player_id, self.second_target_player_id]
@@ -670,6 +677,9 @@ class GameState:
     # Pot adjustments outside missions (New Blood ``traitor_banish_bonus``).
     # Public facts: each follows a revealed Traitor banishment.
     prize_adjustment_history: List[Dict[str, Any]] = field(default_factory=list)
+    # New Blood pardon (``banishment.override: pardon``): host record of the
+    # one mission-won pardon (holder, day, status, pardoned player).
+    pardon_record: Optional[Dict[str, Any]] = None
 
     players: List[Player] = field(default_factory=list)
     trust_matrix: Optional[TrustMatrix] = None
@@ -871,6 +881,7 @@ class GameState:
         early_recruit_enabled: bool = False,
         duel_enabled: bool = False,
         second_target_player_id: Optional[str] = None,
+        accomplice_trial_enabled: bool = False,
     ) -> RecruitmentDirective:
         """Validate then atomically queue exactly one host directive for a night.
 
@@ -878,7 +889,9 @@ class GameState:
         ruleset enables it (``early_recruit_enabled``) and only for night one.
         ``duel`` likewise needs ``duel_enabled`` and night one, and names two
         distinct living Faithful pleaders (``target_player_id`` and
-        ``second_target_player_id``). No other mode takes a second target.
+        ``second_target_player_id``). ``accomplice_trial`` needs
+        ``accomplice_trial_enabled``, may run on any night, and names two
+        candidates the same way. No other mode takes a second target.
         """
         if (
             self.no_murder_final_transition.active
@@ -896,7 +909,7 @@ class GameState:
         except (TypeError, ValueError):
             raise ValueError(
                 "Recruitment mode must be standard, sole_traitor_ultimatum, "
-                "early_recruit_chooses_murder or duel"
+                "early_recruit_chooses_murder, duel or accomplice_trial"
             )
         if normalized_mode is RecruitmentMode.EARLY_RECRUIT_CHOOSES_MURDER:
             if not early_recruit_enabled:
@@ -910,8 +923,13 @@ class GameState:
                 raise ValueError("duel is not enabled by the active ruleset")
             if night != 1:
                 raise ValueError("duel is a night-one recruitment")
+        elif normalized_mode is RecruitmentMode.ACCOMPLICE_TRIAL:
+            if not accomplice_trial_enabled:
+                raise ValueError("accomplice_trial is not enabled by the active ruleset")
         elif second_target_player_id is not None:
-            raise ValueError("Only a duel names a second recruitment target")
+            raise ValueError(
+                "Only a duel or accomplice trial names a second recruitment target"
+            )
         if not isinstance(target_player_id, str) or not target_player_id:
             raise ValueError("Recruitment target ID must be a non-empty string")
         if any(directive.night == night for directive in self.recruitment_directives):
@@ -919,9 +937,9 @@ class GameState:
                 f"A recruitment directive already exists for night {night}"
             )
         second: Optional[str] = None
-        if normalized_mode is RecruitmentMode.DUEL:
+        if normalized_mode in PAIR_RECRUITMENT_MODES:
             first, second = self._validate_duel_pleaders(
-                [target_player_id, second_target_player_id]
+                [target_player_id, second_target_player_id], normalized_mode
             )
             target_player_id = first.id
             second = second.id
@@ -1002,10 +1020,13 @@ class GameState:
             raise ValueError("Finale entry roster is below the recoverable minimum")
         return roster
 
-    def _validate_duel_pleaders(self, pleader_ids: object) -> tuple[Player, Player]:
-        """Two distinct living Faithful pleaders and at least one living Traitor.
+    def _validate_duel_pleaders(
+        self, pleader_ids: object, mode: RecruitmentMode = RecruitmentMode.DUEL
+    ) -> tuple[Player, Player]:
+        """Two distinct living Faithful candidates and at least one living Traitor.
 
-        Returns the pleaders sorted by player ID. Shared by scheduling and
+        Used by both pair modes (duel pleaders, accomplice-trial candidates).
+        Returns the candidates sorted by player ID. Shared by scheduling and
         night execution.
         """
         if (
@@ -1013,11 +1034,11 @@ class GameState:
             or len(pleader_ids) != 2
             or not all(isinstance(pid, str) and pid for pid in pleader_ids)
         ):
-            raise ValueError("A duel needs exactly two pleader IDs")
+            raise ValueError(f"A {mode.value} needs exactly two candidate IDs")
         if pleader_ids[0] == pleader_ids[1]:
-            raise ValueError("Duel pleaders must be two distinct players")
+            raise ValueError(f"{mode.value} candidates must be two distinct players")
         players = [
-            self._validate_recruitment_participants(RecruitmentMode.DUEL, pid)
+            self._validate_recruitment_participants(mode, pid)
             for pid in sorted(pleader_ids)
         ]
         return players[0], players[1]
@@ -1485,6 +1506,9 @@ class GameState:
             "prize_adjustment_history": [
                 dict(record) for record in self.prize_adjustment_history
             ],
+            "pardon_record": (
+                dict(self.pardon_record) if self.pardon_record is not None else None
+            ),
             "players": {
                 p.id: {
                     "id": p.id,

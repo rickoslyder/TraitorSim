@@ -29,6 +29,7 @@ from ..core.game_state import (
     NoMurderFinalTransition,
     Player,
     RecruitmentDirective,
+    PAIR_RECRUITMENT_MODES,
     RecruitmentMode,
     recruitment_directive_id,
     RecruitmentStatus,
@@ -259,6 +260,7 @@ class GameEngineAsync:
         self.game_state.finale = FinaleState()
         self.game_state.publicly_revealed_role_ids = set()
         self.game_state.prize_adjustment_history = []
+        self.game_state.pardon_record = None
         self.game_state.secret_traitor_id = None
         self.game_state.secret_traitor_active = False
         self.game_state.secret_traitor_record = None
@@ -1244,6 +1246,10 @@ class GameEngineAsync:
             return False
         self.game_state.no_murder_final_transition.target_roster = target
         self.game_state.activate_no_murder_final_transition(reason=reason)
+        pardon = self.game_state.pardon_record
+        if pardon is not None and pardon["status"] == "granted":
+            # The pardon is never usable at the fire.
+            pardon["status"] = "expired_finale"
         self.game_state.add_event(
             "FINALE_ENTRY_ROSTER_REACHED",
             GamePhase.FINAL_FIREPIT.value,
@@ -1308,6 +1314,20 @@ class GameEngineAsync:
             self._clear_roundtable_contexts()
             return
 
+        # New Blood pardon: the holder may undo this banishment before the
+        # player leaves and before any role reveal.
+        if await self._offer_pardon_async(banished_player):
+            self.game_state.vote_history.append(final_votes.copy())
+            self._emit_vote_completed(final_votes, tie_info)
+            await self._parallel_reflection_async(
+                [
+                    f"{banished_player.name} received the most votes",
+                    "The pardon was used: the banishment did not stand",
+                ]
+            )
+            self._clear_roundtable_contexts()
+            return
+
         # Frozen UK S3 authority: ordinary Round Tables always reveal the role.
         # Roster-entry seasons whose reveal stops at the final Round Table
         # (UK S4 broadcast) hide the role of the banishment that brings the
@@ -1351,30 +1371,7 @@ class GameEngineAsync:
 
         # Record votes in history (for countback tie-breaking)
         self.game_state.vote_history.append(final_votes.copy())
-        public_vote_explanations = [
-            dict(entry)
-            for record in self.game_state.ballot_round_history
-            if record["day"] == self.game_state.day
-            for entry in record["public_explanations"]
-        ]
-        public_ballot_rounds = [
-            dict(record)
-            for record in self.game_state.ballot_round_history
-            if record["day"] == self.game_state.day
-        ]
-
-        self._emit_event(
-            EventType.VOTE_COMPLETED,
-            {
-                "votes": final_votes,
-                "vote_counts": dict(final_vote_counts),
-                "revote_triggered": tie_info.get("revote_triggered", False),
-                "random_resolution": tie_info.get("random_resolution", False),
-                "resolution": tie_info,
-                "ballot_rounds": public_ballot_rounds,
-                "public_vote_explanations": public_vote_explanations,
-            },
-        )
+        self._emit_vote_completed(final_votes, tie_info)
         self._emit_event(
             EventType.PLAYER_BANISHED,
             {
@@ -1413,6 +1410,129 @@ class GameEngineAsync:
             events.append("Revote among tied players decided the banishment")
         await self._parallel_reflection_async(events)
         self._clear_roundtable_contexts()
+
+    def _emit_vote_completed(
+        self, final_votes: Dict[str, str], tie_info: Dict[str, Any]
+    ) -> None:
+        """Publish the day's completed ordinary vote (with or without a banishment)."""
+        day = self.game_state.day
+        public_vote_explanations = [
+            dict(entry)
+            for record in self.game_state.ballot_round_history
+            if record["day"] == day
+            for entry in record["public_explanations"]
+        ]
+        public_ballot_rounds = [
+            dict(record)
+            for record in self.game_state.ballot_round_history
+            if record["day"] == day
+        ]
+        self._emit_event(
+            EventType.VOTE_COMPLETED,
+            {
+                "votes": final_votes,
+                "vote_counts": dict(Counter(final_votes.values())),
+                "revote_triggered": tie_info.get("revote_triggered", False),
+                "random_resolution": tie_info.get("random_resolution", False),
+                "resolution": tie_info,
+                "ballot_rounds": public_ballot_rounds,
+                "public_vote_explanations": public_vote_explanations,
+            },
+        )
+
+    # --- New Blood pardon (banishment.override: pardon) ---------------------
+
+    def grant_pardon(self, *, holder_id: str, day: int) -> Dict[str, Any]:
+        """Director boundary: ``holder_id`` won the pardon mission on ``day``.
+
+        Sourced (us-s05-new-blood.yaml): the mission winner may choose whether
+        a banishment stands or the banished player remains. Inferred: one
+        pardon per game, usable only at that day's ordinary Round Table; the
+        mission itself is not modelled.
+        """
+        if not self._active_ruleset().pardon_enabled:
+            raise ValueError("pardon is not enabled by the active ruleset")
+        state = self.game_state
+        if (
+            state.no_murder_final_transition.active
+            or state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise ValueError("A pardon cannot be granted after the final transition")
+        if state.pardon_record is not None:
+            raise ValueError("The pardon has already been granted")
+        if not isinstance(day, int) or isinstance(day, bool) or day < max(1, state.day):
+            raise ValueError("Pardon day must be a current or future day")
+        holder = state.get_player(holder_id) if isinstance(holder_id, str) else None
+        if holder is None or not holder.alive:
+            raise ValueError("Pardon holder must be a living player")
+        state.pardon_record = {
+            "holder_id": holder.id,
+            "day": day,
+            "status": "granted",
+            "banished_candidate_id": None,
+            "decision_status": None,
+        }
+        return dict(state.pardon_record)
+
+    async def _offer_pardon_async(self, banished_player: Player) -> bool:
+        """Ask the holder whether this banishment stands. True when pardoned.
+
+        Inferred: a missing or malformed answer lets the banishment stand; an
+        unused pardon is spent at its Round Table; the holder may pardon any
+        player the vote selected, themselves included.
+        """
+        state = self.game_state
+        record = state.pardon_record
+        if (
+            record is None
+            or record["status"] != "granted"
+            or not self._active_ruleset().pardon_enabled
+        ):
+            return False
+        if record["day"] != state.day:
+            if record["day"] < state.day:
+                record["status"] = "expired_unused"
+            return False
+        holder = state.get_player(record["holder_id"])
+        if holder is None or not holder.alive:
+            record["status"] = "expired_holder_gone"
+            return False
+        record["banished_candidate_id"] = banished_player.id
+        offer = {"day": state.day, "banished_player_id": banished_player.id}
+        agent = self.player_agents.get(holder.id)
+        decision: Any = None
+        decide = getattr(agent, "decide_pardon_async", None)
+        if decide is not None:
+            agent.tool_context["active_pardon_offer"] = dict(offer)
+            try:
+                decision = await decide(
+                    day=state.day, banished_player_id=banished_player.id
+                )
+            except Exception:
+                decision = None
+            finally:
+                agent.tool_context.pop("active_pardon_offer", None)
+        if isinstance(decision, bool):
+            record["decision_status"] = "submitted"
+        else:
+            decision = False
+            record["decision_status"] = "technical_fallback_banishment_stands"
+        if not decision:
+            record["status"] = "declined"
+            return False
+        record["status"] = "used"
+        record["pardoned_player_id"] = banished_player.id
+        # Public fact: the vote's result was undone. No role is published.
+        state.add_event(
+            "BANISHMENT_PARDONED",
+            GamePhase.ROUNDTABLE.value,
+            actor=holder.id,
+            target=banished_player.id,
+            data={"day": state.day, "role_revealed": False},
+            narrative=f"{banished_player.name} was pardoned and remains in the game.",
+        )
+        self.logger.info(f"{banished_player.name} was pardoned.")
+        return True
 
     async def _run_public_deliberation_async(self) -> List[Dict[str, Any]]:
         """Run stable accusation and defence passes and retain their public record."""
@@ -1612,8 +1732,9 @@ class GameEngineAsync:
     ) -> RecruitmentDirective:
         """Host/director boundary for explicitly scheduling one recruitment night.
 
-        A ``duel`` names both pleaders (``target_player_id`` and
-        ``second_target_player_id``); every other mode names one target.
+        A ``duel`` names both pleaders and an ``accomplice_trial`` both
+        Accomplices (``target_player_id`` and ``second_target_player_id``);
+        every other mode names one target.
         """
         return self.game_state.schedule_recruitment_directive(
             night=night,
@@ -1623,6 +1744,7 @@ class GameEngineAsync:
             early_recruit_enabled=self._active_ruleset().early_recruit_enabled,
             duel_enabled=self._active_ruleset().duel_enabled,
             second_target_player_id=second_target_player_id,
+            accomplice_trial_enabled=self._active_ruleset().accomplice_trial_enabled,
         )
 
     def _clear_recruitment_contexts(self) -> None:
@@ -1725,14 +1847,24 @@ class GameEngineAsync:
                 raise ValueError(
                     "early_recruit_chooses_murder needs the ruleset mode on night one"
                 )
-            if mode is RecruitmentMode.DUEL:
-                if not self._active_ruleset().duel_enabled or directive.night != 1:
-                    raise ValueError("duel needs the ruleset mode on night one")
+            if mode is RecruitmentMode.DUEL and (
+                not self._active_ruleset().duel_enabled or directive.night != 1
+            ):
+                raise ValueError("duel needs the ruleset mode on night one")
+            if (
+                mode is RecruitmentMode.ACCOMPLICE_TRIAL
+                and not self._active_ruleset().accomplice_trial_enabled
+            ):
+                raise ValueError("accomplice_trial needs the ruleset mode")
+            if mode in PAIR_RECRUITMENT_MODES:
                 pleaders = self.game_state._validate_duel_pleaders(
-                    [directive.target_player_id, directive.second_target_player_id]
+                    [directive.target_player_id, directive.second_target_player_id],
+                    mode,
                 )
             elif directive.second_target_player_id is not None:
-                raise ValueError("Only a duel names a second recruitment target")
+                raise ValueError(
+                    "Only a duel or accomplice trial names a second recruitment target"
+                )
             else:
                 target = self.game_state._validate_recruitment_participants(
                     mode, directive.target_player_id
@@ -1744,11 +1876,11 @@ class GameEngineAsync:
             raise ValueError(f"Invalid recruitment target or directive: {error}")
 
         duel_record: Optional[Dict[str, Any]] = None
-        if mode is RecruitmentMode.DUEL:
-            # The Traitors choose which pleader they recruit; the other is the
-            # night's murder victim. Only the chosen pleader gets the offer.
+        if mode in PAIR_RECRUITMENT_MODES:
+            # The Traitors choose which candidate they recruit; the other is the
+            # night's murder victim. Only the chosen candidate gets the offer.
             target, reject, duel_record = await self._choose_duel_recruit_async(
-                directive, pleaders
+                directive, pleaders, mode
             )
 
         agent = self.player_agents.get(target.id)
@@ -1780,10 +1912,12 @@ class GameEngineAsync:
                 )
             else:
                 # Documented role-neutral deterministic fallback by path only.
-                # A duel pleader asked to be recruited, so the fallback accepts.
+                # A duel pleader asked to be recruited and an Accomplice
+                # trialled for the turret, so the fallback accepts.
                 decision = mode in (
                     RecruitmentMode.SOLE_TRAITOR_ULTIMATUM,
                     RecruitmentMode.DUEL,
+                    RecruitmentMode.ACCOMPLICE_TRIAL,
                 )
                 reasoning = "Deterministic mode fallback applied."
                 decision_status = "technical_fallback"
@@ -1819,15 +1953,20 @@ class GameEngineAsync:
                         no_attempt_reason="recruitment_replaced_ordinary_murder",
                     )
                 )
-            elif mode is RecruitmentMode.DUEL:
-                # Recruit plus murder: the rejected pleader is murdered whether
-                # or not the chosen pleader accepts (decline is unsourced).
+            elif mode in PAIR_RECRUITMENT_MODES:
+                # Recruit plus murder: the rejected candidate is murdered whether
+                # or not the chosen one accepts (decline is unsourced).
                 assert duel_record is not None
-                history["duel_pleader_ids"] = list(directive.pleader_ids)
+                if mode is RecruitmentMode.DUEL:
+                    prefix = "duel"
+                    history["duel_pleader_ids"] = list(directive.pleader_ids)
+                else:
+                    prefix = "accomplice"
+                    history["accomplice_candidate_ids"] = list(directive.pleader_ids)
                 history["night_path"] = (
-                    "duel_recruit_accepted_reject_murdered"
+                    f"{prefix}_recruit_accepted_reject_murdered"
                     if decision
-                    else "duel_recruit_declined_reject_murdered"
+                    else f"{prefix}_recruit_declined_reject_murdered"
                 )
                 self._resolve_duel_reject_murder(reject, duel_record)
                 history["murder_resolution"] = duel_record
@@ -2408,23 +2547,36 @@ class GameEngineAsync:
         state.set_pending_murder_reveal(victim.id)
 
     async def _choose_duel_recruit_async(
-        self, directive: RecruitmentDirective, pleaders: Tuple[Player, Player]
+        self,
+        directive: RecruitmentDirective,
+        pleaders: Tuple[Player, Player],
+        mode: RecruitmentMode = RecruitmentMode.DUEL,
     ) -> Tuple[Player, Player, Dict[str, Any]]:
-        """UK Celebrity S2 duel: the Traitors pick which pleader they recruit.
+        """Pair modes: the Traitors pick which candidate they recruit.
 
-        Sourced (uk-celebrity-s02.yaml): two Traitors pick two Faithfuls to
-        plead; one is recruited, the other is murdered. Inferred: each living
-        Traitor proposes which pleader is murdered (the murder tool, limited to
-        the two pleader IDs); most proposals wins, and a tie or no valid
-        proposal falls back to highest social influence, then player ID. The
-        other pleader receives the private offer. Pleas are not modelled.
+        UK Celebrity S2 duel (uk-celebrity-s02.yaml): two Traitors pick two
+        Faithfuls to plead; one is recruited, the other is murdered. Inferred:
+        each living Traitor proposes which pleader is murdered (the murder
+        tool, limited to the two pleader IDs); most proposals wins, and a tie
+        or no valid proposal falls back to highest social influence, then
+        player ID. The other pleader receives the private offer. Pleas are not
+        modelled.
+
+        US New Blood accomplice trial (us-s05-new-blood.yaml): two Accomplices
+        do tests, then the original Traitors decide who joins the turret; the
+        other is murdered. Same choice, but only living original (never
+        recruited) Traitors propose; if none is alive, every living Traitor
+        does (inferred). The tests are not modelled.
         """
         pleader_ids = [pleaders[0].id, pleaders[1].id]
         traitors = sorted(self.game_state.alive_traitors, key=lambda p: p.id)
+        if mode is RecruitmentMode.ACCOMPLICE_TRIAL:
+            traitors = [p for p in traitors if not p.was_recruited] or traitors
+        key = "pleader_ids" if mode is RecruitmentMode.DUEL else "candidate_ids"
         record: Dict[str, Any] = {
             "day": self.game_state.day,
-            "mode": "duel",
-            "pleader_ids": list(pleader_ids),
+            "mode": mode.value,
+            key: list(pleader_ids),
             "living_traitor_proposer_ids": [p.id for p in traitors],
             "proposals": [],
             "eligible_target_ids": list(pleader_ids),
@@ -2489,9 +2641,9 @@ class GameEngineAsync:
     def _resolve_duel_reject_murder(
         self, reject: Player, record: Dict[str, Any]
     ) -> None:
-        """Murder the rejected pleader once; Shields resolve as for any murder."""
+        """Murder the rejected candidate once; Shields resolve as for any murder."""
         if not reject.alive or reject.role is not Role.FAITHFUL:
-            raise RuntimeError("Duel reject must be a living Faithful")
+            raise RuntimeError("Pair-mode reject must be a living Faithful")
         before = len(self.game_state.murder_decision_history)
         self.game_state.murder_decision_history.append(record)
         protecting_grant = self.game_state.active_shield_grant_for(

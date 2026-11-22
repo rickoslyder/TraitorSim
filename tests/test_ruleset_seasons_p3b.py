@@ -14,12 +14,9 @@ from importlib import resources
 import pytest
 
 from src.traitorsim.core.config import GameConfig
-from src.traitorsim.core.game_engine_async import GameEngineAsync
 from src.traitorsim.core.ruleset_primitives import unsupported_reasons
 from src.traitorsim.core.ruleset_profiles import compute_fidelity
 from src.traitorsim.core.rulesets import (
-    RulesetError,
-    UnrunnableRulesetError,
     list_rulesets,
     load_profile,
     load_ruleset,
@@ -59,14 +56,8 @@ EXPECTED = {
         "roster": (22, 2),
         "currency": "USD",
         "ceiling": 250000,
-        "reasons": [
-            "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + _SUFFIX,
-            "unsupported value 'pardon' for mechanics.banishment.override" + _SUFFIX,
-        ],
-        "unsupported_gaps": {
-            "recruitment.modes",
-            "banishment.override",
-        },
+        "reasons": [],  # P4f: accomplice trial and pardon run
+        "unsupported_gaps": set(),
         "omitted": {
             "murder.variants:poisoned_apple",
             "murder.variants:poisoned_chalice",
@@ -93,40 +84,22 @@ def _raw(ruleset_id: str) -> dict:
     return json.loads(resource.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("ruleset_id", REFUSED)
-def test_season_is_refused_at_every_entry_point_with_exact_reasons(ruleset_id) -> None:
-    reasons = EXPECTED[ruleset_id]["reasons"]
-    with pytest.raises(UnrunnableRulesetError) as caught:
-        validate_ruleset(_raw(ruleset_id))
-    assert list(caught.value.reasons) == reasons
-    for load in (load_ruleset, load_profile, resolve_ruleset, GameConfig.from_ruleset):
-        with pytest.raises(UnrunnableRulesetError) as caught:
-            load(ruleset_id)
-        assert list(caught.value.reasons) == reasons
+# P4b made ie_s2 and P4f us_s5_new_blood runnable, so the P3b refusal
+# invariants now hold in their positive form.
+assert not REFUSED, "P3b seasons are all runnable; update EXPECTED if that changes"
 
 
-@pytest.mark.parametrize("ruleset_id", REFUSED)
-def test_engine_refuses_season_before_any_provider(ruleset_id, monkeypatch) -> None:
-    from src.traitorsim.core import game_engine_async as engine_module
-
-    def forbidden(*args, **kwargs):
-        raise AssertionError("provider initialized before ruleset validation")
-
-    monkeypatch.setattr(engine_module, "GameMasterInteractions", forbidden)
-    monkeypatch.setattr(engine_module, "create_voice_emitter", forbidden)
-    size, traitors = EXPECTED[ruleset_id]["roster"]
-    config = GameConfig(
-        total_players=size,
-        num_traitors=traitors,
-        ruleset_id=ruleset_id,
-        enable_event_log=False,
-    )
-    with pytest.raises(RulesetError, match="unsupported value"):
-        GameEngineAsync(config)
+@pytest.mark.parametrize("ruleset_id", SEASONS)
+def test_season_loads_at_every_entry_point_with_no_reasons(ruleset_id) -> None:
+    validate_ruleset(_raw(ruleset_id))
+    for load in (load_ruleset, load_profile, resolve_ruleset):
+        load(ruleset_id)
+    config = GameConfig.from_ruleset(ruleset_id)
+    assert (config.total_players, config.num_traitors) == EXPECTED[ruleset_id]["roster"]
 
 
-@pytest.mark.parametrize("ruleset_id", REFUSED)
-def test_season_is_listed_unrunnable_with_reasons(ruleset_id) -> None:
+@pytest.mark.parametrize("ruleset_id", SEASONS)
+def test_season_is_listed_runnable_with_no_reasons(ruleset_id) -> None:
     listed = {entry["id"]: entry for entry in list_rulesets()}
     territory, series, edition, title = EXPECTED[ruleset_id]["identity"]
     assert listed[ruleset_id] == {
@@ -136,8 +109,8 @@ def test_season_is_listed_unrunnable_with_reasons(ruleset_id) -> None:
         "series": series,
         "edition": edition,
         "fidelity": "approximate",
-        "status": "unrunnable",
-        "reasons": EXPECTED[ruleset_id]["reasons"],
+        "status": "runnable",
+        "reasons": [],
     }
 
 
@@ -171,7 +144,7 @@ def test_fidelity_label_and_gaps(ruleset_id) -> None:
         by_reason.setdefault(gap["reason"], set()).add(gap["parameter"])
     assert by_reason.get("unsupported by engine", set()) == expected["unsupported_gaps"]
     assert by_reason["season mechanic not modelled"] == expected["omitted"]
-    # recruitment.modes is both unknown-sourced and unsupported; unsupported wins.
+    # A parameter that is both unknown-sourced and unsupported counts as unsupported.
     assert expected["unknown_gaps"] - expected["unsupported_gaps"] <= by_reason["confidence unknown"]
     assert not expected["unsupported_gaps"] & set(fidelity["rules"])
     for param in expected["unknown_gaps"]:
@@ -179,9 +152,9 @@ def test_fidelity_label_and_gaps(ruleset_id) -> None:
 
 
 def test_every_unsupported_value_is_registered_vocabulary() -> None:
-    # Fail-closed reasons come from the registry, not from unknown values.
-    assert unsupported_reasons("recruitment.modes", ["accomplice_trial"])
-    assert unsupported_reasons("banishment.override", "pardon")
+    # P4f: the accomplice trial and the pardon are executable now.
+    assert unsupported_reasons("recruitment.modes", ["accomplice_trial"]) == []
+    assert unsupported_reasons("banishment.override", "pardon") == []
     # P4e: the New Blood bonus and reveal cut-off are executable now.
     assert unsupported_reasons("prize.adjustments", ["traitor_banish_bonus"]) == []
     assert unsupported_reasons("banishment.role_reveal_stops_at", "last_banishment_before_endgame") == []

@@ -60,7 +60,7 @@ async def _duel_night(engine, a="p03", b="p04"):
 def test_duel_is_supported_and_uk_celebrity_s2_runs_approximate() -> None:
     assert unsupported_reasons("recruitment.modes", ["duel"]) == []
     # The other unsupported recruitment modes stay unsupported.
-    for mode in ("blackmail", "accomplice_trial", "cloak_one_of_two", "midnight_plea"):
+    for mode in ("blackmail", "cloak_one_of_two", "midnight_plea"):
         assert unsupported_reasons("recruitment.modes", [mode])
     active = resolve_ruleset(CELEB)
     assert active.duel_enabled is True and active.early_recruit_enabled is False
@@ -85,10 +85,7 @@ def test_every_profiles_reasons_after_p4c() -> None:
         "ie_s2": [],
         "uk_celebrity_s2": [],
         "uk_s4": [],  # P4d: the Secret Traitor runs
-        "us_s5_new_blood": [
-            "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + suffix,
-            "unsupported value 'pardon' for mechanics.banishment.override" + suffix,
-        ],
+        "us_s5_new_blood": [],  # P4f: accomplice trial and pardon run
     }
     listed = {e["id"]: e for e in list_rulesets()}
     assert {k: v["reasons"] for k, v in listed.items()} == expected
@@ -272,7 +269,7 @@ def test_duel_is_night_one_only_and_needs_the_ruleset_mode() -> None:
             )
         assert other.game_state.recruitment_directives == []
     # Only a duel takes a second target.
-    with pytest.raises(ValueError, match="Only a duel"):
+    with pytest.raises(ValueError, match="Only a duel or accomplice trial"):
         engine.schedule_recruitment_directive(
             night=1, mode="standard", target_player_id="p03", second_target_player_id="p04"
         )

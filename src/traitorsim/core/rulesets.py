@@ -698,6 +698,17 @@ class ActiveRuleset:
         return recruitment["enabled"] is True and "duel" in recruitment["modes"]
 
     @property
+    def accomplice_trial_enabled(self) -> bool:
+        """True when ``recruitment.modes`` includes ``accomplice_trial`` (US New Blood)."""
+        recruitment = self.mechanics["recruitment"]
+        return recruitment["enabled"] is True and "accomplice_trial" in recruitment["modes"]
+
+    @property
+    def pardon_enabled(self) -> bool:
+        """True when ``banishment.override`` is ``pardon`` (US New Blood)."""
+        return self.mechanics["banishment"]["override"] == "pardon"
+
+    @property
     def secret_traitor_enabled(self) -> bool:
         """True when ``twists.enabled`` includes ``secret_traitor`` (UK S4).
 

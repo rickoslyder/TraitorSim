@@ -70,6 +70,7 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
                     "sole_traitor_ultimatum",
                     "early_recruit_chooses_murder",
                     "duel",
+                    "accomplice_trial",
                 ],
             },
             "decision": {"type": "boolean"},
