@@ -1,0 +1,67 @@
+{
+  "schema_version": "v1",
+  "session_id": "offline",
+  "day": 2,
+  "phase": "breakfast",
+  "location_id": "breakfast_hall",
+  "players": [
+    {
+      "id": "p0",
+      "display_name": "Player 0",
+      "alive": true,
+      "seat_index": 0,
+      "role_visible": "traitor"
+    },
+    {
+      "id": "p1",
+      "display_name": "Player 1",
+      "alive": false,
+      "seat_index": 1,
+      "role_visible": "faithful"
+    },
+    {
+      "id": "p2",
+      "display_name": "Player 2",
+      "alive": false,
+      "seat_index": 2,
+      "role_visible": "faithful"
+    },
+    {
+      "id": "p3",
+      "display_name": "Player 3",
+      "alive": true,
+      "seat_index": 3,
+      "role_visible": "faithful"
+    },
+    {
+      "id": "p4",
+      "display_name": "Player 4",
+      "alive": true,
+      "seat_index": 4,
+      "role_visible": "faithful"
+    },
+    {
+      "id": "p5",
+      "display_name": "Player 5",
+      "alive": true,
+      "seat_index": 5,
+      "role_visible": "faithful"
+    },
+    {
+      "id": "p6",
+      "display_name": "Player 6",
+      "alive": true,
+      "seat_index": 6,
+      "role_visible": "faithful"
+    },
+    {
+      "id": "p7",
+      "display_name": "Player 7",
+      "alive": true,
+      "seat_index": 7,
+      "role_visible": "traitor"
+    }
+  ],
+  "prize_pot": 0.0,
+  "alive_count": 6
+}
