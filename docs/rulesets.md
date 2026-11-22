@@ -69,7 +69,12 @@ the profile.
   `n`'s ordinary Round Table, after the vote and any tie-break and before the
   player leaves or any role is revealed, the holder's agent is asked
   `decide_pardon_async(day=, banished_player_id=)` (offer in
-  `tool_context["active_pardon_offer"]`, erased afterwards). `True` undoes the
+  `tool_context["active_pardon_offer"]`, erased afterwards). `PlayerAgentSDK`
+  answers through the single-use private MCP tool `decide_pardon(day,
+  banished_player_id, decision, reasoning)`, checked against the offer and
+  `pardon_record` (granted, today, this holder, this candidate, Round Table
+  phase); any invalid or repeated call poisons the answer. The Concordia
+  backend picks `pardon`/`let_stand` and passes through the same tool. `True` undoes the
   banishment: the player stays alive, nobody is banished that day (no
   revote), no role is revealed, no Traitor bonus applies, and only
   `vote_completed` is published (no `player_banished`). A `BANISHMENT_PARDONED`

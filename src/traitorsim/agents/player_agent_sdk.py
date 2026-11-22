@@ -541,6 +541,7 @@ class PlayerAgentSDK:
                 "choose_murder_victim",
                 "choose_seer_target",
                 "decide_recruitment",
+                "decide_pardon",
                 "submit_finale_decision",
                 "cast_finale_banishment_vote",
                 "update_suspicion",
@@ -701,6 +702,49 @@ class PlayerAgentSDK:
             self.tool_context.pop("active_recruitment_offer", None)
             self.tool_context.pop("recruitment_offer", None)
             self.tool_context.pop("recruitment_decision_result", None)
+
+    async def decide_pardon_async(
+        self, *, day: int, banished_player_id: str
+    ) -> Optional[bool]:
+        """Answer the engine's pardon offer through the single-use MCP tool.
+
+        The engine places the offer in ``tool_context["active_pardon_offer"]``.
+        Returns the submitted boolean, or None (the banishment stands) when no
+        matching offer is active, the tool was not called, or a call was invalid.
+        """
+        offer = self.tool_context.get("active_pardon_offer")
+        if offer != {"day": day, "banished_player_id": banished_player_id}:
+            return None
+        self.tool_context.pop("pardon_decision_result", None)
+        self.tool_context.pop("pardon_action_invalid", None)
+        banished = self.game_state.get_player(banished_player_id)
+        name = banished.name if banished is not None else banished_player_id
+        prompt = (
+            f"Round Table, day {day}: the vote has fallen on {name} "
+            f"(`{banished_player_id}`). You hold the pardon. It can be used once, "
+            "only now, and it undoes this banishment; unused, it is lost. Call "
+            f"`decide_pardon` exactly once with day {day}, banished_player_id "
+            f"`{banished_player_id}`, a boolean decision (true = pardon), and concise "
+            "private reasoning based only on what you have seen."
+        )
+        try:
+            await self._query_with_fallback(prompt)
+            if self.tool_context.get("pardon_action_invalid"):
+                return None
+            result = self.tool_context.get("pardon_decision_result")
+            if (
+                not isinstance(result, dict)
+                or result.get("day") != day
+                or result.get("banished_player_id") != banished_player_id
+                or not isinstance(result.get("decision"), bool)
+            ):
+                return None
+            return result["decision"]
+        except Exception:
+            return None
+        finally:
+            self.tool_context.pop("pardon_decision_result", None)
+            self.tool_context.pop("pardon_action_invalid", None)
 
     async def decide_finale_end_banish_async(
         self, finale_round: int, allowed_options: List[str]

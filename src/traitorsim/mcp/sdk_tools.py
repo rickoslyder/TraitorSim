@@ -82,6 +82,20 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
         return game_tools.decide_recruitment(args, context)
 
     @tool(
+        "decide_pardon",
+        "Privately use or decline your pardon on today's banishment",
+        {
+            "day": {"type": "integer"},
+            "banished_player_id": {"type": "string"},
+            "decision": {"type": "boolean"},
+            "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},
+        },
+    )
+    async def decide_pardon_sdk(args: Dict[str, Any]) -> Dict[str, Any]:
+        """Record a private pardon decision (SDK-wrapped)."""
+        return game_tools.decide_pardon(args, context)
+
+    @tool(
         "make_public_roundtable_statement",
         "Make the requested public Round Table accusation or defence",
         {
@@ -204,6 +218,7 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
         cast_finale_banishment_vote_sdk,
         choose_seer_target_sdk,
         decide_recruitment_sdk,
+        decide_pardon_sdk,
         make_public_roundtable_statement_sdk,
         get_game_state_sdk,
         get_my_suspicions_sdk,

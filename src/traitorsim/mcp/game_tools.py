@@ -363,6 +363,74 @@ def decide_recruitment(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[st
     return {"content": [{"type": "text", "text": "Private decision recorded."}]}
 
 
+def decide_pardon(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    """Record the holder's single advisory answer to the active pardon offer.
+
+    The offer in ``active_pardon_offer`` must match ``GameState.pardon_record``
+    (granted, today, this holder, this banished candidate). The engine applies
+    the answer; this tool never mutates the record. Any invalid or repeated call
+    poisons the advisory so the banishment stands.
+    """
+
+    def reject(message: str) -> Dict[str, Any]:
+        if isinstance(context, dict) and isinstance(
+            context.get("active_pardon_offer"), dict
+        ):
+            context.pop("pardon_decision_result", None)
+            context["pardon_action_invalid"] = True
+        return _tool_error(message)
+
+    if not isinstance(args, dict) or not isinstance(context, dict):
+        return _tool_error("Malformed pardon action")
+    offer = context.get("active_pardon_offer")
+    player = context.get("player")
+    player_id = context.get("player_id")
+    state = context.get("game_state")
+    if not isinstance(offer, dict) or player is None or state is None:
+        return _tool_error("No active pardon offer")
+    if "pardon_decision_result" in context or context.get("pardon_action_invalid"):
+        return reject("Pardon decision has already been submitted")
+    phase = getattr(state.phase, "value", state.phase)
+    if phase != GamePhase.ROUNDTABLE.value:
+        return reject("No active Round Table")
+    record = getattr(state, "pardon_record", None)
+    if (
+        not isinstance(record, dict)
+        or record.get("status") != "granted"
+        or record.get("day") != state.day
+        or offer.get("day") != state.day
+        or record.get("banished_candidate_id") != offer.get("banished_player_id")
+    ):
+        return reject("Pardon offer does not match authoritative state")
+    if (
+        player.id != player_id
+        or player_id != record.get("holder_id")
+        or state.get_player(player_id) is not player
+        or not player.alive
+    ):
+        return reject("Only the living pardon holder may decide")
+    if args.get("day") != offer["day"]:
+        return reject("Day does not match the active pardon offer")
+    if args.get("banished_player_id") != offer["banished_player_id"]:
+        return reject("Player does not match the active pardon offer")
+    decision = args.get("decision")
+    if not isinstance(decision, bool):
+        return reject("Pardon decision must be a boolean")
+    reasoning = args.get("reasoning")
+    if not isinstance(reasoning, str) or not reasoning.strip():
+        return reject("Pardon reasoning must be non-empty")
+    reasoning = reasoning.strip()
+    if len(reasoning) > MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH:
+        return reject("Pardon reasoning must be at most 500 characters")
+    context["pardon_decision_result"] = {
+        "day": offer["day"],
+        "banished_player_id": offer["banished_player_id"],
+        "decision": decision,
+        "reasoning": reasoning,
+    }
+    return {"content": [{"type": "text", "text": "Private pardon decision recorded."}]}
+
+
 def make_public_roundtable_statement(
     args: Dict[str, Any], context: Dict[str, Any]
 ) -> Dict[str, Any]:
@@ -990,6 +1058,20 @@ TOOL_DEFINITIONS = {
                 "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},
             },
             "required": ["directive_id", "mode", "decision", "reasoning"],
+        },
+    },
+    "decide_pardon": {
+        "function": decide_pardon,
+        "description": "Privately use or decline your pardon on today's banishment",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "day": {"type": "integer"},
+                "banished_player_id": {"type": "string"},
+                "decision": {"type": "boolean"},
+                "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},
+            },
+            "required": ["day", "banished_player_id", "decision", "reasoning"],
         },
     },
     "make_public_roundtable_statement": {

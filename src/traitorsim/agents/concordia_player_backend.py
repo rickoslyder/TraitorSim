@@ -17,14 +17,14 @@ import re
 import sys
 import time
 from types import SimpleNamespace
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Iterable, List, Optional, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
 
 from ..core.config import GameConfig
 from ..core.game_state import GameState, Player
-from ..mcp.game_tools import cast_vote, choose_murder_victim
+from ..mcp.game_tools import cast_vote, choose_murder_victim, decide_pardon
 from ..memory.memory_manager import MemoryManager
 
 _PUBLIC_EVENT_FIELDS = ("day", "phase", "type")
@@ -673,14 +673,71 @@ class ConcordiaPlayerBackend:
     async def cast_vote_async(self) -> str:
         return await asyncio.to_thread(self._cast_vote_sync)
 
-    async def choose_murder_victim_async(self) -> Optional[str]:
+    async def choose_murder_victim_async(
+        self,
+        allowed_target_ids: Optional[Iterable[str]] = None,
+        prior_proposals: Optional[List[dict]] = None,
+    ) -> Optional[str]:
+        """Same contract as PlayerAgentSDK: options are limited to the allowed set."""
         if self.player.role.value != "traitor":
             return None
+        self.tool_context["allowed_murder_target_ids"] = (
+            None if allowed_target_ids is None else set(allowed_target_ids)
+        )
+        self.tool_context["prior_murder_proposals"] = list(prior_proposals or [])
         try:
             return await asyncio.to_thread(self._choose_murder_sync)
         except Exception:
             # Match the existing PlayerAgentSDK contract: a failed cognition
             # call skips the murder rather than aborting the authoritative game.
+            return None
+        finally:
+            self.tool_context.pop("allowed_murder_target_ids", None)
+            self.tool_context.pop("prior_murder_proposals", None)
+
+    def _decide_pardon_sync(self, day: int, banished_player_id: str) -> bool:
+        banished = self.game_state.get_player(banished_player_id)
+        name = banished.name if banished is not None else banished_player_id
+        raw = self._request_choice(
+            call_to_action=(
+                f"The Round Table vote has fallen on {name}. {{name}} holds the "
+                "single pardon, usable only now. Reply 'pardon' to undo this "
+                "banishment or 'let_stand' to let it stand."
+            ),
+            options=("pardon", "let_stand"),
+            tag="pardon",
+        )
+        context: dict[str, Any] = {
+            "player_id": self.player.id,
+            "player": self.player,
+            "game_state": self.game_state,
+            "active_pardon_offer": self.tool_context.get("active_pardon_offer"),
+        }
+        result = decide_pardon(
+            {
+                "day": day,
+                "banished_player_id": banished_player_id,
+                "decision": raw == "pardon",
+                "reasoning": "concordia-choice",
+            },
+            context,
+        )
+        if result.get("isError"):
+            raise InvalidPlayerActionError(_tool_error_text(result))
+        return context["pardon_decision_result"]["decision"]
+
+    async def decide_pardon_async(
+        self, *, day: int, banished_player_id: str
+    ) -> Optional[bool]:
+        """Answer the engine's pardon offer; None lets the banishment stand."""
+        offer = self.tool_context.get("active_pardon_offer")
+        if offer != {"day": day, "banished_player_id": banished_player_id}:
+            return None
+        try:
+            return await asyncio.to_thread(
+                self._decide_pardon_sync, day, banished_player_id
+            )
+        except Exception:
             return None
 
     async def reflect_on_day_async(self, events: Sequence[str]) -> None:

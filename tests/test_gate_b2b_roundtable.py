@@ -240,7 +240,8 @@ def test_public_statement_action_is_registered_with_mcp_server():
     server = GameToolServer()
     assert "make_public_roundtable_statement" in server.get_tool_names()
     assert "decide_recruitment" in server.get_tool_names()
-    assert len(server.get_tool_names()) == 11
+    assert "decide_pardon" in server.get_tool_names()
+    assert len(server.get_tool_names()) == 12
     assert "choose_seer_target" in server.get_tool_names()
 
 

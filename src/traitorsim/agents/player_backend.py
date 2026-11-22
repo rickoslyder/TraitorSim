@@ -7,7 +7,7 @@ Claude Agent SDK path.
 
 from __future__ import annotations
 
-from typing import List, Optional, Protocol, cast
+from typing import Any, Dict, Iterable, List, Optional, Protocol, cast
 
 from ..core.config import GameConfig
 from ..core.game_state import GameState, Player
@@ -32,7 +32,15 @@ class PlayerBackend(Protocol):
 
     async def cast_vote_async(self) -> Optional[str]: ...
 
-    async def choose_murder_victim_async(self) -> Optional[str]: ...
+    async def choose_murder_victim_async(
+        self,
+        allowed_target_ids: Optional[Iterable[str]] = None,
+        prior_proposals: Optional[List[Dict[str, Any]]] = None,
+    ) -> Optional[str]: ...
+
+    async def decide_pardon_async(
+        self, *, day: int, banished_player_id: str
+    ) -> Optional[bool]: ...
 
     async def reflect_on_day_async(self, events: List[str]) -> None: ...
 
