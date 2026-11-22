@@ -77,7 +77,8 @@ GET /api/sessions/{session_id}/projection/world
   "ruleset_id": "uk_s3",
   "ruleset_title": "The Traitors UK Series 3",
   "ruleset_currency": "GBP",
-  "ruleset_fidelity": "approximate"
+  "ruleset_fidelity": "approximate",
+  "ruleset_prize_beneficiary": "personal"
 }
 ```
 
@@ -97,8 +98,9 @@ GET /api/sessions/{session_id}/projection/world
 | `ruleset_title` | string \| null | Additive. Human-readable ruleset title, e.g. `"The Traitors UK Series 3"`. |
 | `ruleset_currency` | string \| null | Additive. Prize currency of the active ruleset (`GBP`, `EUR`, ...). `prize_pot` is in this currency. |
 | `ruleset_fidelity` | `"faithful"` \| `"approximate"` \| null | Additive. Computed fidelity label of the profile (see `docs/rulesets.md`); the gap list stays server-side. |
+| `ruleset_prize_beneficiary` | `"personal"` \| `"charity"` \| null | Additive. Who the prize is for. `charity`: the winners play for their chosen charities, so the pot is not personal winnings. |
 
-The four `ruleset_*` fields are present on live snapshots written by the
+The `ruleset_*` fields are present on live snapshots written by the
 current engine. They are `null` for older snapshots and for the
 completed-report fallback, so clients must treat them as optional.
 

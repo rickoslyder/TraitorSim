@@ -97,7 +97,9 @@ def _ruleset_projection_fields(ruleset: Any) -> Dict[str, Any]:
             "ruleset_title",
             "ruleset_currency",
             "ruleset_fidelity",
+            "ruleset_prize_beneficiary",
         )
+        if key in ruleset
     }
 
 

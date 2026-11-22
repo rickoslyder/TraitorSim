@@ -98,5 +98,30 @@ describe('CastleBroadcastPanel', () => {
     expect(screen.getByText(/Alive/)).toBeInTheDocument();
     expect(screen.getByText(/Rae Sinclair/)).toBeInTheDocument();
     expect(screen.getByText(/Gemma Ashworth-Clarke/)).toBeInTheDocument();
+    expect(screen.queryByTestId('castle-broadcast-charity')).not.toBeInTheDocument();
+  });
+
+  it('labels a charity prize pot as for charity', () => {
+    mockUseWorldProjection.mockReturnValue(
+      projectionQuery({
+        data: {
+          schema_version: 'v1',
+          session_id: 'game_charity',
+          day: 9,
+          phase: 'final_firepit',
+          location_id: 'firepit',
+          prize_pot: 83000,
+          alive_count: 0,
+          players: [],
+          ruleset_prize_beneficiary: 'charity',
+        },
+        isLoading: false,
+        isError: false,
+      })
+    );
+
+    render(<CastleBroadcastPanel sessionId="game_charity" isRunning />);
+
+    expect(screen.getByTestId('castle-broadcast-charity')).toHaveTextContent('for charity');
   });
 });

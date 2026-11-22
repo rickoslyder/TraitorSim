@@ -38,9 +38,8 @@ EXPECTED = {
         "reasons": [
             "unsupported value 'early_recruit_chooses_murder' for mechanics.recruitment.modes[2]" + _SUFFIX,
             "unsupported value 'dagger_chest' for mechanics.banishment.tie_second" + _SUFFIX,
-            "unsupported value 3 for mechanics.finale.entry_count" + _SUFFIX,
         ],
-        "unsupported_gaps": {"recruitment.modes", "banishment.tie_second", "finale.entry_count"},
+        "unsupported_gaps": {"recruitment.modes", "banishment.tie_second"},
         "omitted": {
             "dagger.source:traitors_gift",
             "prize.adjustments:shield_purchase",
@@ -69,14 +68,12 @@ EXPECTED = {
             "unsupported value 'last_banishment_before_endgame' for mechanics.banishment.role_reveal_stops_at"
             + _SUFFIX,
             "unsupported value 'pardon' for mechanics.banishment.override" + _SUFFIX,
-            "unsupported value 5 for mechanics.finale.entry_count" + _SUFFIX,
         ],
         "unsupported_gaps": {
             "prize.adjustments",
             "recruitment.modes",
             "banishment.role_reveal_stops_at",
             "banishment.override",
-            "finale.entry_count",
         },
         "omitted": {
             "murder.variants:poisoned_apple",
@@ -196,8 +193,9 @@ def test_every_unsupported_value_is_registered_vocabulary() -> None:
     assert unsupported_reasons("banishment.override", "pardon")
     assert unsupported_reasons("prize.adjustments", ["traitor_banish_bonus"])
     assert unsupported_reasons("banishment.role_reveal_stops_at", "last_banishment_before_endgame")
-    assert unsupported_reasons("finale.entry_count", 3)
-    assert unsupported_reasons("finale.entry_count", 5)
+    # P4a: fire entry at 3 and 5 is executable now.
+    assert unsupported_reasons("finale.entry_count", 3) == []
+    assert unsupported_reasons("finale.entry_count", 5) == []
 
 
 def test_ie_s2_keeps_its_own_tie_rule_and_unknown_reveal_policy() -> None:

@@ -13,6 +13,13 @@ from .rulesets import RulesetError, load_ruleset, to_profile
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
+# Finale narration rule for ``prize.beneficiary: charity`` profiles.
+CHARITY_FINALE_INSTRUCTION = (
+    "\n\nThe prize pot is played for charity: the winners take it for the "
+    "charities they chose, not for themselves. Say so, and never describe it "
+    "as personal winnings or money they keep."
+)
+
 
 @dataclass
 class GameConfig:

@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, TYPE_CHECKING
 
 from google import genai
 
-from ..core.config import DEFAULT_GEMINI_MODEL
+from ..core.config import CHARITY_FINALE_INSTRUCTION, DEFAULT_GEMINI_MODEL
 from ..core.game_state import GameState
 
 # Type checking import to avoid circular dependency
@@ -557,18 +557,21 @@ Create a dramatic announcement (2-3 sentences) revealing the banishment and thei
 
         return result
 
-    async def announce_finale_async(self, winner: str, survivors: List[str]) -> str:
+    async def announce_finale_async(
+        self, winner: str, survivors: List[str], *, beneficiary: str = "personal"
+    ) -> str:
         """Generate finale announcement.
 
         Args:
             winner: Winning team ("FAITHFUL" or "TRAITOR")
             survivors: List of surviving player names
+            beneficiary: ``personal`` or ``charity`` (prize goes to charity)
 
         Returns:
             Finale narration
         """
         if not self.client:
-            return self._fallback_finale(winner, survivors)
+            return self._fallback_finale(winner, survivors, beneficiary=beneficiary)
 
         prompt = f"""Generate the finale announcement for "The Traitors".
 
@@ -577,9 +580,11 @@ Create a dramatic announcement (2-3 sentences) revealing the banishment and thei
 - Survivors: {', '.join(survivors)}
 
 Create a dramatic finale narration (3-4 sentences) wrapping up the game and declaring the victors."""
+        if beneficiary == "charity":
+            prompt += CHARITY_FINALE_INSTRUCTION
 
         response = await self._send_message_async(prompt)
-        result = response if response else self._fallback_finale(winner, survivors)
+        result = response if response else self._fallback_finale(winner, survivors, beneficiary=beneficiary)
 
         # Emit narrator voice event (triumphant finale)
         await self._emit_narrator_voice(
@@ -614,8 +619,15 @@ Create a dramatic finale narration (3-4 sentences) wrapping up the game and decl
         """Fallback banishment announcement."""
         return f"{banished_name} has been banished. They were a {role.upper()}."
 
-    def _fallback_finale(self, winner: str, survivors: List[str]) -> str:
+    def _fallback_finale(
+        self, winner: str, survivors: List[str], *, beneficiary: str = "personal"
+    ) -> str:
         """Fallback finale announcement."""
+        if beneficiary == "charity":
+            return (
+                f"The game is over. The {winner}S have won the prize pot for their "
+                f"chosen charities! Survivors: {', '.join(survivors)}"
+            )
         return f"The game is over. The {winner}S have won! Survivors: {', '.join(survivors)}"
 
     # Synchronous wrappers for backward compatibility

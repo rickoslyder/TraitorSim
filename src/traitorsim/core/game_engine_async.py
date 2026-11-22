@@ -209,7 +209,7 @@ class GameEngineAsync:
         return build_projection_from_state(
             self.game_state,
             self.event_bus.session_id,
-            ruleset=self._active_ruleset().projection_fields(),
+            ruleset=self._active_ruleset().world_projection_fields(),
         )
 
     def _emit_session_started(self) -> None:
@@ -644,9 +644,23 @@ class GameEngineAsync:
         self._lifecycle_winner = winner
         self._lifecycle_result = result
         survivors = [p.name for p in self.game_state.alive_players]
+        active = self._active_ruleset()
+        award = active.prize_award(
+            self.game_state.prize_pot,
+            [(p.id, p.role.value) for p in self.game_state.alive_players],
+        )
+        self.game_state.prize_award = {
+            **award,
+            "recipient_ids": list(award["recipient_ids"]),
+        }
 
         if not self.game_state.game_end_announcement_completed:
-            finale = await self.gm.announce_finale_async(result, survivors)
+            if active.prize_beneficiary == "personal":
+                finale = await self.gm.announce_finale_async(result, survivors)
+            else:
+                finale = await self.gm.announce_finale_async(
+                    result, survivors, beneficiary=active.prize_beneficiary
+                )
             self.logger.info(f"\n{'='*60}")
             self.logger.info(finale)
             self.logger.info(f"{'='*60}\n")
@@ -1057,6 +1071,9 @@ class GameEngineAsync:
 
         original_directive = copy.deepcopy(directive)
         reveal_appended = False
+        self.game_state.no_murder_final_transition.target_roster = (
+            self._active_ruleset().finale_contract["target_roster"]
+        )
         try:
             self.game_state.validate_no_murder_final_transition_roster(
                 reason="seer_post_banishment_complete"
@@ -1156,6 +1173,33 @@ class GameEngineAsync:
             self.game_state.seer_holder = None
             self._clear_seer_contexts()
 
+    def _enter_finale_at_entry_count(self, *, reason: str) -> bool:
+        """Enter the fire when the living roster reaches ``finale.entry_count``.
+
+        Only for rulesets whose finale entry is roster-driven (no Seer
+        sequence); uk_s3 keeps its Seer-gated entry unchanged. Returns True
+        when the no-murder final transition was activated here.
+        """
+        active = self._active_ruleset()
+        if (
+            not active.finale_entry_by_roster
+            or self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            return False
+        target = active.finale_contract["target_roster"]
+        if len(self.game_state.alive_players) > target:
+            return False
+        self.game_state.no_murder_final_transition.target_roster = target
+        self.game_state.activate_no_murder_final_transition(reason=reason)
+        self.game_state.add_event(
+            "FINALE_ENTRY_ROSTER_REACHED",
+            GamePhase.FINAL_FIREPIT.value,
+            data={"transition": "no_murder_final_sequence", "entry_count": target},
+            narrative=f"The living roster reached {target}; the final firepit begins.",
+        )
+        return True
+
     async def _run_roundtable_phase_async(self) -> None:
         """Run Round Table mechanics and always clear ephemeral agent context."""
         try:
@@ -1173,6 +1217,12 @@ class GameEngineAsync:
                 "Ordinary Round Table is unavailable during the final firepit"
             )
         self.game_state.phase = GamePhase.ROUNDTABLE
+        # A night murder can bring the roster to the entry count; the fire then
+        # replaces this Round Table rather than banishing below the entry count.
+        if self._enter_finale_at_entry_count(
+            reason="roster_at_finale_entry_count_before_round_table"
+        ):
+            return
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.ROUNDTABLE.value})
         self.logger.info("\n--- Round Table Phase ---")
 
@@ -1275,6 +1325,10 @@ class GameEngineAsync:
         )
 
         await self._complete_seer_post_banishment_async(banished_player.id)
+        if not self.game_state.no_murder_final_transition.active:
+            self._enter_finale_at_entry_count(
+                reason="roster_reached_finale_entry_count"
+            )
         if self.game_state.no_murder_final_transition.active:
             self._clear_roundtable_contexts()
             return

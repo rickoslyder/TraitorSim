@@ -85,6 +85,9 @@ export function CastleBroadcastPanel({
                 <span className="text-gray-600">·</span> day {projection.day}{' '}
                 <span className="text-gray-600">·</span> £
                 {projection.prize_pot.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                {projection.ruleset_prize_beneficiary === 'charity' && (
+                  <span data-testid="castle-broadcast-charity"> for charity</span>
+                )}
               </div>
               <div className="text-gray-300">
                 <span className="text-gray-500">Alive</span> {projection.alive_count} ·{' '}

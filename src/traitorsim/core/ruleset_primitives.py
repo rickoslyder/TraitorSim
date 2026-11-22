@@ -208,7 +208,7 @@ _PRIMITIVE_LIST = (
             "currency": _enum(("GBP", "EUR", "USD", "AUD", "NZD", "CAD"), ("silver_bars",)),
             "minimum": NumberParam(0),
             "ceiling": NumberParam(0),
-            "beneficiary": _enum(("personal",), ("charity",)),
+            "beneficiary": _enum(("personal", "charity")),
             "adjustments": ListParam(
                 _enum(
                     (),
@@ -395,7 +395,7 @@ _PRIMITIVE_LIST = (
     Primitive(
         "finale",
         {
-            "entry_count": _enum((4,), (2, 3, 5, "3_or_4")),
+            "entry_count": _enum((3, 4, 5), (2, "3_or_4")),
             "entry_murder": _enum((False,), (True,)),
             "mechanism": _enum(("vote_to_end",), ("no_end_vote_any_traitor_wins",)),
             "end_vote": _enum(("unanimous",), ("majority",)),

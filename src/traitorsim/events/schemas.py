@@ -140,6 +140,8 @@ class WorldProjection(BaseModel):
     ruleset_title: Optional[str] = None
     ruleset_currency: Optional[str] = None
     ruleset_fidelity: Optional[Literal["faithful", "approximate"]] = None
+    # ``charity``: the pot goes to the winners' chosen charities, not to them.
+    ruleset_prize_beneficiary: Optional[Literal["personal", "charity"]] = None
 
 
 class ShieldProjectionV2(BaseModel):

@@ -35,6 +35,8 @@ export interface WorldProjection {
   ruleset_currency?: string | null;
   /** Additive: computed ruleset fidelity label (see docs/rulesets.md). */
   ruleset_fidelity?: RulesetFidelity | null;
+  /** Additive: who the prize is for. `charity` = winners play for their chosen charities. */
+  ruleset_prize_beneficiary?: 'personal' | 'charity' | null;
 }
 
 export type RulesetFidelity = 'faithful' | 'approximate';

@@ -119,7 +119,7 @@ def test_ruleset_ids_are_path_safe(bad_id) -> None:
         (("mechanics", "banishment", "role_reveal_stops_at"), "never", "unsupported value"),
         (("mechanics", "recruitment", "modes"), ["blackmail"], "unsupported value"),
         (("mechanics", "murder", "variants"), ["death_match"], "unsupported value"),
-        (("mechanics", "prize", "beneficiary"), "charity", "unsupported value"),
+        (("mechanics", "finale", "entry_count"), "3_or_4", "unsupported value"),
         (("mechanics", "early_traitor_depletion", "majority_autowin"), True, "unsupported value"),
         (("mechanics", "finale", "terminal_policy_pack"), "au_s2_three_player_dilemma", "unsupported value"),
         (("mechanics", "finale", "end_vote"), "plurality", "unknown value"),

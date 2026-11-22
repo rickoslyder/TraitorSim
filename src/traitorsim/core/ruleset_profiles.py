@@ -192,8 +192,12 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
         pack.family.family is TerminalFamily.VOTE_OR_END and pack.family.validated is True,
         "finale.mechanism vote_to_end requires a validated vote-or-end terminal policy pack",
     )
+    # The vote-or-end outcome rules are roster-size agnostic. A layout that
+    # reflows its seats (the UK seated fire circle) seats any finalist count;
+    # a fixed-station layout must match the entry count exactly.
     _require(
-        pack.layout.active_finalists == finale["entry_count"],
+        pack.layout.settle_reflow_allowed is True
+        or pack.layout.active_finalists == finale["entry_count"],
         "finale.entry_count must match the terminal policy pack layout",
     )
     _require(

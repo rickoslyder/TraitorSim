@@ -637,6 +637,9 @@ class GameState:
     lifecycle_result: Optional[str] = None
     game_end_announcement_completed: bool = False
     game_ended_published: bool = False
+    # Finale payout record (beneficiary, recipients, equal share), set at
+    # GAME_END. ``beneficiary: charity`` means the pot goes to charity.
+    prize_award: Optional[Dict[str, Any]] = None
 
     players: List[Player] = field(default_factory=list)
     trust_matrix: Optional[TrustMatrix] = None
@@ -1357,6 +1360,9 @@ class GameState:
                 self.game_end_announcement_completed
             ),
             "game_ended_published": bool(self.game_ended_published),
+            "prize_award": (
+                dict(self.prize_award) if self.prize_award is not None else None
+            ),
             "players": {
                 p.id: {
                     "id": p.id,

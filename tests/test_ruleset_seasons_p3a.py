@@ -56,11 +56,9 @@ EXPECTED = {
         "currency": "GBP",
         "ceiling": 100000,
         "reasons": [
-            "unsupported value 'charity' for mechanics.prize.beneficiary" + _SUFFIX,
             "unsupported value 'duel' for mechanics.recruitment.modes[2]" + _SUFFIX,
-            "unsupported value 5 for mechanics.finale.entry_count" + _SUFFIX,
         ],
-        "unsupported_gaps": {"prize.beneficiary", "recruitment.modes", "finale.entry_count"},
+        "unsupported_gaps": {"recruitment.modes"},
         "omitted": {
             "dagger.source:traitors_gift",
             "shield.source:traitors_gift",

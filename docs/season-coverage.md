@@ -8,7 +8,8 @@ Sources: `traitorsim-research/season-rules-2026-11/<season>.yaml` (claim by
 claim) and, for UK S4, the broadcast check in
 `evidence/traitorsim/uk-s04-finale/README.md`. Format and rules:
 `docs/rulesets.md`. Tests: `tests/test_ruleset_seasons_p3a.py` (UK S4, UK
-Celebrity S2) and `tests/test_ruleset_seasons_p3b.py` (IE S2, US New Blood).
+Celebrity S2), `tests/test_ruleset_seasons_p3b.py` (IE S2, US New Blood) and
+`tests/test_finale_entry_and_charity_p4a.py` (P4a engine mechanics).
 
 How to read this:
 
@@ -33,9 +34,15 @@ How to read this:
 | --- | --- | --- | --- |
 | `uk_s3` | yes | approximate | - |
 | `uk_s4` | no | approximate | `murder.mode=shortlist`, `murder.pool=shortlist_only`, `twists.enabled=[secret_traitor]` |
-| `uk_celebrity_s2` | no | approximate | `prize.beneficiary=charity`, `recruitment.modes` contains `duel`, `finale.entry_count=5` |
-| `ie_s2` | no | approximate | `recruitment.modes` contains `early_recruit_chooses_murder`, `banishment.tie_second=dagger_chest`, `finale.entry_count=3` |
-| `us_s5_new_blood` | no | approximate | `prize.adjustments=[traitor_banish_bonus]`, `recruitment.modes` contains `accomplice_trial`, `banishment.role_reveal_stops_at=last_banishment_before_endgame`, `banishment.override=pardon`, `finale.entry_count=5` |
+| `uk_celebrity_s2` | no | approximate | `recruitment.modes` contains `duel` |
+| `ie_s2` | no | approximate | `recruitment.modes` contains `early_recruit_chooses_murder`, `banishment.tie_second=dagger_chest` |
+| `us_s5_new_blood` | no | approximate | `prize.adjustments=[traitor_banish_bonus]`, `recruitment.modes` contains `accomplice_trial`, `banishment.role_reveal_stops_at=last_banishment_before_endgame`, `banishment.override=pardon` |
+
+P4a (engine) made `finale.entry_count` 3, 4 and 5 and `prize.beneficiary:
+charity` executable, so those reasons are gone from `uk_celebrity_s2`,
+`ie_s2` and `us_s5_new_blood`. Nothing else changed: each profile is still
+refused for the reasons above. How it works: `docs/rulesets.md`, "Finale
+entry and prize award".
 
 Even after the refusal reasons are fixed, none of these seasons will be
 `faithful`: all have `unknown` and `inferred` parameters and omitted
@@ -115,22 +122,21 @@ Roster 21 with 2 starting Traitors (Maya Jama, Richard E. Grant); three more
 were recruited. GBP, ceiling 100000 for charity (BBC Media Centre, official;
 £83,000 won). Fan-wiki claims accepted.
 
-Why unrunnable, three core mechanics:
+Why unrunnable, one remaining core mechanic (P4a made the charity prize and
+the five-player fire executable):
 
-- Charity prize (`prize.beneficiary=charity`, official): this is what makes
-  it the Celebrity edition. Paying out a personal prize would misstate the
-  season.
 - Night-one recruitment duel (`recruitment.modes` contains `duel`, fan-wiki):
   two Faithfuls plead, one is recruited (James Acaster), the other is
   murdered (Amol). It produced one of the season's Traitors.
-- Fire entry at five (`finale.entry_count=5`, fan-wiki): the endgame started
-  with five, against a format design of four. The only admitted terminal pack
-  is a four-player layout.
+
+Executable since P4a: the charity prize (`prize.beneficiary=charity`,
+official; the result records the beneficiary as charity and the GM never
+calls it personal winnings) and fire entry at five (`finale.entry_count=5`,
+fan-wiki).
 
 Fidelity gaps:
 
-- unsupported by engine: `prize.beneficiary`, `recruitment.modes`,
-  `finale.entry_count`.
+- unsupported by engine: `recruitment.modes`.
 - confidence unknown: `shield.failed_murder`, `seer.enabled`,
   `recruitment.standard_refusal` (no refusal happened),
   `early_traitor_depletion.sole_traitor` (no ultimatum documented; the
@@ -154,26 +160,23 @@ Fidelity gaps:
 
 Mechanics needed to make it runnable:
 
-1. Charity beneficiary (`prize.beneficiary: charity`): the pot goes to the
-   winners' chosen charities. Same split rules; projection and narration must
-   say "for charity", and no personal payout is recorded.
-2. Recruitment duel (`recruitment.modes: duel`): on night one the Traitors
+1. Recruitment duel (`recruitment.modes: duel`): on night one the Traitors
    pick two Faithfuls to plead, recruit one, and murder the other. This is
    recruit plus murder in one night, so it also needs per-mode murder
    replacement (the current engine assumes recruitment replaces the murder).
-3. Five-player fire (`finale.entry_count: 5`): a terminal policy pack and fire
-   layout for five finalists that keeps the vote-or-end loop down to two.
+
+Done in P4a: charity beneficiary and five-player fire entry.
 
 Mechanics needed to make it faithful (after runnable):
 
-4. Traitors' gift dagger with a player-narrowed eligible list
+2. Traitors' gift dagger with a player-narrowed eligible list
    (`dagger.source=traitors_gift`, `visibility=traitors_chose_holder`).
-5. Shield variants: `shield.source=traitors_gift` with teammate extension,
+3. Shield variants: `shield.source=traitors_gift` with teammate extension,
    trustworthy-nominee assigns shields, `shield.special=sacrifice_banks_money`.
-6. Murder skins: `murder.mode=plain_sight` (perfume yawn), `face_to_face`
+4. Murder skins: `murder.mode=plain_sight` (perfume yawn), `face_to_face`
    (crypt with one lockable crypt), `murder.variants=death_parade`
    (imprisoned players cannot defend themselves at the round table).
-7. Sources for the unknown parameters, especially finale role reveal and the
+5. Sources for the unknown parameters, especially finale role reveal and the
    second-tie draw method.
 
 ## ie_s2: The Traitors Ireland Series 2
@@ -183,7 +186,8 @@ Pauric were recruited. EUR, ceiling 50000 (Wikipedia; €45,850 won by two
 Faithfuls). Every claim is Wikipedia (fan-wiki) or weaker. Fan-wiki is
 accepted.
 
-Why unrunnable, three core mechanics:
+Why unrunnable, two remaining core mechanics (P4a made the three-player fire
+executable):
 
 - Night-one recruit who picks the murder (`recruitment.modes` contains
   `early_recruit_chooses_murder`, fan-wiki): the Traitors recruited Edelle on
@@ -195,14 +199,13 @@ Why unrunnable, three core mechanics:
   format resolves a second tie with a dagger held by a random player outside
   the tie. In episode 12 it decided Carla's banishment, so it determined who
   reached the fire. The UK random draw would be a different rule.
-- Fire entry at three (`finale.entry_count=3`, fan-wiki): the endgame was Anna,
-  Diego and Pauric. The format says "typically three or four". The only
-  admitted terminal pack is a four-player layout.
+
+Executable since P4a: fire entry at three (`finale.entry_count=3`, fan-wiki;
+the endgame was Anna, Diego and Pauric).
 
 Fidelity gaps:
 
-- unsupported by engine: `recruitment.modes`, `banishment.tie_second`,
-  `finale.entry_count`.
+- unsupported by engine: `recruitment.modes`, `banishment.tie_second`.
 - confidence unknown: `shield.failed_murder`, `seer.enabled` (no Seer on the
   format page), `recruitment.standard_refusal` (two-Traitor seduce decline not
   tested), `banishment.role_reveal_stops_at` and `finale.role_reveal` (Ireland
@@ -239,20 +242,20 @@ Mechanics needed to make it runnable:
    chests, one has the dagger) casts a double vote that decides. The terminal
    pack tie policy must agree with it, including at the last round table
    before the fire.
-3. Three-player fire (`finale.entry_count: 3`): a terminal policy pack and
-   fire layout for three finalists, with the vote-or-end loop down to two.
+
+Done in P4a: three-player fire entry.
 
 Mechanics needed to make it faithful (after runnable):
 
-4. Traitors' gift dagger: `dagger.enabled=true`, `source=traitors_gift`,
+3. Traitors' gift dagger: `dagger.enabled=true`, `source=traitors_gift`,
    `window=next_banishment`, `vote_multiplier=2`, replacing that night's
    murder.
-5. `prize.adjustments: shield_purchase` (€200 from the pot buys a shield).
-6. Murder skins: `murder.variants=death_row` (six on the row, a mission saves
+4. `prize.adjustments: shield_purchase` (€200 from the pot buys a shield).
+5. Murder skins: `murder.variants=death_row` (six on the row, a mission saves
    a pair, only the row can be murdered next), `murder.mode=plain_sight` with
    `murder.reveal_delay=end_of_mission` (delayed curse), and
    `murder.variants=blocked_by_mission`.
-7. Sources for the unknowns, above all whether fire banishments reveal roles,
+6. Sources for the unknowns, above all whether fire banishments reveal roles,
    and an IE terminal pack that replaces the borrowed `uk_s3_vote_or_end`.
 
 ## us_s5_new_blood: The Traitors: New Blood
@@ -264,7 +267,8 @@ Katie joined via the Accomplice trial and Shane by ultimatum. USD, ceiling
 250000 (Wikipedia; $246,300 won by Shane as the sole Traitor). Every claim is
 Wikipedia (fan-wiki) or weaker. Fan-wiki is accepted.
 
-Why unrunnable, five core mechanics:
+Why unrunnable, four remaining core mechanics (P4a made the five-player fire
+executable):
 
 - Traitor banishment bonus (`prize.adjustments=[traitor_banish_bonus]`):
   +$15,000 per Traitor banished before the finale (Tomica, Joe). It is part of
@@ -277,14 +281,14 @@ Why unrunnable, five core mechanics:
 - Reveal cut-off (`banishment.role_reveal_stops_at=last_banishment_before_endgame`):
   the New Blood page states its own cut-off. The engine only runs the UK
   "final round table and fire" stop.
-- Fire entry at five (`finale.entry_count=5`): the endgame opened with Shane,
-  Abbey, Wyatt, Victor and Katie, against a US design of four.
+
+Executable since P4a: fire entry at five (`finale.entry_count=5`; the endgame
+opened with Shane, Abbey, Wyatt, Victor and Katie).
 
 Fidelity gaps:
 
 - unsupported by engine: `prize.adjustments`, `recruitment.modes`,
-  `banishment.role_reveal_stops_at`, `banishment.override`,
-  `finale.entry_count`.
+  `banishment.role_reveal_stops_at`, `banishment.override`.
 - confidence unknown: `dagger.enabled` (US S4 dagger not imported),
   `seer.enabled` (US S3 Seer not assumed), `recruitment.standard_refusal`,
   `banishment.tie_second` (no second-tie rule stated; engine default kept, not
@@ -324,31 +328,29 @@ Mechanics needed to make it runnable:
 4. Reveal cut-off `last_banishment_before_endgame`: the last round-table
    banishment before the fire and all fire banishments do not reveal roles.
    The terminal pack role-reveal policy must agree.
-5. Five-player fire (`finale.entry_count: 5`): the same pack and layout work
-   as UK Celebrity S2. A shared five-player vote-or-end pack would unblock
-   both.
+
+Done in P4a: five-player fire entry.
 
 Mechanics needed to make it faithful (after runnable):
 
-6. Murder skins: `murder.variants=poisoned_apple` with
+5. Murder skins: `murder.variants=poisoned_apple` with
    `murder.reveal_delay=end_of_wake`, `poisoned_chalice` with a trade window
    and a Traitor-drinks-cancels rule, and `death_parade` as a murder shortlist
    (not the UK Celebrity S2 imprisonment).
-7. A fire tie rule: a tied End/Banish vote at the fire leads to a revote, not
+6. A fire tie rule: a tied End/Banish vote at the fire leads to a revote, not
    a random draw.
-8. A US terminal pack that replaces the borrowed `uk_s3_vote_or_end`, and
+7. A US terminal pack that replaces the borrowed `uk_s3_vote_or_end`, and
    sources for the unknown second-tie rule.
 
 ## Mechanics needed across all four seasons
 
-The next engine packet can group the runnable blockers by mechanic:
+The next engine packet can group the runnable blockers by mechanic. Done in
+P4a: non-four fire entry (3, 5) and the charity beneficiary.
 
 | Mechanic | Seasons blocked |
 | --- | --- |
-| Non-four fire entry (`finale.entry_count` 3 or 5) and terminal packs for them | `ie_s2` (3), `uk_celebrity_s2` (5), `us_s5_new_blood` (5) |
 | Recruitment that also murders (duel, accomplice trial, night-one recruit picks the murder) | `uk_celebrity_s2`, `us_s5_new_blood`, `ie_s2` |
 | Secret Traitor plus shortlist murder | `uk_s4` |
-| Charity beneficiary | `uk_celebrity_s2` |
 | Dagger second tie | `ie_s2` |
 | Traitor banishment bonus | `us_s5_new_blood` |
 | Pardon | `us_s5_new_blood` |

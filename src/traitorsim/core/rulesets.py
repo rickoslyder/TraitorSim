@@ -650,6 +650,44 @@ class ActiveRuleset:
         return self.mechanics["seer"]["enabled"] is True
 
     @property
+    def prize_beneficiary(self) -> str:
+        """``personal`` or ``charity``; payout accounting is the same for both."""
+        return self.mechanics["prize"]["beneficiary"]
+
+    def prize_award(self, pot: float, survivors: Sequence[tuple[str, str]]) -> Mapping[str, Any]:
+        """Finale payout record (``finale.prize_split`` = traitors else faithful).
+
+        ``survivors`` is ``[(player_id, role_value), ...]``. Any surviving
+        Traitors split the pot equally; otherwise the surviving Faithfuls do.
+        ``beneficiary`` only labels who the money is for: a ``charity`` award is
+        paid to the winners' chosen charities, never as personal winnings.
+        """
+        traitors = sorted(pid for pid, role in survivors if role == "traitor")
+        recipients = traitors or sorted(pid for pid, role in survivors if role == "faithful")
+        pot = float(pot)
+        share = pot / len(recipients) if recipients else 0.0
+        return MappingProxyType(
+            {
+                "beneficiary": self.prize_beneficiary,
+                "currency": self.currency,
+                "pot": pot,
+                "recipient_ids": tuple(recipients),
+                "recipient_role": "traitor" if traitors else "faithful",
+                "share_per_recipient": share,
+            }
+        )
+
+    @property
+    def finale_entry_by_roster(self) -> bool:
+        """True when the fire starts once the living roster reaches entry_count.
+
+        With the Seer enabled (uk_s3) the post-banishment Seer sequence is the
+        only finale entry, unchanged. Without a Seer, the engine enters the fire
+        when the living roster first reaches ``finale.entry_count``.
+        """
+        return not self.seer_enabled
+
+    @property
     def finale_contract(self) -> Mapping[str, Any]:
         """The engine finale's roster bounds and terminal policy pack id."""
         finale = self.mechanics["finale"]
@@ -686,6 +724,15 @@ class ActiveRuleset:
                 "ruleset_title": self.title,
                 "ruleset_currency": self.currency,
                 "ruleset_fidelity": self.fidelity_label,
+            }
+        )
+
+    def world_projection_fields(self) -> Mapping[str, Any]:
+        """``projection_fields()`` plus the prize beneficiary (additive)."""
+        return MappingProxyType(
+            {
+                **self.projection_fields(),
+                "ruleset_prize_beneficiary": self.prize_beneficiary,
             }
         )
 
