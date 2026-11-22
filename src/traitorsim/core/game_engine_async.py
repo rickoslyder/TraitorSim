@@ -30,6 +30,7 @@ from ..core.game_state import (
     Player,
     RecruitmentDirective,
     RecruitmentMode,
+    recruitment_directive_id,
     RecruitmentStatus,
     Role,
     SeerDirective,
@@ -1538,15 +1539,26 @@ class GameEngineAsync:
         self._latest_vote_explanations.clear()
 
     def schedule_recruitment_directive(
-        self, *, night: int, mode: object, target_player_id: str
+        self,
+        *,
+        night: int,
+        mode: object,
+        target_player_id: str,
+        second_target_player_id: Optional[str] = None,
     ) -> RecruitmentDirective:
-        """Host/director boundary for explicitly scheduling one recruitment night."""
+        """Host/director boundary for explicitly scheduling one recruitment night.
+
+        A ``duel`` names both pleaders (``target_player_id`` and
+        ``second_target_player_id``); every other mode names one target.
+        """
         return self.game_state.schedule_recruitment_directive(
             night=night,
             mode=mode,
             target_player_id=target_player_id,
             enabled=self.config.enable_recruitment,
             early_recruit_enabled=self._active_ruleset().early_recruit_enabled,
+            duel_enabled=self._active_ruleset().duel_enabled,
+            second_target_player_id=second_target_player_id,
         )
 
     def _clear_recruitment_contexts(self) -> None:
@@ -1631,9 +1643,11 @@ class GameEngineAsync:
             ):
                 raise ValueError("Recruitment directive fields are malformed")
             mode = RecruitmentMode(directive.mode)
-            expected_id = (
-                f"recruitment-night-{directive.night:03d}-{mode.value}-"
-                f"{directive.target_player_id}"
+            expected_id = recruitment_directive_id(
+                directive.night,
+                mode,
+                directive.target_player_id,
+                directive.second_target_player_id,
             )
             if directive.directive_id != expected_id:
                 raise ValueError("Recruitment directive ID is malformed")
@@ -1643,14 +1657,31 @@ class GameEngineAsync:
                 raise ValueError(
                     "early_recruit_chooses_murder needs the ruleset mode on night one"
                 )
-            target = self.game_state._validate_recruitment_participants(
-                mode, directive.target_player_id
-            )
+            if mode is RecruitmentMode.DUEL:
+                if not self._active_ruleset().duel_enabled or directive.night != 1:
+                    raise ValueError("duel needs the ruleset mode on night one")
+                pleaders = self.game_state._validate_duel_pleaders(
+                    [directive.target_player_id, directive.second_target_player_id]
+                )
+            elif directive.second_target_player_id is not None:
+                raise ValueError("Only a duel names a second recruitment target")
+            else:
+                target = self.game_state._validate_recruitment_participants(
+                    mode, directive.target_player_id
+                )
         except (TypeError, ValueError) as error:
             directive.status = RecruitmentStatus.REJECTED
             directive.resolution = {"status": "rejected_runtime_validation"}
             self._clear_recruitment_contexts()
             raise ValueError(f"Invalid recruitment target or directive: {error}")
+
+        duel_record: Optional[Dict[str, Any]] = None
+        if mode is RecruitmentMode.DUEL:
+            # The Traitors choose which pleader they recruit; the other is the
+            # night's murder victim. Only the chosen pleader gets the offer.
+            target, reject, duel_record = await self._choose_duel_recruit_async(
+                directive, pleaders
+            )
 
         agent = self.player_agents.get(target.id)
         candidate: Any = None
@@ -1681,7 +1712,11 @@ class GameEngineAsync:
                 )
             else:
                 # Documented role-neutral deterministic fallback by path only.
-                decision = mode is RecruitmentMode.SOLE_TRAITOR_ULTIMATUM
+                # A duel pleader asked to be recruited, so the fallback accepts.
+                decision = mode in (
+                    RecruitmentMode.SOLE_TRAITOR_ULTIMATUM,
+                    RecruitmentMode.DUEL,
+                )
                 reasoning = "Deterministic mode fallback applied."
                 decision_status = "technical_fallback"
 
@@ -1716,6 +1751,21 @@ class GameEngineAsync:
                         no_attempt_reason="recruitment_replaced_ordinary_murder",
                     )
                 )
+            elif mode is RecruitmentMode.DUEL:
+                # Recruit plus murder: the rejected pleader is murdered whether
+                # or not the chosen pleader accepts (decline is unsourced).
+                assert duel_record is not None
+                history["duel_pleader_ids"] = list(directive.pleader_ids)
+                history["night_path"] = (
+                    "duel_recruit_accepted_reject_murdered"
+                    if decision
+                    else "duel_recruit_declined_reject_murdered"
+                )
+                self._resolve_duel_reject_murder(reject, duel_record)
+                history["murder_resolution"] = duel_record
+                history["shield_resolution"] = duel_record.get("shield_resolution", [])
+                if duel_record["resolution_status"] == "shield_protected":
+                    history["night_path"] += "_shield_protected"
             elif mode is RecruitmentMode.EARLY_RECRUIT_CHOOSES_MURDER:
                 # Recruit plus murder: the night's murder still happens. An
                 # accepting recruit alone picks it from the original Traitors'
@@ -2019,6 +2069,118 @@ class GameEngineAsync:
         self.game_state.murdered_players.append(victim.name)
         self.game_state.set_pending_murder_reveal(victim.id)
         self.logger.info(f"Traitors murdered: {victim.name}")
+
+    async def _choose_duel_recruit_async(
+        self, directive: RecruitmentDirective, pleaders: Tuple[Player, Player]
+    ) -> Tuple[Player, Player, Dict[str, Any]]:
+        """UK Celebrity S2 duel: the Traitors pick which pleader they recruit.
+
+        Sourced (uk-celebrity-s02.yaml): two Traitors pick two Faithfuls to
+        plead; one is recruited, the other is murdered. Inferred: each living
+        Traitor proposes which pleader is murdered (the murder tool, limited to
+        the two pleader IDs); most proposals wins, and a tie or no valid
+        proposal falls back to highest social influence, then player ID. The
+        other pleader receives the private offer. Pleas are not modelled.
+        """
+        pleader_ids = [pleaders[0].id, pleaders[1].id]
+        traitors = sorted(self.game_state.alive_traitors, key=lambda p: p.id)
+        record: Dict[str, Any] = {
+            "day": self.game_state.day,
+            "mode": "duel",
+            "pleader_ids": list(pleader_ids),
+            "living_traitor_proposer_ids": [p.id for p in traitors],
+            "proposals": [],
+            "eligible_target_ids": list(pleader_ids),
+            "recruit_target_id": None,
+            "selected_target_id": None,
+            "resolution_method": None,
+            "resolution_status": None,
+        }
+        for traitor in traitors:
+            proposal = {
+                "proposer_id": traitor.id,
+                "target_id": None,
+                "reasoning": "",
+                "status": "missing",
+            }
+            agent = self.player_agents.get(traitor.id)
+            try:
+                if agent is None:
+                    raise ValueError("missing proposer agent")
+                target_id = await agent.choose_murder_victim_async(
+                    allowed_target_ids=list(pleader_ids),
+                    prior_proposals=list(record["proposals"]),
+                )
+                proposal["target_id"] = target_id
+                proposal["reasoning"] = getattr(agent, "last_murder_reasoning", "")
+                if target_id is not None:
+                    proposal["status"] = "valid" if target_id in pleader_ids else "invalid"
+            except Exception:
+                proposal["status"] = "error"
+            finally:
+                if agent is not None:
+                    agent.tool_context.pop("allowed_murder_target_ids", None)
+                    agent.tool_context.pop("prior_murder_proposals", None)
+            record["proposals"].append(proposal)
+
+        counts = Counter(
+            p["target_id"] for p in record["proposals"] if p["status"] == "valid"
+        )
+        if counts:
+            top = max(counts.values())
+            leaders = sorted(pid for pid, count in counts.items() if count == top)
+        else:
+            leaders = []
+        if len(leaders) == 1:
+            reject_id = leaders[0]
+            record["resolution_method"] = "proposal_count"
+        else:
+            reject_id = self._highest_threat_target(leaders or pleader_ids)
+            record["resolution_method"] = (
+                "proposal_count_then_social_influence_then_player_id"
+                if leaders
+                else "all_invalid_fallback_social_influence_then_player_id"
+            )
+        recruit_id = next(pid for pid in pleader_ids if pid != reject_id)
+        record["recruit_target_id"] = recruit_id
+        record["selected_target_id"] = reject_id
+        recruit = self.game_state.get_player(recruit_id)
+        reject = self.game_state.get_player(reject_id)
+        assert recruit is not None and reject is not None
+        return recruit, reject, record
+
+    def _resolve_duel_reject_murder(
+        self, reject: Player, record: Dict[str, Any]
+    ) -> None:
+        """Murder the rejected pleader once; Shields resolve as for any murder."""
+        if not reject.alive or reject.role is not Role.FAITHFUL:
+            raise RuntimeError("Duel reject must be a living Faithful")
+        before = len(self.game_state.murder_decision_history)
+        self.game_state.murder_decision_history.append(record)
+        protecting_grant = self.game_state.active_shield_grant_for(
+            reject.id, self.game_state.day
+        )
+        shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
+            self.game_state.day, reject.id
+        )
+        if shield_resolution:
+            record["shield_resolution"] = shield_resolution
+        if protecting_grant is not None:
+            record["resolution_status"] = "shield_protected"
+            self.game_state.clear_pending_murder_reveal()
+            self.game_state.add_event(
+                "SHIELD_PROTECTED",
+                "turret",
+                data={"visibility": "public_safe"},
+                narrative="A Shield prevented the murder attempt.",
+            )
+        else:
+            record["resolution_status"] = "murdered"
+            reject.alive = False
+            self.game_state.murdered_players.append(reject.name)
+            self.game_state.set_pending_murder_reveal(reject.id)
+        if len(self.game_state.murder_decision_history) != before + 1:
+            raise RuntimeError("Duel murder did not resolve once")
 
     async def _run_early_recruit_murder_async(self, recruit: Player) -> None:
         """IE S2 night one: originals shortlist, the new recruit alone picks.

@@ -9,9 +9,10 @@ claim) and, for UK S4, the broadcast check in
 `evidence/traitorsim/uk-s04-finale/README.md`. Format and rules:
 `docs/rulesets.md`. Tests: `tests/test_ruleset_seasons_p3a.py` (UK S4, UK
 Celebrity S2), `tests/test_ruleset_seasons_p3b.py` (IE S2, US New Blood),
-`tests/test_finale_entry_and_charity_p4a.py` (P4a engine mechanics) and
+`tests/test_finale_entry_and_charity_p4a.py` (P4a engine mechanics),
 `tests/test_ie_s2_runnable_p4b.py` (P4b: IE S2 recruit and dagger tie, plus
-a full scripted IE S2 game).
+a full scripted IE S2 game) and `tests/test_uk_celebrity_s2_duel_p4c.py`
+(P4c: the Celebrity duel, plus a full scripted UK Celebrity S2 game).
 
 How to read this:
 
@@ -36,7 +37,7 @@ How to read this:
 | --- | --- | --- | --- |
 | `uk_s3` | yes | approximate | - |
 | `uk_s4` | no | approximate | `murder.mode=shortlist`, `murder.pool=shortlist_only`, `twists.enabled=[secret_traitor]` |
-| `uk_celebrity_s2` | no | approximate | `recruitment.modes` contains `duel` |
+| `uk_celebrity_s2` | yes | approximate | - |
 | `ie_s2` | yes | approximate | - |
 | `us_s5_new_blood` | no | approximate | `prize.adjustments=[traitor_banish_bonus]`, `recruitment.modes` contains `accomplice_trial`, `banishment.role_reveal_stops_at=last_banishment_before_endgame`, `banishment.override=pardon` |
 
@@ -44,10 +45,11 @@ P4a (engine) made `finale.entry_count` 3, 4 and 5 and `prize.beneficiary:
 charity` executable, so those reasons are gone from `uk_celebrity_s2`,
 `ie_s2` and `us_s5_new_blood`. P4b (engine) made
 `recruitment.modes: early_recruit_chooses_murder` and
-`banishment.tie_second: dagger_chest` executable, so `ie_s2` now runs. The
-other profiles' reasons are unchanged; a test pins every profile's reasons.
-How it works: `docs/rulesets.md`, "Finale entry and prize award" and
-"Ireland S2 mechanics".
+`banishment.tie_second: dagger_chest` executable, so `ie_s2` now runs. P4c
+(engine) made `recruitment.modes: duel` executable, so `uk_celebrity_s2` now
+runs. The other profiles' reasons are unchanged; a test pins every profile's
+reasons. How it works: `docs/rulesets.md`, "Finale entry and prize award",
+"UK Celebrity S2 duel" and "Ireland S2 mechanics".
 
 None of these seasons is `faithful`: every one has `unknown` and `inferred`
 parameters and omitted mechanics. Fixing a profile's refusals makes it
@@ -127,12 +129,16 @@ Roster 21 with 2 starting Traitors (Maya Jama, Richard E. Grant); three more
 were recruited. GBP, ceiling 100000 for charity (BBC Media Centre, official;
 £83,000 won). Fan-wiki claims accepted.
 
-Why unrunnable, one remaining core mechanic (P4a made the charity prize and
-the five-player fire executable):
+Runnable since P4c, and still `approximate`. Its core mechanic now runs
+(how: `docs/rulesets.md`, "UK Celebrity S2 duel"):
 
 - Night-one recruitment duel (`recruitment.modes` contains `duel`, fan-wiki):
-  two Faithfuls plead, one is recruited (James Acaster), the other is
-  murdered (Amol). It produced one of the season's Traitors.
+  the two Traitors pick two Faithfuls to plead, recruit one (James Acaster)
+  and murder the other (Amol). Recruit plus murder of the rejected pleader in
+  one night; no other murder that night. Only the chosen pleader gets the
+  offer, and the pleaders and the choice never reach Faithful or public
+  views. A full scripted 21-player game (duel on night one, fire at five,
+  charity prize) runs in `tests/test_uk_celebrity_s2_duel_p4c.py`.
 
 Executable since P4a: the charity prize (`prize.beneficiary=charity`,
 official; the result records the beneficiary as charity and the GM never
@@ -141,11 +147,23 @@ fan-wiki).
 
 Fidelity gaps:
 
-- unsupported by engine: `recruitment.modes`.
-- confidence unknown: `shield.failed_murder`, `seer.enabled`,
+- inferred details of the P4c duel. The YAML is silent on each, so each is a
+  `recruitment.modes:*` detail claim with confidence `inferred`, listed as
+  its own gap (the duel itself is a fan-wiki `recruitment.modes:duel` claim):
+  - `duel_pleader_selection`: the director names both pleaders in the
+    night-one duel directive; they must be two distinct living Faithfuls.
+  - `duel_choice`: each living Traitor proposes which pleader is murdered;
+    most proposals wins, a tie or no valid proposal falls back to highest
+    social influence, then player ID. Pleas are not modelled.
+  - `duel_decline`: a decline leaves the chosen pleader Faithful and the
+    reject is still murdered. (James accepted.) A missing answer counts as
+    accept.
+  - `duel_shield`: a Shield on the reject blocks that murder, with no
+    substitute victim (`shield.failed_murder` is itself unknown here).
+- confidence unknown: `recruitment.modes` (the sole-Traitor ultimatum it
+  also lists is not documented), `shield.failed_murder`, `seer.enabled`,
   `recruitment.standard_refusal` (no refusal happened),
-  `early_traitor_depletion.sole_traitor` (no ultimatum documented; the
-  `recruitment.modes` claim is `unknown` for the same reason),
+  `early_traitor_depletion.sole_traitor` (no ultimatum documented),
   `early_traitor_depletion.all_traitors_gone`,
   `banishment.role_reveal_stops_at` and `finale.role_reveal` (finale reveal
   policy not verified; series 1 not copied), `finale.dilemma`.
@@ -163,14 +181,8 @@ Fidelity gaps:
   shields, shield sacrifice banks money, perfume-yawn plain-sight murder,
   crypt face-to-face murder, Death Parade imprisonment.
 
-Mechanics needed to make it runnable:
-
-1. Recruitment duel (`recruitment.modes: duel`): on night one the Traitors
-   pick two Faithfuls to plead, recruit one, and murder the other. This is
-   recruit plus murder in one night, so it also needs per-mode murder
-   replacement (the current engine assumes recruitment replaces the murder).
-
-Done in P4a: charity beneficiary and five-player fire entry.
+Done in P4a: charity beneficiary and five-player fire entry. Done in P4c:
+the night-one recruitment duel.
 
 Mechanics needed to make it faithful (after runnable):
 
@@ -359,13 +371,14 @@ Mechanics needed to make it faithful (after runnable):
 
 The next engine packet can group the runnable blockers by mechanic. Done in
 P4a: non-four fire entry (3, 5) and the charity beneficiary. Done in P4b:
-night-one recruit picks the murder and the dagger second tie (`ie_s2`). The
-P4b night path (recruit plus a murder in one night) is a starting point for
-the duel and the accomplice trial.
+night-one recruit picks the murder and the dagger second tie (`ie_s2`). Done
+in P4c: the recruitment duel (`uk_celebrity_s2`). The P4c duel path (the
+Traitors choose between two candidates, recruit one and murder the other) is
+a starting point for the accomplice trial.
 
 | Mechanic | Seasons blocked |
 | --- | --- |
-| Recruitment that also murders (duel, accomplice trial) | `uk_celebrity_s2`, `us_s5_new_blood` |
+| Recruitment that also murders (accomplice trial) | `us_s5_new_blood` |
 | Secret Traitor plus shortlist murder | `uk_s4` |
 | Traitor banishment bonus | `us_s5_new_blood` |
 | Pardon | `us_s5_new_blood` |

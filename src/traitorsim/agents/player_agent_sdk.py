@@ -680,7 +680,7 @@ class PlayerAgentSDK:
         fallback = {
             "directive_id": directive_id,
             "mode": mode,
-            "decision": mode == "sole_traitor_ultimatum",
+            "decision": mode in ("sole_traitor_ultimatum", "duel"),
             "reasoning": "Deterministic mode fallback applied.",
             "decision_status": "technical_fallback",
         }

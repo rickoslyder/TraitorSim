@@ -2,9 +2,10 @@
 
 Expected values come from traitorsim-research/season-rules-2026-11/
 {uk-s04,uk-celebrity-s02}.yaml and the broadcast-verified UK S4 E12 finale
-check (evidence/traitorsim/uk-s04-finale/README.md). Both seasons need
-mechanics the engine cannot execute, so both must be refused at load with
-exact reasons and listed as unrunnable, never silently dropped.
+check (evidence/traitorsim/uk-s04-finale/README.md). uk_s4 needs mechanics
+the engine cannot execute, so it must be refused at load with exact reasons
+and listed as unrunnable, never silently dropped. P4c made uk_celebrity_s2
+runnable (approximate).
 """
 
 from __future__ import annotations
@@ -55,10 +56,8 @@ EXPECTED = {
         "roster": (21, 2),
         "currency": "GBP",
         "ceiling": 100000,
-        "reasons": [
-            "unsupported value 'duel' for mechanics.recruitment.modes[2]" + _SUFFIX,
-        ],
-        "unsupported_gaps": {"recruitment.modes"},
+        "reasons": [],  # P4c: the duel runs
+        "unsupported_gaps": set(),
         "omitted": {
             "dagger.source:traitors_gift",
             "shield.source:traitors_gift",
@@ -80,6 +79,7 @@ EXPECTED = {
 }
 
 SEASONS = sorted(EXPECTED)
+REFUSED = [season for season in SEASONS if EXPECTED[season]["reasons"]]
 
 
 def _raw(ruleset_id: str) -> dict:
@@ -87,7 +87,7 @@ def _raw(ruleset_id: str) -> dict:
     return json.loads(resource.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("ruleset_id", SEASONS)
+@pytest.mark.parametrize("ruleset_id", REFUSED)
 def test_season_is_refused_at_every_entry_point_with_exact_reasons(ruleset_id) -> None:
     reasons = EXPECTED[ruleset_id]["reasons"]
     with pytest.raises(UnrunnableRulesetError) as caught:
@@ -99,7 +99,7 @@ def test_season_is_refused_at_every_entry_point_with_exact_reasons(ruleset_id) -
         assert list(caught.value.reasons) == reasons
 
 
-@pytest.mark.parametrize("ruleset_id", SEASONS)
+@pytest.mark.parametrize("ruleset_id", REFUSED)
 def test_engine_refuses_season_before_any_provider(ruleset_id, monkeypatch) -> None:
     from src.traitorsim.core import game_engine_async as engine_module
 
@@ -119,7 +119,7 @@ def test_engine_refuses_season_before_any_provider(ruleset_id, monkeypatch) -> N
         GameEngineAsync(config)
 
 
-@pytest.mark.parametrize("ruleset_id", SEASONS)
+@pytest.mark.parametrize("ruleset_id", REFUSED)
 def test_season_is_listed_unrunnable_with_reasons(ruleset_id) -> None:
     listed = {entry["id"]: entry for entry in list_rulesets()}
     entry = listed[ruleset_id]
@@ -164,7 +164,7 @@ def test_fidelity_label_and_gaps(ruleset_id) -> None:
     by_reason: dict = {}
     for gap in fidelity["gaps"]:
         by_reason.setdefault(gap["reason"], set()).add(gap["parameter"])
-    assert by_reason["unsupported by engine"] == expected["unsupported_gaps"]
+    assert by_reason.get("unsupported by engine", set()) == expected["unsupported_gaps"]
     assert by_reason["season mechanic not modelled"] == expected["omitted"]
     assert expected["unknown_gaps"] <= by_reason["confidence unknown"]
     # An unexecutable value is never counted as a sourced rule.

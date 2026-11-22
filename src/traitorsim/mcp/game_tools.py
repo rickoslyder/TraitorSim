@@ -339,6 +339,7 @@ def decide_recruitment(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[st
         "standard",
         "sole_traitor_ultimatum",
         "early_recruit_chooses_murder",
+        "duel",
     }:
         return _tool_error("Recruitment mode does not match the active offer")
     decision = args.get("decision")
@@ -965,6 +966,7 @@ TOOL_DEFINITIONS = {
                         "standard",
                         "sole_traitor_ultimatum",
                         "early_recruit_chooses_murder",
+                        "duel",
                     ],
                 },
                 "decision": {"type": "boolean"},

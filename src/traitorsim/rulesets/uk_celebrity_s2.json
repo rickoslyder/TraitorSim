@@ -2,7 +2,7 @@
   "schema_version": 2,
   "identity": {
     "id": "uk_celebrity_s2",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "territory": "UK",
     "series": 2,
     "edition": "celebrity",
@@ -222,6 +222,36 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
       "confidence": "unknown",
       "note": "duel (night one, two plead, James recruited, Amol murdered) and seduce are fan-wiki; the sole-Traitor ultimatum is not documented and is the engine default"
+    },
+    {
+      "claim": "recruitment.modes:duel",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "fan-wiki",
+      "note": "YAML special_powers.recruitment_duel and recruitment.opening_exception: on night one, before any banishment, the two Traitors pick two Faithfuls to plead; one is recruited (James Acaster), the other is murdered (Amol). Recruit plus murder of the rejected pleader in one night"
+    },
+    {
+      "claim": "recruitment.modes:duel_pleader_selection",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "inferred",
+      "note": "YAML: the Traitors pick the two pleaders; how is not stated. Engine: the director schedules both pleaders with the night-one duel directive; both must be distinct living Faithfuls"
+    },
+    {
+      "claim": "recruitment.modes:duel_choice",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "inferred",
+      "note": "YAML silent on how the Traitors decide and on plea content. Engine: each living Traitor privately proposes which pleader is murdered; most proposals wins, a tie or no valid proposal falls back to highest social influence then player ID; pleas are not modelled"
+    },
+    {
+      "claim": "recruitment.modes:duel_decline",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "inferred",
+      "note": "YAML: James accepted; no duel refusal documented. Engine: a decline leaves the chosen pleader Faithful and the rejected pleader is still murdered; no other murder that night"
+    },
+    {
+      "claim": "recruitment.modes:duel_shield",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "inferred",
+      "note": "YAML silent; shield.failed_murder is unknown for this series. Engine: a Shield on the rejected pleader blocks that murder and no substitute victim is taken"
     },
     {
       "claim": "recruitment.standard_refusal",

@@ -291,10 +291,9 @@ _PRIMITIVE_LIST = (
             ),
             "modes": ListParam(
                 _enum(
-                    ("standard_offer", "sole_traitor_ultimatum", "early_recruit_chooses_murder"),
+                    ("standard_offer", "sole_traitor_ultimatum", "early_recruit_chooses_murder", "duel"),
                     (
                         "blackmail",
-                        "duel",
                         "accomplice_trial",
                         "cloak_one_of_two",
                         "midnight_plea",

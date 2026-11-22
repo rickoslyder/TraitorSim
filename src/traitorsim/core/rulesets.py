@@ -691,6 +691,12 @@ class ActiveRuleset:
         )
 
     @property
+    def duel_enabled(self) -> bool:
+        """True when ``recruitment.modes`` includes ``duel`` (UK Celebrity S2)."""
+        recruitment = self.mechanics["recruitment"]
+        return recruitment["enabled"] is True and "duel" in recruitment["modes"]
+
+    @property
     def finale_entry_by_roster(self) -> bool:
         """True when the fire starts once the living roster reaches entry_count.
 

@@ -202,7 +202,7 @@ def test_other_profiles_reasons_are_unchanged() -> None:
     suffix = ": registered vocabulary that the engine cannot execute"
     expected = {
         "uk_s3": [],
-        "uk_celebrity_s2": ["unsupported value 'duel' for mechanics.recruitment.modes[2]" + suffix],
+        "uk_celebrity_s2": [],  # P4c: the duel runs
         "uk_s4": [
             "unsupported value 'shortlist' for mechanics.murder.mode" + suffix,
             "unsupported value 'shortlist_only' for mechanics.murder.pool" + suffix,
