@@ -1,21 +1,23 @@
 # TraitorSim Voice Clients Comparison
 
-## ElevenLabs TTS Client vs Deepgram STT Client
+## ElevenLabs TTS Client vs Deepgram STT Client vs Fish Audio TTS
 
-| Feature | ElevenLabs (TTS) | Deepgram (STT) |
-|---------|------------------|----------------|
-| **Purpose** | Text-to-Speech synthesis | Speech-to-Text transcription |
-| **Use Case** | Episode Mode, HITL responses | HITL player input |
-| **API Type** | REST (batch), WebSocket (stream) | REST (batch), WebSocket (stream) |
-| **Models** | 5 models (v3, Flash, etc.) | 14+ models (Nova-3, etc.) |
-| **Dry-Run Mode** | ✓ Yes | ✓ Yes |
-| **Usage Tracking** | ✓ Yes | ✓ Yes |
-| **Cost Estimation** | ✓ Yes | ✓ Yes |
-| **File Size** | 770 lines | 815 lines |
+| Feature | ElevenLabs (TTS) | Deepgram (STT) | Fish Audio S2.1 Pro (TTS) |
+|---------|------------------|----------------|---------------------------|
+| **Purpose** | Primary Text-to-Speech | Speech-to-Text transcription | Optional secondary TTS (replay/demo) |
+| **Use Case** | Episode Mode, HITL responses | HITL player input | Round Table demo CLI / batch render |
+| **API Type** | REST (batch), WebSocket (stream) | REST (batch), WebSocket (stream) | REST POST `/v1/tts` |
+| **Models** | 5 models (v3, Flash, etc.) | 14+ models (Nova-3, etc.) | `s2.1-pro-free` (default) |
+| **Dry-Run Mode** | ✓ Yes (auto if no key) | ✓ Yes | ✓ Explicit only (fail-closed otherwise) |
+| **Usage Tracking** | ✓ Yes | ✓ Yes | Asset manifest / latency only |
+| **Word timings** | Provider-dependent | ✓ Yes | Estimated over true WAV duration |
+| **Mouth / lip-sync** | Optional post-TTS Rhubarb (shared) | N/A | Optional post-TTS Rhubarb (`lipsync.py`); not provider timestamps |
+| **Authoritative?** | Primary TTS path | Primary STT path | **Non-authoritative** projection |
+| **File** | `elevenlabs_client.py` | `deepgram_client.py` | `fish_audio_client.py` + `tts_boundary.py` + `lipsync.py` |
 
 ## Common Patterns
 
-Both clients follow the same architectural patterns:
+Both primary clients follow the same architectural patterns:
 
 1. **Dry-Run Mode**: Development without API calls
 2. **Usage Stats**: Track API usage and costs
@@ -24,6 +26,21 @@ Both clients follow the same architectural patterns:
 5. **Configuration**: Dataclass-based configuration
 6. **Type Hints**: Comprehensive type annotations
 7. **Logging**: Structured logging support
+
+Fish adds a **provider-neutral** boundary (`TTSSynthesizer`, `AudioAsset`,
+content-addressed cache) so new providers can be selected without rewriting
+ElevenLabs call sites. Existing ElevenLabs public imports are unchanged.
+
+## Fish Audio notes
+
+- Endpoint: `POST https://api.fish.audio/v1/tts`
+- Headers: `Authorization: Bearer <token>`, `Content-Type: application/json`, `model: s2.1-pro-free`
+- Body defaults: `text`, `reference_id` (voice id), `format=wav`, `sample_rate=44100`, `normalize=true`, `latency=balanced`
+- Free tier: no TTFA/DPA/SLA. Its data-processing terms are not clear enough for sensitive inputs; assume requests may be retained or used unless Fish confirms otherwise. Do not send secrets/private/Meta/gbrain content.
+- CLI: `python -m src.traitorsim.voice.fish_roundtable_demo --voice speaker=ref_id ... --out-dir DIR`
+- Optional lip-sync: `--lipsync` + `--rhubarb-bin` / `RHUBARB_BIN` (postprocessor; Fish still has no timestamps)
+- Live call deferred until `FISH_API_KEY` + consented reference IDs are present
+- Eval voice registry (not production defaults): `src/traitorsim/voice/fish_eval_voices.json`
 
 ## Example Usage Together
 

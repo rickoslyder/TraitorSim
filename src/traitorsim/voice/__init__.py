@@ -85,6 +85,43 @@ from .elevenlabs_client import (
     quick_synthesize,
 )
 
+# Provider-neutral TTS boundary + Fish Audio (non-authoritative)
+from .tts_boundary import (
+    AudioAsset,
+    AudioAssetCache,
+    ProviderSynthesisResult,
+    TimingProvenance,
+    TTSSynthesizer,
+    VoiceAdapterError,
+    VoiceErrorClassification,
+    WordTiming,
+    estimate_word_timings,
+    synthesis_cache_key,
+)
+from .fish_audio_client import (
+    FISH_AUDIO_DEFAULT_MODEL,
+    FISH_AUDIO_PROVIDER,
+    FISH_AUDIO_TTS_URL,
+    FishAudioClient,
+    create_fish_client,
+)
+from .lipsync import (
+    ALIGNER_NAME,
+    DURATION_TOLERANCE_MS,
+    LIPSYNC_SCHEMA_VERSION,
+    PRESTON_BLAIR_ALIASES,
+    RHUBARB_MOUTH_VALUES,
+    LipSyncError,
+    LipSyncSidecar,
+    MouthCue,
+    NormalizedAudioInfo,
+    RhubarbAligner,
+    load_fish_eval_voices,
+    normalize_wav_for_alignment,
+    resolve_rhubarb_bin,
+    validate_rhubarb_output,
+)
+
 # Audio assembler
 from .audio_assembler import (
     EpisodeAudioAssembler,
@@ -265,7 +302,6 @@ from .voice_cache import (
     create_aggressive_cache,
 )
 
-
 __all__ = [
     # Models
     "DialogueSegment",
@@ -310,6 +346,37 @@ __all__ = [
     "UsageStats",
     "create_client",
     "quick_synthesize",
+    # Provider-neutral TTS + Fish Audio
+    "AudioAsset",
+    "AudioAssetCache",
+    "ProviderSynthesisResult",
+    "TimingProvenance",
+    "TTSSynthesizer",
+    "VoiceAdapterError",
+    "VoiceErrorClassification",
+    "WordTiming",
+    "estimate_word_timings",
+    "synthesis_cache_key",
+    "FISH_AUDIO_DEFAULT_MODEL",
+    "FISH_AUDIO_PROVIDER",
+    "FISH_AUDIO_TTS_URL",
+    "FishAudioClient",
+    "create_fish_client",
+    # Provider-neutral post-TTS lip-sync (Rhubarb)
+    "ALIGNER_NAME",
+    "DURATION_TOLERANCE_MS",
+    "LIPSYNC_SCHEMA_VERSION",
+    "PRESTON_BLAIR_ALIASES",
+    "RHUBARB_MOUTH_VALUES",
+    "LipSyncError",
+    "LipSyncSidecar",
+    "MouthCue",
+    "NormalizedAudioInfo",
+    "RhubarbAligner",
+    "load_fish_eval_voices",
+    "normalize_wav_for_alignment",
+    "resolve_rhubarb_bin",
+    "validate_rhubarb_output",
     # Audio assembler
     "EpisodeAudioAssembler",
     "AudioTimeline",
