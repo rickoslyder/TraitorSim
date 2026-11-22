@@ -1,0 +1,318 @@
+{
+  "schema_version": "director.v1",
+  "private": true,
+  "session_id": "demo",
+  "day": 1,
+  "duration_ms": 65000,
+  "events": [
+    {
+      "session_id": "demo",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "type": "session_started",
+      "day": 1,
+      "phase": "breakfast",
+      "payload": {
+        "players": [
+          {
+            "id": "a",
+            "name": "Ada",
+            "role": "traitor"
+          },
+          {
+            "id": "b",
+            "name": "Bo",
+            "role": "faithful"
+          },
+          {
+            "id": "c",
+            "name": "Cy",
+            "role": "faithful"
+          },
+          {
+            "id": "d",
+            "name": "Dee",
+            "role": "faithful"
+          },
+          {
+            "id": "e",
+            "name": "Eli",
+            "role": "faithful"
+          },
+          {
+            "id": "f",
+            "name": "Flo",
+            "role": "faithful"
+          }
+        ],
+        "total_players": 6,
+        "num_traitors": 1,
+        "rule_set": "UK"
+      }
+    },
+    {
+      "session_id": "demo",
+      "timestamp": "2026-01-01T00:01:00Z",
+      "type": "vote_completed",
+      "day": 1,
+      "phase": "round_table",
+      "payload": {
+        "votes": {
+          "a": "c",
+          "b": "c",
+          "c": "b",
+          "d": "c",
+          "e": "c",
+          "f": "c"
+        },
+        "vote_counts": {
+          "c": 5,
+          "b": 1
+        },
+        "revote_triggered": false,
+        "random_resolution": false
+      }
+    },
+    {
+      "session_id": "demo",
+      "timestamp": "2026-01-01T00:02:00Z",
+      "type": "player_banished",
+      "day": 1,
+      "phase": "round_table",
+      "payload": {
+        "player_id": "c",
+        "role": "faithful",
+        "role_revealed": true
+      }
+    },
+    {
+      "session_id": "demo",
+      "timestamp": "2026-01-01T00:03:00Z",
+      "type": "player_murdered",
+      "day": 1,
+      "phase": "turret",
+      "payload": {
+        "player_id": "d"
+      }
+    }
+  ],
+  "players": [
+    {
+      "id": "a",
+      "name": "Ada",
+      "seat_index": 0,
+      "palette": "slate",
+      "portrait_token": "portrait-000",
+      "source_event_id": "demo:event:000000",
+      "layout_status": "editorial",
+      "role": "traitor"
+    },
+    {
+      "id": "b",
+      "name": "Bo",
+      "seat_index": 1,
+      "palette": "ochre",
+      "portrait_token": "portrait-001",
+      "source_event_id": "demo:event:000000",
+      "layout_status": "editorial",
+      "role": "faithful"
+    },
+    {
+      "id": "c",
+      "name": "Cy",
+      "seat_index": 2,
+      "palette": "teal",
+      "portrait_token": "portrait-002",
+      "source_event_id": "demo:event:000000",
+      "layout_status": "editorial",
+      "role": "faithful"
+    },
+    {
+      "id": "d",
+      "name": "Dee",
+      "seat_index": 3,
+      "palette": "plum",
+      "portrait_token": "portrait-003",
+      "source_event_id": "demo:event:000000",
+      "layout_status": "editorial",
+      "role": "faithful"
+    },
+    {
+      "id": "e",
+      "name": "Eli",
+      "seat_index": 4,
+      "palette": "copper",
+      "portrait_token": "portrait-004",
+      "source_event_id": "demo:event:000000",
+      "layout_status": "editorial",
+      "role": "faithful"
+    },
+    {
+      "id": "f",
+      "name": "Flo",
+      "seat_index": 5,
+      "palette": "navy",
+      "portrait_token": "portrait-005",
+      "source_event_id": "demo:event:000000",
+      "layout_status": "editorial",
+      "role": "faithful"
+    }
+  ],
+  "alive_at_start": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f"
+  ],
+  "prior_eliminations": [],
+  "vote": {
+    "ballots": {
+      "a": "c",
+      "b": "c",
+      "c": "b",
+      "d": "c",
+      "e": "c",
+      "f": "c"
+    },
+    "tallies": {
+      "c": 5,
+      "b": 1
+    },
+    "winner": "c",
+    "source_event_id": "demo:event:000001"
+  },
+  "banishment": {
+    "player_id": "c",
+    "source_event_id": "demo:event:000002",
+    "kind": "banished",
+    "revealed_role": "faithful"
+  },
+  "murder": {
+    "player_id": "d",
+    "source_event_id": "demo:event:000003",
+    "kind": "murdered",
+    "revealed_role": null
+  },
+  "beats": [
+    {
+      "id": "orientation",
+      "start_ms": 0,
+      "end_ms": 8000,
+      "source_event_ids": [
+        "demo:event:000000"
+      ],
+      "depends_on": [],
+      "scene_template": "round_table",
+      "camera": "overhead",
+      "status": "editorial"
+    },
+    {
+      "id": "deliberation",
+      "start_ms": 8000,
+      "end_ms": 20000,
+      "source_event_ids": [],
+      "depends_on": [
+        "orientation"
+      ],
+      "scene_template": "round_table",
+      "camera": "table_master",
+      "status": "unavailable"
+    },
+    {
+      "id": "vote",
+      "start_ms": 20000,
+      "end_ms": 30000,
+      "source_event_ids": [
+        "demo:event:000001"
+      ],
+      "depends_on": [
+        "deliberation"
+      ],
+      "scene_template": "round_table",
+      "camera": "slates",
+      "status": "authoritative"
+    },
+    {
+      "id": "banishment",
+      "start_ms": 30000,
+      "end_ms": 38000,
+      "source_event_ids": [
+        "demo:event:000002"
+      ],
+      "depends_on": [
+        "vote"
+      ],
+      "scene_template": "round_table",
+      "camera": "portrait",
+      "status": "authoritative"
+    },
+    {
+      "id": "turret",
+      "start_ms": 38000,
+      "end_ms": 50000,
+      "source_event_ids": [
+        "demo:event:000003"
+      ],
+      "depends_on": [
+        "banishment"
+      ],
+      "scene_template": "traitors_turret",
+      "camera": "empty_master",
+      "status": "unavailable"
+    },
+    {
+      "id": "breakfast",
+      "start_ms": 50000,
+      "end_ms": 65000,
+      "source_event_ids": [
+        "demo:event:000003"
+      ],
+      "depends_on": [
+        "turret"
+      ],
+      "scene_template": "breakfast_hall",
+      "camera": "doorway",
+      "status": "editorial"
+    }
+  ],
+  "coverage_gaps": [
+    "Individual accusations not recorded",
+    "Traitor discussion not recorded",
+    "Murder candidate shortlist not recorded",
+    "Breakfast arrival order not recorded",
+    "Seat layout and portraits are editorial"
+  ],
+  "atmosphere": {
+    "max_cost_usd": 1.2,
+    "slots": [
+      {
+        "id": "atmosphere-1",
+        "project": "traitorsim",
+        "prompt": "Empty fictional Scottish gothic castle corridor. Soft ambient light and slow camera drift. Atmosphere only; no people, portraits, names, writing, text, symbols, ballots, outcomes, or state-changing action.",
+        "duration_ms": 5000,
+        "resolution": "768P",
+        "aspect_ratio": "16:9",
+        "status": "not_rendered"
+      },
+      {
+        "id": "atmosphere-2",
+        "project": "traitorsim",
+        "prompt": "Empty fictional Scottish gothic castle stone stairwell. Soft ambient light and slow camera drift. Atmosphere only; no people, portraits, names, writing, text, symbols, ballots, outcomes, or state-changing action.",
+        "duration_ms": 5000,
+        "resolution": "768P",
+        "aspect_ratio": "16:9",
+        "status": "not_rendered"
+      },
+      {
+        "id": "atmosphere-3",
+        "project": "traitorsim",
+        "prompt": "Empty fictional Scottish gothic castle breakfast hall. Soft ambient light and slow camera drift. Atmosphere only; no people, portraits, names, writing, text, symbols, ballots, outcomes, or state-changing action.",
+        "duration_ms": 5000,
+        "resolution": "768P",
+        "aspect_ratio": "16:9",
+        "status": "not_rendered"
+      }
+    ]
+  }
+}
