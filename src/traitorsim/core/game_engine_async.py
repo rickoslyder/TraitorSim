@@ -167,6 +167,7 @@ class GameEngineAsync:
 
         # Replace only roster-derived state while preserving this GameState instance
         # and its game history (the Game Master retains a reference to the state).
+        # This is a superset of origin/main's idempotent roster reset.
         self._clear_seer_contexts()
         self._clear_recruitment_contexts()
         self._clear_roundtable_contexts()

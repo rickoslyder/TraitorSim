@@ -109,6 +109,12 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         """Initialize players and assign roles using persona library."""
         from ..persona.persona_loader import PersonaLoader
 
+        # Keep this initializer idempotent for tests/tools that rebuild rosters
+        # on an existing engine instance.
+        self.game_state.players = []
+        self.game_state.trust_matrix = None
+        self.agent_urls.clear()
+
         # Load personas from library
         if self.config.personality_generation == "archetype":
             try:
