@@ -70,6 +70,12 @@ from ..events.replay import (
     capture_knowledge_snapshot,
     is_valid_public_statement_text,
 )
+from ..director_contract.producer import (
+    announcement_token,
+    capture_announced,
+    capture_event,
+    capture_failed,
+)
 from ..memory.memory_manager import MemoryManager
 from ..missions import MISSION_TYPES, MISSION_NAMES
 from ..utils.logger import setup_logger
@@ -88,6 +94,7 @@ class GameEngineAsync:
         self,
         config: Optional[GameConfig] = None,
         event_bus: Optional[EventBus] = None,
+        director_recorder=None,
     ):
         """Initialize async game engine.
 
@@ -99,6 +106,7 @@ class GameEngineAsync:
         self.config = config or GameConfig()
         self.game_state = GameState()
         self.event_bus = event_bus
+        self.director_recorder = director_recorder
         self.logger = setup_logger("game_engine")
 
         # Create voice emitter if enabled
@@ -142,24 +150,41 @@ class GameEngineAsync:
         """Emit a typed event and refresh the world snapshot. Never raises:
         event logging must not be able to change game outcomes."""
         if not self.event_bus:
+            capture_failed(self)
             return
         payload = dict(payload or {})
         if payload.get("role_revealed") is False:
             payload.pop("role", None)
         try:
-            self.event_bus.emit(
+            event = self.event_bus.emit(
                 event_type,
                 day=self.game_state.day,
                 phase=self.game_state.phase,
                 payload=payload,
                 knowledge=capture_knowledge_snapshot(self.game_state),
             )
+            capture_event(self, event)
             self.event_bus.write_snapshot(
                 build_projection_from_state(self.game_state, self.event_bus.session_id)
             )
             self.event_bus.write_host_snapshot(self.game_state)
         except Exception as e:
+            capture_failed(self)
             self.logger.warning(f"Event log emission failed ({event_type}): {e}")
+
+    def _emit_session_started(self) -> None:
+        """Shared bootstrap emission, after initial assignment/start announcement."""
+        self._emit_event(
+            EventType.SESSION_STARTED,
+            {
+                "players": [
+                    {"id": p.id, "name": p.name} for p in self.game_state.players
+                ],
+                "total_players": self.config.total_players,
+                "num_traitors": self.config.num_traitors,
+                "rule_set": self.config.rule_set,
+            },
+        )
 
     def _initialize_players(self) -> None:
         """Initialize players and assign roles using persona library."""
@@ -406,19 +431,8 @@ class GameEngineAsync:
             session_override = os.environ.get("TRAITORSIM_SESSION_ID")
             self.event_bus = EventBus(session_id=session_override or None)
             self.logger.info(f"Event log session: {self.event_bus.session_id}")
-
         # SESSION_STARTED is emitted exactly once per fresh bootstrap.
-        self._emit_event(
-            EventType.SESSION_STARTED,
-            {
-                "players": [
-                    {"id": p.id, "name": p.name} for p in self.game_state.players
-                ],
-                "total_players": self.config.total_players,
-                "num_traitors": self.config.num_traitors,
-                "rule_set": self.config.rule_set,
-            },
-        )
+        self._emit_session_started()
 
         ruleset = load_ruleset("uk_s3")
         cursor = initial_cursor_from_ruleset(ruleset)
@@ -648,9 +662,11 @@ class GameEngineAsync:
                 self.game_state.clear_pending_murder_reveal()
                 return
             victim = matches[0]
+            capture_token = announcement_token(self)
             narrative = await self.gm.announce_murder_async(
                 victim.name, self.game_state.day
             )
+            capture_announced(self, capture_token)
             self.logger.info(narrative)
 
             self.game_state.publicly_revealed_role_ids.add(victim.id)
@@ -679,16 +695,29 @@ class GameEngineAsync:
     ) -> bool:
         """Persist and project one caller-owned semantic publication."""
         if not self.event_bus:
+            capture_failed(self)
             return True
         payload = dict(payload or {})
         try:
-            self.event_bus.emit_once(
+            before = (
+                self.event_bus.events_path.stat().st_size
+                if self.event_bus.events_path.exists()
+                else 0
+            )
+            event = self.event_bus.emit_once(
                 event_type,
                 day=self.game_state.day,
                 phase=self.game_state.phase,
                 payload=payload,
                 knowledge=capture_knowledge_snapshot(self.game_state),
             )
+            after = (
+                self.event_bus.events_path.stat().st_size
+                if self.event_bus.events_path.exists()
+                else 0
+            )
+            if after != before:
+                capture_event(self, event)
             self.event_bus.write_snapshot(
                 build_projection_from_state(self.game_state, self.event_bus.session_id)
             )

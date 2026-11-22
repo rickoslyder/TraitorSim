@@ -20,6 +20,9 @@ from ..core.engine_authority import (
 from ..core.enums import GamePhase
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
+from ..director_contract.producer import (
+    capture_event, capture_failed, announcement_token, capture_announced,
+)
 from ..missions import MISSION_TYPES, MISSION_NAMES
 import random
 from ..utils.logger import setup_logger
@@ -41,6 +44,7 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         config: Optional[GameConfig] = None,
         agent_base_url: str = "http://localhost",
         event_bus: Optional[EventBus] = None,
+        director_recorder=None,
     ):
         """Initialize containerized game engine.
 
@@ -53,6 +57,7 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         self.config = config or GameConfig()
         self.game_state = GameState()
         self.event_bus = event_bus
+        self.director_recorder = director_recorder
         self.logger = setup_logger("game_engine")
         self.agent_base_url = agent_base_url
 
@@ -91,19 +96,34 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
     ) -> None:
         """Emit typed event + world snapshot. Never raises."""
         if not self.event_bus:
+            capture_failed(self)
             return
         try:
-            self.event_bus.emit(
+            event = self.event_bus.emit(
                 event_type,
                 day=self.game_state.day,
                 phase=self.game_state.phase,
                 payload=payload or {},
             )
+            capture_event(self, event)
             self.event_bus.write_snapshot(
                 build_projection_from_state(self.game_state, self.event_bus.session_id)
             )
         except Exception as e:
+            capture_failed(self)
             self.logger.warning(f"Event log emission failed ({event_type}): {e}")
+
+    def _emit_session_started(self) -> None:
+        """Shared bootstrap emission, after initial assignment/start announcement."""
+        self._emit_event(
+            EventType.SESSION_STARTED,
+            {
+                "players": [{"id": p.id, "name": p.name} for p in self.game_state.players],
+                "total_players": self.config.total_players,
+                "num_traitors": self.config.num_traitors,
+                "rule_set": self.config.rule_set,
+            },
+        )
 
     def _initialize_players(self) -> None:
         """Initialize players and assign roles using persona library."""
@@ -323,17 +343,7 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         if self.event_bus is None and getattr(self.config, "enable_event_log", True):
             self.event_bus = EventBus()
             self.logger.info(f"Event log session: {self.event_bus.session_id}")
-        self._emit_event(
-            EventType.SESSION_STARTED,
-            {
-                "players": [
-                    {"id": p.id, "name": p.name} for p in self.game_state.players
-                ],
-                "total_players": self.config.total_players,
-                "num_traitors": self.config.num_traitors,
-                "rule_set": self.config.rule_set,
-            },
-        )
+        self._emit_session_started()
 
         while self.game_state.day <= self.config.max_days:
             self.logger.info(f"\n{'='*60}")
@@ -449,9 +459,11 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         )
 
         if self.game_state.last_murder_victim:
+            capture_token = announcement_token(self)
             narrative = await self.gm.announce_murder_async(
                 self.game_state.last_murder_victim, self.game_state.day
             )
+            capture_announced(self, capture_token)
             self.logger.info(narrative)
 
             # Agents reflect on murder and entry order
