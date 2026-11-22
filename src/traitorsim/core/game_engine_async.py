@@ -1338,7 +1338,9 @@ class GameEngineAsync:
             f"{banished_player.name} was banished",
             f"They were a {banished_player.role.value.upper()}",
         ]
-        if tie_info.get("random_resolution"):
+        if tie_info.get("resolution_type") == "dagger_chest_holder_decides":
+            events.append("The runoff deadlock was decided by the dagger holder")
+        elif tie_info.get("random_resolution"):
             events.append(
                 "The runoff deadlock was resolved by the recorded deterministic random draw"
             )
@@ -1544,6 +1546,7 @@ class GameEngineAsync:
             mode=mode,
             target_player_id=target_player_id,
             enabled=self.config.enable_recruitment,
+            early_recruit_enabled=self._active_ruleset().early_recruit_enabled,
         )
 
     def _clear_recruitment_contexts(self) -> None:
@@ -1634,6 +1637,12 @@ class GameEngineAsync:
             )
             if directive.directive_id != expected_id:
                 raise ValueError("Recruitment directive ID is malformed")
+            if mode is RecruitmentMode.EARLY_RECRUIT_CHOOSES_MURDER and (
+                not self._active_ruleset().early_recruit_enabled or directive.night != 1
+            ):
+                raise ValueError(
+                    "early_recruit_chooses_murder needs the ruleset mode on night one"
+                )
             target = self.game_state._validate_recruitment_participants(
                 mode, directive.target_player_id
             )
@@ -1706,6 +1715,25 @@ class GameEngineAsync:
                         None,
                         no_attempt_reason="recruitment_replaced_ordinary_murder",
                     )
+                )
+            elif mode is RecruitmentMode.EARLY_RECRUIT_CHOOSES_MURDER:
+                # Recruit plus murder: the night's murder still happens. An
+                # accepting recruit alone picks it from the original Traitors'
+                # shortlist; a decline (unsourced) leaves an ordinary night.
+                before = len(self.game_state.murder_decision_history)
+                if decision:
+                    history["night_path"] = "early_recruit_chooses_murder"
+                    await self._run_early_recruit_murder_async(target)
+                else:
+                    history["night_path"] = "early_recruit_declined_ordinary_murder"
+                    await self._run_ordinary_murder_async()
+                if len(self.game_state.murder_decision_history) != before + 1:
+                    raise RuntimeError("Early-recruit murder did not resolve once")
+                history["murder_resolution"] = self.game_state.murder_decision_history[
+                    -1
+                ]
+                history["shield_resolution"] = history["murder_resolution"].get(
+                    "shield_resolution", []
                 )
             elif decision:
                 history["night_path"] = "ultimatum_accept_collaborative_murder"
@@ -1992,6 +2020,149 @@ class GameEngineAsync:
         self.game_state.set_pending_murder_reveal(victim.id)
         self.logger.info(f"Traitors murdered: {victim.name}")
 
+    async def _run_early_recruit_murder_async(self, recruit: Player) -> None:
+        """IE S2 night one: originals shortlist, the new recruit alone picks.
+
+        Sourced (ie-s02.yaml): the original Traitors shortlist (three names in
+        S2) and the recruit, who does not attend the first conclave, solely
+        chooses the murder from that shortlist. Inferred: one distinct
+        nomination per living original Traitor; a missing/invalid nomination
+        or recruit choice falls back to highest social influence then player
+        ID. The recruit is handed only the shortlist IDs, never who proposed
+        them. Shields resolve exactly as for an ordinary murder.
+        """
+        if (
+            self.game_state.no_murder_final_transition.active
+            or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            raise RuntimeError("Early-recruit murder is unavailable after final transition")
+        originals = sorted(
+            (p for p in self.game_state.alive_traitors if p.id != recruit.id),
+            key=lambda player: player.id,
+        )
+        eligible_target_ids = sorted(
+            p.id for p in self.game_state.alive_players if p.role == Role.FAITHFUL
+        )
+        decision: Dict[str, Any] = {
+            "day": self.game_state.day,
+            "living_traitor_proposer_ids": [p.id for p in originals],
+            "proposals": [],
+            "eligible_target_ids": eligible_target_ids,
+            "shortlist_ids": [],
+            "chooser_id": recruit.id,
+            "chooser_choice": {"target_id": None, "reasoning": "", "status": "missing"},
+            "selected_target_id": None,
+            "resolution_method": "no_eligible_targets",
+        }
+
+        shortlist: List[str] = []
+        for proposer in originals:
+            remaining = [pid for pid in eligible_target_ids if pid not in shortlist]
+            if not remaining:
+                break
+            proposal = {
+                "proposer_id": proposer.id,
+                "target_id": None,
+                "reasoning": "",
+                "status": "missing",
+            }
+            agent = self.player_agents.get(proposer.id)
+            try:
+                if agent is None:
+                    raise ValueError("missing proposer agent")
+                target_id = await agent.choose_murder_victim_async(
+                    allowed_target_ids=remaining,
+                    prior_proposals=list(decision["proposals"]),
+                )
+                proposal["target_id"] = target_id
+                proposal["reasoning"] = getattr(agent, "last_murder_reasoning", "")
+                if target_id is not None:
+                    proposal["status"] = "valid" if target_id in remaining else "invalid"
+            except Exception:
+                proposal["status"] = "error"
+            finally:
+                if agent is not None:
+                    agent.tool_context.pop("allowed_murder_target_ids", None)
+                    agent.tool_context.pop("prior_murder_proposals", None)
+            nominee = (
+                proposal["target_id"]
+                if proposal["status"] == "valid"
+                else self._highest_threat_target(remaining)
+            )
+            shortlist.append(nominee)
+            decision["proposals"].append(proposal)
+        decision["shortlist_ids"] = list(shortlist)
+
+        if not shortlist:
+            self.game_state.murder_decision_history.append(decision)
+            self.game_state.clear_pending_murder_reveal()
+            shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
+                self.game_state.day,
+                None,
+                no_attempt_reason="cycle_completed_no_eligible_target",
+            )
+            if shield_resolution:
+                decision["shield_resolution"] = shield_resolution
+            return
+
+        allowed = sorted(shortlist)
+        choice = decision["chooser_choice"]
+        agent = self.player_agents.get(recruit.id)
+        try:
+            if agent is None:
+                raise ValueError("missing recruit agent")
+            target_id = await agent.choose_murder_victim_async(
+                allowed_target_ids=allowed, prior_proposals=[]
+            )
+            choice["target_id"] = target_id
+            choice["reasoning"] = getattr(agent, "last_murder_reasoning", "")
+            if target_id is not None:
+                choice["status"] = "valid" if target_id in allowed else "invalid"
+        except Exception:
+            choice["status"] = "error"
+        finally:
+            if agent is not None:
+                agent.tool_context.pop("allowed_murder_target_ids", None)
+                agent.tool_context.pop("prior_murder_proposals", None)
+        if choice["status"] == "valid":
+            victim_id = choice["target_id"]
+            decision["resolution_method"] = "early_recruit_choice_from_shortlist"
+        else:
+            victim_id = self._highest_threat_target(allowed)
+            decision["resolution_method"] = (
+                "early_recruit_invalid_fallback_social_influence_then_player_id"
+            )
+        decision["selected_target_id"] = victim_id
+        self.game_state.murder_decision_history.append(decision)
+        victim = self.game_state.get_player(victim_id)
+        if victim is None or not victim.alive or victim.role is not Role.FAITHFUL:
+            raise RuntimeError("Early-recruit murder target is not a living Faithful")
+
+        protecting_grant = self.game_state.active_shield_grant_for(
+            victim.id, self.game_state.day
+        )
+        shield_resolution = self.game_state.resolve_shields_for_murder_cycle(
+            self.game_state.day, victim.id
+        )
+        if shield_resolution:
+            decision["shield_resolution"] = shield_resolution
+        if protecting_grant is not None:
+            self.game_state.clear_pending_murder_reveal()
+            self.game_state.add_event(
+                "SHIELD_PROTECTED",
+                "turret",
+                data={"visibility": "public_safe"},
+                narrative="A Shield prevented the murder attempt.",
+            )
+            return
+        victim.alive = False
+        self.game_state.murdered_players.append(victim.name)
+        self.game_state.set_pending_murder_reveal(victim.id)
+
+    def _player_name(self, player_id: str) -> str:
+        player = self.game_state.get_player(player_id)
+        return player.name if player is not None else player_id
+
     def _highest_threat_target(self, target_ids: List[str]) -> str:
         """Select highest social influence, then lexicographically smallest ID."""
         return min(
@@ -2038,8 +2209,12 @@ class GameEngineAsync:
         """Collect exactly one ballot per authoritative eligible living voter."""
         if round_type is None:
             round_type = "runoff" if allowed_targets is not None else "ordinary"
-        if round_type not in {"ordinary", "runoff"}:
-            raise ValueError("ballot round_type must be ordinary or runoff")
+        if round_type not in {"ordinary", "runoff", "dagger"}:
+            raise ValueError("ballot round_type must be ordinary, runoff or dagger")
+        if round_type == "dagger" and (
+            allowed_targets is None or not eligible_voter_ids
+        ):
+            raise ValueError("dagger ballot needs explicit targets and holder")
         alive_ids = sorted(player.id for player in self.game_state.alive_players)
         target_ids = (
             alive_ids
@@ -2375,6 +2550,14 @@ class GameEngineAsync:
             still_tied_ids = tied_ids.copy()
         tie_info["runoff_still_tied_ids"] = still_tied_ids
 
+        if (
+            len(still_tied_ids) > 1
+            and self._active_ruleset().tie_second == "dagger_chest"
+        ):
+            return await self._resolve_dagger_chest_tie_async(
+                initial_votes, revote, tied_ids, still_tied_ids, tie_info
+            )
+
         # Check if tie persists after revote
         if len(still_tied_ids) > 1:
             tie_info["random_resolution"] = True
@@ -2414,6 +2597,100 @@ class GameEngineAsync:
         self._publish_ballot_round(runoff_record)
 
         return banished_id, revote, tie_info
+
+    async def _resolve_dagger_chest_tie_async(
+        self,
+        initial_votes: Dict[str, str],
+        runoff_votes: Dict[str, str],
+        initial_tied_ids: List[str],
+        still_tied_ids: List[str],
+        tie_info: Dict[str, Any],
+    ) -> Tuple[str, Dict[str, str], Dict]:
+        """IE second tie: a random non-tied player holds the dagger and decides.
+
+        Sourced (ie-s02.yaml): after a tied runoff, one player chosen randomly
+        from those not in the tie holds a dagger and decides (S2 skin: the
+        non-tied players drew chests). Inferred: the holder pool is the runoff
+        voters (alive, outside the original tie); the draw is the recorded
+        SHA-256 draw; the holder casts one public ``dagger`` ballot restricted
+        to the still-tied players, with the standard eligible fallback ballot.
+        """
+        holder_pool = sorted(
+            player.id
+            for player in self.game_state.alive_players
+            if player.id not in set(initial_tied_ids)
+        )
+        tie_info["runoff_still_tied_ids"] = still_tied_ids
+        tie_info["tied_names"] = [self._player_name(pid) for pid in still_tied_ids]
+        if not holder_pool:
+            raise RuntimeError("dagger second tie needs a living non-tied player")
+        draw = self._deterministic_dagger_holder_draw(
+            initial_votes, runoff_votes, still_tied_ids, holder_pool
+        )
+        holder_id = draw["selected_id"]
+        tie_info["draw"] = draw
+        tie_info["resolution_type"] = "dagger_chest_holder_decides"
+        runoff_record = self._record_ballot_round(
+            "runoff",
+            runoff_votes,
+            initial_tied_ids=initial_tied_ids,
+            runoff_still_tied_ids=still_tied_ids,
+            resolution=tie_info,
+        )
+        self._publish_ballot_round(runoff_record)
+
+        self.logger.info(
+            f"🗡️  Tie persisted between {', '.join(tie_info['tied_names'])}. "
+            f"{self._player_name(holder_id)} drew the dagger and decides."
+        )
+        dagger_votes = await self._collect_votes_parallel_async(
+            set(still_tied_ids), round_type="dagger", eligible_voter_ids={holder_id}
+        )
+        banished_id = dagger_votes.get(holder_id)
+        if set(dagger_votes) != {holder_id} or banished_id not in still_tied_ids:
+            raise RuntimeError("dagger decision must name one still-tied player")
+        dagger_record = self._record_ballot_round(
+            "dagger",
+            dagger_votes,
+            initial_tied_ids=initial_tied_ids,
+            runoff_still_tied_ids=still_tied_ids,
+            resolution=tie_info,
+        )
+        self._publish_ballot_round(dagger_record)
+        return banished_id, runoff_votes, tie_info
+
+    def _deterministic_dagger_holder_draw(
+        self,
+        initial_votes: Dict[str, str],
+        runoff_votes: Dict[str, str],
+        still_tied_ids: List[str],
+        holder_pool: List[str],
+    ) -> Dict[str, Any]:
+        """Reproducible SHA-256 draw of the dagger holder from non-tied players."""
+        identity = self._active_ruleset().identity
+        candidates = sorted(holder_pool)
+        canonical = {
+            "purpose": "dagger_chest_holder",
+            "ruleset_id": identity["id"],
+            "ruleset_version": identity["version"],
+            "day": self.game_state.day,
+            "initial_ballots": sorted(initial_votes.items()),
+            "runoff_ballots": sorted(runoff_votes.items()),
+            "still_tied_ids": sorted(still_tied_ids),
+            "holder_pool": candidates,
+        }
+        encoded = json.dumps(
+            canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
+        selected_index = int(digest, 16) % len(candidates)
+        return {
+            "algorithm": "sha256-modulo-index-v1",
+            "digest": digest,
+            "candidate_order": candidates,
+            "selected_index": selected_index,
+            "selected_id": candidates[selected_index],
+        }
 
     def _deterministic_tie_draw(
         self,

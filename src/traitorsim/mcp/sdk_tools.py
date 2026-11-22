@@ -65,7 +65,11 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
             "directive_id": {"type": "string"},
             "mode": {
                 "type": "string",
-                "enum": ["standard", "sole_traitor_ultimatum"],
+                "enum": [
+                    "standard",
+                    "sole_traitor_ultimatum",
+                    "early_recruit_chooses_murder",
+                ],
             },
             "decision": {"type": "boolean"},
             "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},

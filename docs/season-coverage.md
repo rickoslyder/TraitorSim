@@ -8,8 +8,10 @@ Sources: `traitorsim-research/season-rules-2026-11/<season>.yaml` (claim by
 claim) and, for UK S4, the broadcast check in
 `evidence/traitorsim/uk-s04-finale/README.md`. Format and rules:
 `docs/rulesets.md`. Tests: `tests/test_ruleset_seasons_p3a.py` (UK S4, UK
-Celebrity S2), `tests/test_ruleset_seasons_p3b.py` (IE S2, US New Blood) and
-`tests/test_finale_entry_and_charity_p4a.py` (P4a engine mechanics).
+Celebrity S2), `tests/test_ruleset_seasons_p3b.py` (IE S2, US New Blood),
+`tests/test_finale_entry_and_charity_p4a.py` (P4a engine mechanics) and
+`tests/test_ie_s2_runnable_p4b.py` (P4b: IE S2 recruit and dagger tie, plus
+a full scripted IE S2 game).
 
 How to read this:
 
@@ -35,22 +37,25 @@ How to read this:
 | `uk_s3` | yes | approximate | - |
 | `uk_s4` | no | approximate | `murder.mode=shortlist`, `murder.pool=shortlist_only`, `twists.enabled=[secret_traitor]` |
 | `uk_celebrity_s2` | no | approximate | `recruitment.modes` contains `duel` |
-| `ie_s2` | no | approximate | `recruitment.modes` contains `early_recruit_chooses_murder`, `banishment.tie_second=dagger_chest` |
+| `ie_s2` | yes | approximate | - |
 | `us_s5_new_blood` | no | approximate | `prize.adjustments=[traitor_banish_bonus]`, `recruitment.modes` contains `accomplice_trial`, `banishment.role_reveal_stops_at=last_banishment_before_endgame`, `banishment.override=pardon` |
 
 P4a (engine) made `finale.entry_count` 3, 4 and 5 and `prize.beneficiary:
 charity` executable, so those reasons are gone from `uk_celebrity_s2`,
-`ie_s2` and `us_s5_new_blood`. Nothing else changed: each profile is still
-refused for the reasons above. How it works: `docs/rulesets.md`, "Finale
-entry and prize award".
+`ie_s2` and `us_s5_new_blood`. P4b (engine) made
+`recruitment.modes: early_recruit_chooses_murder` and
+`banishment.tie_second: dagger_chest` executable, so `ie_s2` now runs. The
+other profiles' reasons are unchanged; a test pins every profile's reasons.
+How it works: `docs/rulesets.md`, "Finale entry and prize award" and
+"Ireland S2 mechanics".
 
-Even after the refusal reasons are fixed, none of these seasons will be
-`faithful`: all have `unknown` and `inferred` parameters and omitted
-mechanics. Fixing the refusals makes them runnable and `approximate`.
+None of these seasons is `faithful`: every one has `unknown` and `inferred`
+parameters and omitted mechanics. Fixing a profile's refusals makes it
+runnable and `approximate`.
 
-P3b added one vocabulary value, `recruitment.modes: early_recruit_chooses_murder`
-(unsupported), for IE S2's night-one recruit. Everything else IE S2 and New
-Blood need was already registered.
+P3b added one vocabulary value, `recruitment.modes: early_recruit_chooses_murder`,
+for IE S2's night-one recruit (supported since P4b). Everything else IE S2
+and New Blood need was already registered.
 
 ## uk_s4: The Traitors UK Series 4
 
@@ -186,26 +191,44 @@ Pauric were recruited. EUR, ceiling 50000 (Wikipedia; €45,850 won by two
 Faithfuls). Every claim is Wikipedia (fan-wiki) or weaker. Fan-wiki is
 accepted.
 
-Why unrunnable, two remaining core mechanics (P4a made the three-player fire
-executable):
+Runnable since P4b, and still `approximate`. Its two core mechanics now run
+(how: `docs/rulesets.md`, "Ireland S2 mechanics"):
 
 - Night-one recruit who picks the murder (`recruitment.modes` contains
   `early_recruit_chooses_murder`, fan-wiki): the Traitors recruited Edelle on
   night one, she did not meet them at the first conclave, and she alone chose
   the murder (Emma) from their shortlist. The murder still happened, so this
-  is recruit plus murder, not recruit instead of murder. It produced one of
-  the season's Traitors.
+  is recruit plus murder, not recruit instead of murder. The engine keeps the
+  recruit out of the night-one conclave: she sees only the shortlist IDs,
+  not who proposed them or why.
 - Dagger second tie (`banishment.tie_second=dagger_chest`, fan-wiki): the IE
   format resolves a second tie with a dagger held by a random player outside
   the tie. In episode 12 it decided Carla's banishment, so it determined who
-  reached the fire. The UK random draw would be a different rule.
+  reached the fire.
 
 Executable since P4a: fire entry at three (`finale.entry_count=3`, fan-wiki;
-the endgame was Anna, Diego and Pauric).
+the endgame was Anna, Diego and Pauric). A full scripted 23-player game
+(recruit on night one, a dagger tie at the last Round Table, fire at three)
+runs in `tests/test_ie_s2_runnable_p4b.py`.
 
 Fidelity gaps:
 
-- unsupported by engine: `recruitment.modes`, `banishment.tie_second`.
+- inferred details of the two P4b mechanics. The YAML is silent on each, so
+  each is a `recruitment.modes:*` or `banishment.tie_second:*` detail claim
+  with confidence `inferred`, and each is listed as its own gap:
+  - `early_recruit_shortlist_size`: one distinct nomination per living
+    original Traitor (three in S2, matching Denis, Emma and Kayleigh).
+  - `early_recruit_decline`: if the target declines, they stay Faithful and
+    the originals murder by ordinary conclave. (Edelle accepted.)
+  - `early_recruit_invalid_choice_fallback`: a missing or off-list nomination
+    or recruit choice falls back to highest social influence, then player ID.
+  - `dagger_holder_pool`: the living players outside the original tied set.
+  - `dagger_holder_draw`: a recorded SHA-256 draw stands in for the chest
+    draw.
+  - `dagger_decision`: the holder casts one public ballot, restricted to the
+    players still tied after the runoff, and that player is banished. (In S2,
+    Diego's dagger vote counted twice and banished Carla.) Fire ties keep the
+    pack's runoff-then-draw.
 - confidence unknown: `shield.failed_murder`, `seer.enabled` (no Seer on the
   format page), `recruitment.standard_refusal` (two-Traitor seduce decline not
   tested), `banishment.role_reveal_stops_at` and `finale.role_reveal` (Ireland
@@ -218,8 +241,10 @@ Fidelity gaps:
 - unsourced (engine default kept): `roster.traitor_count_disclosed`,
   `prize.minimum`, `prize.adjustments`, `shield.transferable`,
   `shield.max_holders`, `shield.special`, `dagger.enabled`,
-  `recruitment.role_transition`, `recruitment.recruit_meets_traitors`,
-  `murder.variants`, `murder.traitors_know_teammates`, `banishment.override`,
+  `recruitment.role_transition`, `recruitment.recruit_meets_traitors`
+  (`immediately`: once she accepts, the recruit's own role view lists her
+  teammates; `after_first_night` is not executed), `murder.variants`,
+  `murder.traitors_know_teammates`, `banishment.override`,
   `finale.entry_murder`, `finale.banish_vote`, `lifecycle.day_1_round_table`,
   `missions.role_conditioned_sabotage`, `twists.enabled`.
 - omitted (not modelled): Traitors' gift dagger (Anna, episodes 9-10), €200
@@ -230,20 +255,8 @@ Fidelity gaps:
 Not modelled and not a gap: Anna's €2,000 side prize (YAML: inclusion in the
 pot unknown) and Gráinne's withdrawal.
 
-Mechanics needed to make it runnable:
-
-1. Night-one recruit plus murder (`recruitment.modes:
-   early_recruit_chooses_murder`): on night one the Traitors recruit a Faithful
-   and give them a shortlist. The recruit alone picks that night's murder and
-   joins the conclave only from the next night. Needs recruitment that does not
-   replace the murder, plus `recruit_meets_traitors: after_first_night`.
-2. Dagger second tie (`banishment.tie_second: dagger_chest`): after a tied
-   run-off, a random player outside the tie (the S2 skin: non-tied players draw
-   chests, one has the dagger) casts a double vote that decides. The terminal
-   pack tie policy must agree with it, including at the last round table
-   before the fire.
-
-Done in P4a: three-player fire entry.
+Done in P4a: three-player fire entry. Done in P4b: night-one recruit plus
+murder, and the dagger second tie.
 
 Mechanics needed to make it faithful (after runnable):
 
@@ -345,13 +358,15 @@ Mechanics needed to make it faithful (after runnable):
 ## Mechanics needed across all four seasons
 
 The next engine packet can group the runnable blockers by mechanic. Done in
-P4a: non-four fire entry (3, 5) and the charity beneficiary.
+P4a: non-four fire entry (3, 5) and the charity beneficiary. Done in P4b:
+night-one recruit picks the murder and the dagger second tie (`ie_s2`). The
+P4b night path (recruit plus a murder in one night) is a starting point for
+the duel and the accomplice trial.
 
 | Mechanic | Seasons blocked |
 | --- | --- |
-| Recruitment that also murders (duel, accomplice trial, night-one recruit picks the murder) | `uk_celebrity_s2`, `us_s5_new_blood`, `ie_s2` |
+| Recruitment that also murders (duel, accomplice trial) | `uk_celebrity_s2`, `us_s5_new_blood` |
 | Secret Traitor plus shortlist murder | `uk_s4` |
-| Dagger second tie | `ie_s2` |
 | Traitor banishment bonus | `us_s5_new_blood` |
 | Pardon | `us_s5_new_blood` |
 | Reveal cut-off at the last pre-endgame banishment | `us_s5_new_blood` |

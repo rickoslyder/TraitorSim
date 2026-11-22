@@ -291,14 +291,13 @@ _PRIMITIVE_LIST = (
             ),
             "modes": ListParam(
                 _enum(
-                    ("standard_offer", "sole_traitor_ultimatum"),
+                    ("standard_offer", "sole_traitor_ultimatum", "early_recruit_chooses_murder"),
                     (
                         "blackmail",
                         "duel",
                         "accomplice_trial",
                         "cloak_one_of_two",
                         "midnight_plea",
-                        "early_recruit_chooses_murder",
                     ),
                 )
             ),
@@ -361,8 +360,8 @@ _PRIMITIVE_LIST = (
             "vote": _enum(("private_then_sequential_reveal",), ("public_show_of_hands",)),
             "tie_first": _enum(("runoff_tied_only",), ()),
             "tie_second": _enum(
-                ("random_among_tied",),
-                ("dagger_chest", "revote_tied_immune", "pleas_then_revote", "unknown"),
+                ("random_among_tied", "dagger_chest"),
+                ("revote_tied_immune", "pleas_then_revote", "unknown"),
             ),
             "role_reveal": _enum(("revealed_until_stop_point",), ()),
             "role_reveal_stops_at": _enum(

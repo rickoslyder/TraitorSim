@@ -2,7 +2,7 @@
   "schema_version": 2,
   "identity": {
     "id": "ie_s2",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "territory": "IE",
     "series": 2,
     "edition": "civilian",
@@ -224,6 +224,24 @@
       "note": "night one: Traitors recruit Edelle, who does not meet them at the first conclave and alone picks the murder (Emma) from their shortlist; the murder still happens. Later sole-Traitor ultimatums to Aoife and Pauric (grid header says Blackmail; notes describe a decline option). Two-Traitor seduce is the format blurb, not used this series"
     },
     {
+      "claim": "recruitment.modes:early_recruit_shortlist_size",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "inferred",
+      "note": "YAML: originals shortlisted Denis, Emma and Kayleigh (three originals, three names). No general size rule; engine takes one distinct nomination per living original Traitor"
+    },
+    {
+      "claim": "recruitment.modes:early_recruit_decline",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "inferred",
+      "note": "YAML silent: Edelle accepted. Engine: a decline leaves the target Faithful and the originals murder by ordinary conclave"
+    },
+    {
+      "claim": "recruitment.modes:early_recruit_invalid_choice_fallback",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "inferred",
+      "note": "YAML silent. Engine: a missing or off-shortlist nomination or recruit choice falls back to highest social influence, then player ID"
+    },
+    {
       "claim": "recruitment.standard_refusal",
       "value": "remains_faithful_no_murder",
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
@@ -313,6 +331,24 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
       "confidence": "fan-wiki",
       "note": "second tie: a random non-tied player holds a dagger and decides. Series 2 episode 12: Anna and Carla tied, Diego and Pauric drew two chests, Diego's dagger vote banished Carla before the endgame"
+    },
+    {
+      "claim": "banishment.tie_second:dagger_holder_pool",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "YAML: random player not in the tie. Engine: living players outside the original tied set (the runoff voters)"
+    },
+    {
+      "claim": "banishment.tie_second:dagger_holder_draw",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "inferred",
+      "note": "YAML: S2 non-tied players drew chests, one held the dagger. Engine: recorded SHA-256 draw over the holder pool stands in for the chest draw"
+    },
+    {
+      "claim": "banishment.tie_second:dagger_decision",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "YAML: dagger holder decides the vote (S2: Diego's vote counted twice, banishing Carla). Engine: holder casts one public ballot restricted to the still-tied players and that player is banished; fire ties keep the pack's runoff-then-draw"
     },
     {
       "claim": "banishment.role_reveal",

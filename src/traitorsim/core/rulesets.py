@@ -678,6 +678,19 @@ class ActiveRuleset:
         )
 
     @property
+    def tie_second(self) -> str:
+        """Round Table second-deadlock rule: ``random_among_tied`` or ``dagger_chest``."""
+        return self.mechanics["banishment"]["tie_second"]
+
+    @property
+    def early_recruit_enabled(self) -> bool:
+        """True when ``recruitment.modes`` includes ``early_recruit_chooses_murder``."""
+        recruitment = self.mechanics["recruitment"]
+        return recruitment["enabled"] is True and (
+            "early_recruit_chooses_murder" in recruitment["modes"]
+        )
+
+    @property
     def finale_entry_by_roster(self) -> bool:
         """True when the fire starts once the living roster reaches entry_count.
 

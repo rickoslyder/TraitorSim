@@ -122,11 +122,16 @@ def _validate_provenance(claims: object, mechanics: Mapping[str, Any]) -> None:
             claim.get("confidence") in CONFIDENCE_LEVELS,
             f"{where}.confidence must be one of {CONFIDENCE_LEVELS}",
         )
-        primitive, dot, param = name.partition(".")
+        primitive, dot, rest = name.partition(".")
         if dot and primitive in PRIMITIVES:
+            # ``primitive.param:detail`` cites one sub-detail of an executed
+            # parameter (e.g. an inferred choice the sources are silent on).
+            param, colon, detail = rest.partition(":")
             _require(param in PRIMITIVES[primitive].params, f"{where} cites unregistered parameter {name!r}")
-            present, value = _param_value(mechanics, name)
-            if present and "value" in claim:
+            _require(not colon or bool(detail), f"{where} has an empty detail name")
+            _require(not colon or "value" not in claim, f"{where} detail claims carry no value")
+            present, value = _param_value(mechanics, f"{primitive}.{param}")
+            if present and "value" in claim and not colon:
                 expected = list(value) if isinstance(value, tuple) else value
                 cited = list(claim["value"]) if isinstance(claim["value"], tuple) else claim["value"]
                 _require(
@@ -205,10 +210,14 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
         "finale.role_reveal must match the terminal policy pack",
     )
     banishment = mechanics["banishment"]
+    # Both executable second-tie rules share the pack's first step (tied-target
+    # runoff). ``dagger_chest`` resolves Round Table deadlocks only; fire ties
+    # keep the pack's runoff-then-deterministic-draw.
     _require(
         pack.tie is not None
         and pack.tie.kind is TerminalTieKind.UK_TIED_TARGET_RUNOFF_THEN_DETERMINISTIC_DRAW
-        and banishment["tie_second"] == "random_among_tied"
+        and banishment["tie_first"] == "runoff_tied_only"
+        and banishment["tie_second"] in ("random_among_tied", "dagger_chest")
         and pack.tie.allow_random_loss is False,
         "banishment tie policy must match the terminal policy pack tie policy",
     )
@@ -312,6 +321,19 @@ def compute_fidelity(profile: Mapping[str, Any]) -> Dict[str, Any]:
             gaps.append({"parameter": path, "reason": "fan-wiki not accepted"})
         else:
             gaps.append({"parameter": path, "reason": f"confidence {best}"})
+    # Detail claims (``primitive.param:detail``) on executed parameters: any
+    # detail not backed by an accepted confidence is its own gap, so an
+    # inferred interpretation of a sourced mechanic stays visible.
+    executed = set(executed_parameters(profile["mechanics"]))
+    for name, levels in by_claim.items():
+        parent, colon, _ = name.partition(":")
+        if not colon or parent not in executed:
+            continue
+        best = min(levels, key=order.__getitem__)
+        if best in accepted:
+            continue
+        reason = "fan-wiki not accepted" if best == "fan-wiki" else f"confidence {best}"
+        gaps.append({"parameter": name, "reason": reason})
     for entry in profile.get("omitted", ()):
         if entry["confidence"] != "unknown":
             gaps.append({"parameter": entry["mechanic"], "reason": "season mechanic not modelled"})

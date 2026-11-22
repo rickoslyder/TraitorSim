@@ -115,7 +115,7 @@ def test_ruleset_ids_are_path_safe(bad_id) -> None:
         (("mechanics", "finale", "dilemma"), "verraad_trouw", "unsupported value"),
         (("mechanics", "dagger", "enabled"), True, "unsupported value"),
         (("mechanics", "shield", "protects"), "murder_and_next_banishment", "unsupported value"),
-        (("mechanics", "banishment", "tie_second"), "dagger_chest", "unsupported value"),
+        (("mechanics", "banishment", "tie_second"), "revote_tied_immune", "unsupported value"),
         (("mechanics", "banishment", "role_reveal_stops_at"), "never", "unsupported value"),
         (("mechanics", "recruitment", "modes"), ["blackmail"], "unsupported value"),
         (("mechanics", "murder", "variants"), ["death_match"], "unsupported value"),

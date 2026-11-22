@@ -149,11 +149,6 @@ SHRUNK_REASONS = {
     "uk_celebrity_s2": [
         "unsupported value 'duel' for mechanics.recruitment.modes[2]" + _SUFFIX,
     ],
-    "ie_s2": [
-        "unsupported value 'early_recruit_chooses_murder' for mechanics.recruitment.modes[2]"
-        + _SUFFIX,
-        "unsupported value 'dagger_chest' for mechanics.banishment.tie_second" + _SUFFIX,
-    ],
     "us_s5_new_blood": [
         "unsupported value 'traitor_banish_bonus' for mechanics.prize.adjustments[0]" + _SUFFIX,
         "unsupported value 'accomplice_trial' for mechanics.recruitment.modes[2]" + _SUFFIX,

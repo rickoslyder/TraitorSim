@@ -338,6 +338,7 @@ def decide_recruitment(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[st
     if mode != offer.get("mode") or mode not in {
         "standard",
         "sole_traitor_ultimatum",
+        "early_recruit_chooses_murder",
     }:
         return _tool_error("Recruitment mode does not match the active offer")
     decision = args.get("decision")
@@ -616,7 +617,7 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(ballot, dict):
         return _tool_error("No authoritative ballot round is active")
     round_id = ballot.get("round_id")
-    if round_id not in {"ordinary", "runoff"}:
+    if round_id not in {"ordinary", "runoff", "dagger"}:
         return _tool_error("Active ballot round ID is invalid")
     if ballot.get("eligible") is not True:
         return _tool_error("Caller is not eligible in the active ballot round")
@@ -960,7 +961,11 @@ TOOL_DEFINITIONS = {
                 "directive_id": {"type": "string"},
                 "mode": {
                     "type": "string",
-                    "enum": ["standard", "sole_traitor_ultimatum"],
+                    "enum": [
+                        "standard",
+                        "sole_traitor_ultimatum",
+                        "early_recruit_chooses_murder",
+                    ],
                 },
                 "decision": {"type": "boolean"},
                 "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},

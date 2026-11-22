@@ -78,7 +78,9 @@ def test_list_rulesets_reports_bundled_profiles_only_by_default() -> None:
         "status": "runnable",
         "reasons": [],
     }
-    for entry in listed[:2] + listed[3:]:
+    # P4b: ie_s2 runs (approximate); the other three seasons stay refused.
+    assert listed[0]["status"] == "runnable" and listed[0]["reasons"] == []
+    for entry in listed[1:2] + listed[3:]:
         assert entry["status"] == "unrunnable"
         assert entry["reasons"] and all("unsupported value" in r for r in entry["reasons"])
 

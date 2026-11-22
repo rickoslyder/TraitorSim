@@ -42,6 +42,9 @@ class RecruitmentMode(str, Enum):
 
     STANDARD = "standard"
     SOLE_TRAITOR_ULTIMATUM = "sole_traitor_ultimatum"
+    # Ireland S2: night-one recruit who alone picks the murder from the
+    # original Traitors' shortlist (recruit plus murder, not instead of it).
+    EARLY_RECRUIT_CHOOSES_MURDER = "early_recruit_chooses_murder"
 
 
 class RecruitmentStatus(str, Enum):
@@ -804,8 +807,13 @@ class GameState:
         mode: object,
         target_player_id: str,
         enabled: bool,
+        early_recruit_enabled: bool = False,
     ) -> RecruitmentDirective:
-        """Validate then atomically queue exactly one host directive for a night."""
+        """Validate then atomically queue exactly one host directive for a night.
+
+        ``early_recruit_chooses_murder`` is only accepted when the active
+        ruleset enables it (``early_recruit_enabled``) and only for night one.
+        """
         if (
             self.no_murder_final_transition.active
             or self.finale.status is not FinaleStatus.NOT_STARTED
@@ -821,8 +829,16 @@ class GameState:
             normalized_mode = RecruitmentMode(mode)
         except (TypeError, ValueError):
             raise ValueError(
-                "Recruitment mode must be standard or sole_traitor_ultimatum"
+                "Recruitment mode must be standard, sole_traitor_ultimatum or "
+                "early_recruit_chooses_murder"
             )
+        if normalized_mode is RecruitmentMode.EARLY_RECRUIT_CHOOSES_MURDER:
+            if not early_recruit_enabled:
+                raise ValueError(
+                    "early_recruit_chooses_murder is not enabled by the active ruleset"
+                )
+            if night != 1:
+                raise ValueError("early_recruit_chooses_murder is a night-one offer")
         if not isinstance(target_player_id, str) or not target_player_id:
             raise ValueError("Recruitment target ID must be a non-empty string")
         if any(directive.night == night for directive in self.recruitment_directives):
