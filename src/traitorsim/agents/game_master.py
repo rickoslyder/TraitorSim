@@ -18,7 +18,7 @@ from .prompts.gm_templates import GMPrompts
 
 class GameMaster:
     """
-    Game Master orchestrator using Gemini 3.0 Flash.
+    Game Master orchestrator using Gemini 3.8 Flash.
     Handles narrative generation and announcements.
     """
 

@@ -22,8 +22,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, TYPE_CHECKING
 
 from google import genai
 
-from ..core.game_state import GameState, GamePhase
-from ..core.enums import Role
+from ..core.config import DEFAULT_GEMINI_MODEL
+from ..core.game_state import GameState
 
 # Type checking import to avoid circular dependency
 if TYPE_CHECKING:
@@ -135,7 +135,7 @@ class GameMasterInteractions:
         self,
         game_state: GameState,
         api_key: Optional[str] = None,
-        model_name: str = "gemini-3-flash-preview",
+        model_name: str = DEFAULT_GEMINI_MODEL,
         world_bible_path: str = "WORLD_BIBLE.md",
         voice_emitter: Optional["VoiceEmitter"] = None,
         sleep_fn: Optional[Callable[[float], None]] = None,

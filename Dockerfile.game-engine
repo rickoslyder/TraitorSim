@@ -2,15 +2,22 @@ FROM python:3.12-slim
 
 # Install dependencies
 RUN pip install --no-cache-dir \
-    google-genai>=1.56.0 \
+    google-genai>=2.0.0 \
     numpy>=1.26.0 \
     python-dotenv>=1.0.0 \
-    httpx>=0.27.0
+    httpx>=0.27.0 \
+    aiohttp>=3.9.0 \
+    pydub>=0.25.0 \
+    websockets>=12.0 \
+    ffmpeg-python>=0.2.0
 
 WORKDIR /app
 
 # Copy source code
 COPY src/ /app/src/
+
+# Fail the image build if eager runtime imports are missing.
+RUN PYTHONPATH=/app python3 -c "from src.traitorsim.core.game_engine_containerized import GameEngineContainerized"
 
 # Create data directories
 RUN mkdir -p /app/data/memories /app/data/games

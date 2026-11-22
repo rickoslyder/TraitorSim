@@ -144,7 +144,7 @@ Runtime (compose `x-agent-environment`; secrets via host env, never hardcoded):
 
 - `TRAITORSIM_AGENT_BACKEND` — default `claude_sdk`; set `concordia` to opt in
 - `GEMINI_API_KEY` — existing Gemini key; passed as `${GEMINI_API_KEY:-}`
-- `TRAITORSIM_GEMINI_MODEL` — optional override of `GameConfig.gemini_model`
+- `TRAITORSIM_GEMINI_MODEL` — optional override of `GameConfig.gemini_model`; default `gemini-3.8-flash`
 - Existing agent provider settings: `TRAITORSIM_AGENT_PROVIDER`, `TRAITORSIM_AGENT_MODEL`, `TRAITORSIM_AGENT_FALLBACK`, `ZAI_API_KEY`
 - Existing Claude credentials: `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`
 
