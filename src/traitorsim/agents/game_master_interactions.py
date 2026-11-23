@@ -25,6 +25,7 @@ from google import genai
 
 from ..core.config import CHARITY_FINALE_INSTRUCTION, DEFAULT_GEMINI_MODEL
 from ..core.game_state import GameState
+from ..world.brand_leaks import check_text
 
 # Type checking import to avoid circular dependency
 if TYPE_CHECKING:
@@ -388,13 +389,16 @@ Generate only the narration requested. Do not add meta-commentary or explanation
             self.current_interaction_id = interaction.id
 
             # Extract response text (google-genai v2+ uses output_text)
+            text = ""
             if hasattr(interaction, 'outputs'):
                 # Legacy SDK (google-generativeai < 1.0)
                 if interaction.outputs:
-                    return interaction.outputs[-1].text.strip()
+                    text = interaction.outputs[-1].text.strip()
             elif interaction.output_text is not None:
-                return interaction.output_text.strip()
-            return ""
+                text = interaction.output_text.strip()
+            # Non-fatal: log real-brand leaks in narration, never alter it.
+            check_text(text, "gm narration")
+            return text
 
         except Exception as e:
             print(f"Error in Interactions API call: {e}")

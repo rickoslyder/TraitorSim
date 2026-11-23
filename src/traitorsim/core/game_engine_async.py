@@ -43,7 +43,8 @@ from ..core.game_state import (
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
 from ..core.rulesets import ActiveRuleset, RulesetError, resolve_ruleset
-from ..world.bible import gm_world_kwargs
+from ..world.bible import gm_world_kwargs, load_overlay
+from ..world.casting import cast_for_game
 from ..core.phase_graph import (
     CursorStatus,
     PhaseGraphError,
@@ -208,11 +209,20 @@ class GameEngineAsync:
             self.ruleset = active
         return active
 
+    def _world_overlay(self):
+        active = self._active_ruleset()
+        cached = getattr(self, "_world_overlay_cache", None)
+        if cached is None or cached[0] is not active:
+            cached = (active, load_overlay(active))
+            self._world_overlay_cache = cached
+        return cached[1]
+
     def _world_projection(self):
         return build_projection_from_state(
             self.game_state,
             self.event_bus.session_id,
             ruleset=self._active_ruleset().world_projection_fields(),
+            overlay=self._world_overlay(),
         )
 
     def _emit_session_started(self) -> None:
@@ -276,10 +286,12 @@ class GameEngineAsync:
         if self.config.personality_generation == "archetype":
             try:
                 loader = PersonaLoader(self.config.persona_library_path)
-                personas = loader.sample_personas(
-                    count=self.config.total_players,
-                    ensure_diversity=True,
-                    max_per_archetype=2,
+                personas = cast_for_game(
+                    loader,
+                    self._active_ruleset(),
+                    self._world_overlay(),
+                    self.config.total_players,
+                    log=self.logger,
                 )
                 self.logger.info(f"Loaded {len(personas)} personas from library")
 

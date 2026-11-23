@@ -104,13 +104,22 @@ def _ruleset_projection_fields(ruleset: Any) -> Dict[str, Any]:
 
 
 def build_projection_from_state(
-    game_state: Any, session_id: str, *, ruleset: Any = None
+    game_state: Any, session_id: str, *, ruleset: Any = None, overlay: Any = None
 ) -> WorldProjection:
     """Project a live GameState (duck-typed; no core imports to avoid cycles).
 
     ``ruleset`` is the engine's ``ActiveRuleset.projection_fields()`` mapping;
-    when omitted the ruleset fields stay null.
+    when omitted the ruleset fields stay null. ``overlay`` is the season
+    overlay (``traitorsim.world.bible.load_overlay``); when given, the additive
+    ``world`` staging block and finalist fire stations are filled.
     """
+    world = None
+    stations: Dict[str, int] = {}
+    if overlay:
+        from ..world.staging import fire_station_by_player, world_staging_projection
+
+        world = world_staging_projection(overlay, game_state)
+        stations = fire_station_by_player(game_state)
     phase = normalize_phase(getattr(game_state, "phase", None))
     revealed_ids = set(getattr(game_state, "publicly_revealed_role_ids", set()))
     players = [
@@ -124,6 +133,7 @@ def build_projection_from_state(
                 if player.alive or player.id not in revealed_ids
                 else getattr(getattr(player, "role", None), "value", None)
             ),
+            fire_station_index=stations.get(player.id),
         )
         for seat, player in enumerate(getattr(game_state, "players", []))
     ]
@@ -135,6 +145,7 @@ def build_projection_from_state(
         players=players,
         prize_pot=float(getattr(game_state, "prize_pot", 0.0)),
         alive_count=sum(1 for p in players if p.alive),
+        world=world,
         **_ruleset_projection_fields(ruleset),
     )
 

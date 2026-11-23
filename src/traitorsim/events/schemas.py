@@ -121,6 +121,51 @@ class PlayerProjection(BaseModel):
     alive: bool
     seat_index: Optional[int] = None
     role_visible: Optional[str] = None  # "traitor" | "faithful"
+    # Additive: station around the fire once the finale has started, else null.
+    fire_station_index: Optional[int] = None
+
+
+class StagingRoomProjection(BaseModel):
+    """One room of the season's spatial canon (presentation only)."""
+
+    location_id: str
+    label: str
+    layout: str
+    note: Optional[str] = None
+
+
+class FireStationProjection(BaseModel):
+    """One finalist station around the fire; unit circle, fire at (0, 0)."""
+
+    index: int
+    x: float
+    y: float
+    facing_deg: float
+
+
+class FireStagingProjection(BaseModel):
+    """Fire-of-truth staging. ``stations`` is null until the finale starts."""
+
+    layout_id: str
+    participant_mode: str
+    site: str
+    host_position: str
+    stations: Optional[List[FireStationProjection]] = None
+
+
+class WorldStagingProjection(BaseModel):
+    """Additive season presentation/staging block shared with the GM bible.
+
+    Static overlay facts only: never roles, teams, twists or host-only counts.
+    """
+
+    ruleset_id: Optional[str] = None
+    show_title: Optional[str] = None
+    location_name: Optional[str] = None
+    location_region: Optional[str] = None
+    host: Optional[str] = None
+    rooms: List[StagingRoomProjection] = Field(default_factory=list)
+    fire: Optional[FireStagingProjection] = None
 
 
 class WorldProjection(BaseModel):
@@ -142,6 +187,8 @@ class WorldProjection(BaseModel):
     ruleset_fidelity: Optional[Literal["faithful", "approximate"]] = None
     # ``charity``: the pot goes to the winners' chosen charities, not to them.
     ruleset_prize_beneficiary: Optional[Literal["personal", "charity"]] = None
+    # Additive: season staging from the overlay (``traitorsim.world.staging``).
+    world: Optional[WorldStagingProjection] = None
 
 
 class ShieldProjectionV2(BaseModel):

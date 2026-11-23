@@ -111,6 +111,23 @@ export function CastleBroadcastPanel({
                 <span className="text-gray-500">Alive</span> {projection.alive_count} ·{' '}
                 <span className="text-gray-500">location</span> {projection.location_id}
               </div>
+              {projection.world && (
+                <div className="sm:col-span-2 text-gray-400" data-testid="castle-broadcast-world">
+                  {projection.world.location_name}
+                  {projection.world.fire && (
+                    <>
+                      {' '}
+                      <span className="text-gray-600">·</span> fire {projection.world.fire.layout_id}
+                      {projection.world.fire.stations && (
+                        <span data-testid="castle-broadcast-fire-stations">
+                          {' '}
+                          ({projection.world.fire.stations.length} stations)
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               <div className="sm:col-span-2 max-h-24 overflow-y-auto rounded bg-black/30 p-2 text-gray-400">
                 {projection.players
                   .filter((p) => p.alive)

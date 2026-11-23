@@ -28,7 +28,9 @@ from importlib import resources
 from typing import Any, Mapping, Optional, Sequence
 
 from ..core.rulesets import ActiveRuleset, resolve_ruleset
+from .casting import validate_casting
 from .mechanics_prose import HOST, PUBLIC, money, render_mechanics_markdown
+from .staging import neutral_staging, staging_markdown, validate_staging
 
 OVERLAY_SCHEMA_VERSION = 1
 OVERLAY_REQUIRED_KEYS = (
@@ -113,6 +115,12 @@ def _neutral_overlay(active: ActiveRuleset) -> Mapping[str, Any]:
         "persona_origin": None,
         "gm_brand_examples": [],
         "sources": [],
+        "staging": neutral_staging(),
+        "casting": {
+            "edition": identity["edition"],
+            "origin_terms": [],
+            "public_figure_occupations": [],
+        },
         "fallback": True,
     }
 
@@ -126,6 +134,11 @@ def load_overlay(active: ActiveRuleset) -> Mapping[str, Any]:
     setting = data["location"]["setting_lore"]
     if not _world_files().joinpath("lore", "settings", f"{setting}.md").is_file():
         raise WorldOverlayError(f"overlay {active.ruleset_id!r} names unknown setting {setting!r}")
+    # Optional additive blocks (P2b); validated when present.
+    if "staging" in data:
+        validate_staging(data["staging"], active.ruleset_id)
+    if "casting" in data:
+        validate_casting(data["casting"], active)
     return data
 
 
@@ -200,6 +213,10 @@ def compose_gm_bible(active: ActiveRuleset) -> ComposedBible:
     ]
     if setting:
         blocks.append(setting)
+    blocks.append(
+        "### Season Staging (spatial canon)\n\n"
+        + staging_markdown(overlay, entry_count=active.mechanics["finale"]["entry_count"])
+    )
     blocks += ["***", _read_text("lore", "production.md")]
     return ComposedBible(active.ruleset_id, "\n\n".join(blocks) + "\n", overlay)
 

@@ -85,8 +85,43 @@ Role and teammate knowledge still reach players only through the existing
 item above, plus one checking that a player's brief stays the same when their
 role changes.
 
-## Not in this packet (P2b)
+## Staging, casting and brand-leak validation (P2b)
 
-These are left for P2b: season-appropriate casting, `world_flavor` brand-leak
-validation in the narrative and persona pipeline, and moving spatial canon
-into the overlays and the world projection.
+Code: `world/staging.py`, `world/casting.py`, `world/brand_leaks.py`. Tests:
+`tests/test_world_staging_casting_p2b.py`.
+
+| Layer | Source | Content | GM | Players | Projection |
+|-------|--------|---------|----|---------|------------|
+| (b) staging | `overlays/<id>.json` `staging` | rooms (`location_id`, label, layout, note) for breakfast, grounds, social rooms, Round Table, Turret and fire site; fire layout, participant mode, site, host position; sources | "Season Staging (spatial canon)" section | no | `world` block |
+| (b) casting | `overlays/<id>.json` `casting` | cast edition (must equal the ruleset identity's), origin terms, public-figure occupations for celebrity editions | no | no | no |
+
+Staging comes from show-canon-v2 (`traitors-show-spatial-canon-v2.md`,
+`visual-evidence-findings-v2.md`) and the July 2026 production evidence pack:
+radial Round Table with a protected host axis and exit, compact Turret cluster
+with no empty Faithful chairs, multi-cluster social rooms, and per-territory
+fire layouts (`seated_fire_circle` UK, observed UK S2E12;
+`standing_platform_arc` US, observed US S2E11; `manor_brazier_arc` Ireland,
+observed Ireland S1E12). Each is marked as assumed for the modelled series.
+
+Fire stations: `fire_stations(layout, n)` generates exactly `n` stations (unit
+circle, fire at the origin, host toward (0, -1)), so 3-finalist (`ie_s2`) and
+5-finalist (`uk_celebrity_s2`, `us_s5_new_blood`) fires get their own layouts.
+The finale entry count is host-only, so the projection publishes
+`world.fire.stations` and each player's `fire_station_index` only after the
+finale has started, sized from the public `finale.initial_roster_ids`. Before
+that both are null. The `world` block reads only the overlay and that public
+roster; it never reads roles, teams or twist state. Both engines pass the
+overlay into the v1 snapshot; sources without it keep `world: null`.
+
+Casting: `cast_for_game` (used by `GameEngineAsync` and
+`GameEngineContainerized`) ranks the persona library by edition fit, then
+origin fit, keeps the two-per-archetype cap, and returns exactly the roster
+size. The shipped library is UK civilian-heavy, so Irish, American and
+celebrity casts are filled from the wider library with a logged shortfall.
+That is a content gap, not a failure.
+
+Brand leaks: `brand_leaks.check_text` / `check_personas` wrap
+`utils.world_flavor.detect_forbidden_brands`. They log a warning on
+`traitorsim.world.brand_leaks` and never raise or alter text. They run on every
+cast persona at engine start and on every GM narration response. The shipped
+library currently has 7 personas with findings (for example WhatsApp and Costa).

@@ -154,4 +154,69 @@ describe('CastleBroadcastPanel', () => {
 
     expect(screen.getByTestId('castle-broadcast-pot')).toHaveTextContent(expected);
   });
+
+  it('shows season staging and one fire station per finalist', () => {
+    mockUseWorldProjection.mockReturnValue(
+      projectionQuery({
+        data: {
+          schema_version: 'v1',
+          session_id: 'game_fire',
+          day: 12,
+          phase: 'final_firepit',
+          location_id: 'round_table',
+          prize_pot: 50000,
+          alive_count: 3,
+          players: [],
+          ruleset_currency: 'EUR',
+          world: {
+            ruleset_id: 'ie_s2',
+            location_name: 'Slane Castle',
+            rooms: [],
+            fire: {
+              layout_id: 'manor_brazier_arc',
+              participant_mode: 'standing',
+              site: 'a brazier in front of the castle',
+              host_position: 'presentation_axis',
+              stations: [
+                { index: 0, x: 0.94, y: 0.342, facing_deg: 200 },
+                { index: 1, x: 0, y: 1, facing_deg: 270 },
+                { index: 2, x: -0.94, y: 0.342, facing_deg: 340 },
+              ],
+            },
+          },
+        },
+        isLoading: false,
+        isError: false,
+      })
+    );
+
+    render(<CastleBroadcastPanel sessionId="game_fire" isRunning />);
+
+    expect(screen.getByTestId('castle-broadcast-world')).toHaveTextContent('Slane Castle');
+    expect(screen.getByTestId('castle-broadcast-world')).toHaveTextContent('manor_brazier_arc');
+    expect(screen.getByTestId('castle-broadcast-fire-stations')).toHaveTextContent('3 stations');
+  });
+
+  it('omits staging for older projections without a world block', () => {
+    mockUseWorldProjection.mockReturnValue(
+      projectionQuery({
+        data: {
+          schema_version: 'v1',
+          session_id: 'game_old',
+          day: 1,
+          phase: 'breakfast',
+          location_id: 'breakfast_hall',
+          prize_pot: 0,
+          alive_count: 0,
+          players: [],
+        },
+        isLoading: false,
+        isError: false,
+      })
+    );
+
+    render(<CastleBroadcastPanel sessionId="game_old" isRunning />);
+
+    expect(screen.queryByTestId('castle-broadcast-world')).not.toBeInTheDocument();
+  });
 });

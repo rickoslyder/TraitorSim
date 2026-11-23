@@ -23,5 +23,98 @@
   "sources": [
     "https://www.bbc.co.uk/mediacentre/mediapacks/the-traitors-series-3-claudia-winkleman",
     "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)"
-  ]
+  ],
+  "staging": {
+    "rooms": [
+      {
+        "location_id": "breakfast_hall",
+        "label": "Breakfast Hall",
+        "layout": "l_shaped_long_table",
+        "note": null
+      },
+      {
+        "location_id": "castle_grounds",
+        "label": "Castle Grounds",
+        "layout": "open_grounds",
+        "note": "Most missions run on the estate grounds; transit to and from them is controlled."
+      },
+      {
+        "location_id": "drawing_room",
+        "label": "Drawing rooms and kitchen",
+        "layout": "multi_cluster_social",
+        "note": "Several covered conversation clusters with unequal privacy; the kitchen island is a strategy hangout. No equal-spacing seating."
+      },
+      {
+        "location_id": "round_table",
+        "label": "Round Table in the Great Hall",
+        "layout": "radial_ring",
+        "note": "Wood-panelled Great Hall tightened for banishments; circular table with a compass motif (roulette-wheel and sundial hybrid). Full roster seated with mutual sight lines, a protected host axis and a dedicated exit; seats stay fixed until the banished player has left."
+      },
+      {
+        "location_id": "traitors_turret",
+        "label": "Traitors' Turret",
+        "layout": "compact_cluster",
+        "note": "Small armchair cluster for the Traitors only; no empty Faithful chairs."
+      },
+      {
+        "location_id": "fire_site",
+        "label": "Fire of Truth",
+        "layout": "terminal_fire",
+        "note": "Separate outdoor finale site, reached after the last Round Table."
+      }
+    ],
+    "fire": {
+      "layout_id": "seated_fire_circle",
+      "participant_mode": "seated",
+      "site": "a dark circular site on the grounds around a central fire, with concentric lit floor rings",
+      "host_position": "center_facing",
+      "evidence": "observed in UK S2E12; assumed for this UK series"
+    },
+    "sources": [
+      "show-canon-v2: traitors-show-spatial-canon-v2.md and visual-evidence-findings-v2.md (2026-07-29)",
+      "international-traitors-production-evidence-20260729.md"
+    ]
+  },
+  "casting": {
+    "edition": "civilian",
+    "origin_terms": [
+      "UK",
+      "United Kingdom",
+      "Britain",
+      "British",
+      "England",
+      "English",
+      "Scotland",
+      "Scottish",
+      "Wales",
+      "Welsh",
+      "Northern Ireland",
+      "London",
+      "Manchester",
+      "Birmingham",
+      "Liverpool",
+      "Leeds",
+      "Newcastle",
+      "Bristol",
+      "Cardiff",
+      "Belfast",
+      "Glasgow",
+      "Edinburgh",
+      "Midlands",
+      "Northern England",
+      "Oxford",
+      "Cambridge",
+      "Brighton",
+      "Bath",
+      "Cornwall",
+      "Devon",
+      "Kent",
+      "Sussex",
+      "Yorkshire",
+      "Essex",
+      "Aberdeen",
+      "Inverness",
+      "Dundee"
+    ]
+  }
 }

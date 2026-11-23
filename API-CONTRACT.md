@@ -99,6 +99,7 @@ GET /api/sessions/{session_id}/projection/world
 | `ruleset_currency` | string \| null | Additive. Prize currency of the active ruleset (`GBP`, `EUR`, ...). `prize_pot` is in this currency. |
 | `ruleset_fidelity` | `"faithful"` \| `"approximate"` \| null | Additive. Computed fidelity label of the profile (see `docs/rulesets.md`); the gap list stays server-side. |
 | `ruleset_prize_beneficiary` | `"personal"` \| `"charity"` \| null | Additive. Who the prize is for. `charity`: the winners play for their chosen charities, so the pot is not personal winnings. |
+| `world` | object \| null | Additive. Season staging from the ruleset's world overlay, shared with the GM World Bible: `ruleset_id`, `show_title`, `location_name`, `location_region`, `host`, `rooms[]` (`location_id`, `label`, `layout`, `note`) and `fire` (`layout_id`, `participant_mode`, `site`, `host_position`, `stations`). `fire.stations` is null until the finale starts, then has one `{index, x, y, facing_deg}` per finalist (unit circle, fire at origin, host toward (0, -1)). Never carries roles or twist state. See `docs/world-bible.md`. |
 
 The `ruleset_*` fields are present on live snapshots written by the
 current engine. They are `null` for older snapshots and for the
@@ -113,6 +114,7 @@ completed-report fallback, so clients must treat them as optional.
 | `alive` | bool | |
 | `seat_index` | int \| null | Stable ordering for seating/placement in UE |
 | `role_visible` | string \| null | `"traitor"` \| `"faithful"`. v1 is public: a role is present only after an authoritative public reveal; living and final-firepit-hidden roles remain null. |
+| `fire_station_index` | int \| null | Additive. Station in `world.fire.stations` once the finale has started; null otherwise. |
 
 ## Phase → location map
 

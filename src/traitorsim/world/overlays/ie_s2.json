@@ -19,5 +19,81 @@
   "sources": [
     "https://about.rte.ie/2025/04/08/by-order-of-the-traitors-slane-castle-unveiled-as-irish-location/",
     "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2"
-  ]
+  ],
+  "staging": {
+    "rooms": [
+      {
+        "location_id": "breakfast_hall",
+        "label": "Breakfast room above the Boyne",
+        "layout": "long_table",
+        "note": "Breakfast is staged along the River Boyne."
+      },
+      {
+        "location_id": "castle_grounds",
+        "label": "Slane estate and Boyne Valley",
+        "layout": "open_grounds",
+        "note": "Missions draw on local heritage sites near Slane."
+      },
+      {
+        "location_id": "drawing_room",
+        "label": "Castle drawing rooms",
+        "layout": "multi_cluster_social",
+        "note": "Covered conversation clusters; contestants sleep off site, not in the castle."
+      },
+      {
+        "location_id": "round_table",
+        "label": "Round Table",
+        "layout": "radial_ring",
+        "note": "Full roster seated around the table with a protected host axis and a dedicated exit; seats stay fixed until the banished player has left."
+      },
+      {
+        "location_id": "traitors_turret",
+        "label": "Traitors' Turret",
+        "layout": "compact_cluster",
+        "note": "Small cluster for the Traitors only; no empty Faithful chairs."
+      },
+      {
+        "location_id": "fire_site",
+        "label": "Fire of Truth",
+        "layout": "terminal_fire",
+        "note": "Outdoor finale site in front of the castle, introduced after the last Round Table."
+      }
+    ],
+    "fire": {
+      "layout_id": "manor_brazier_arc",
+      "participant_mode": "standing",
+      "site": "a shallow standing arc around a broad brazier in front of the castle",
+      "host_position": "presentation_axis",
+      "evidence": "observed in Ireland S1E12; assumed for Ireland series 2"
+    },
+    "sources": [
+      "show-canon-v2: traitors-show-spatial-canon-v2.md and visual-evidence-findings-v2.md (2026-07-29)",
+      "international-traitors-production-evidence-20260729.md"
+    ]
+  },
+  "casting": {
+    "edition": "civilian",
+    "origin_terms": [
+      "Ireland",
+      "Irish",
+      "Dublin",
+      "Cork",
+      "Galway",
+      "Limerick",
+      "Donegal",
+      "Kerry",
+      "Meath",
+      "Mayo",
+      "Sligo",
+      "Waterford",
+      "Kilkenny",
+      "Wexford",
+      "Tipperary",
+      "Clare",
+      "Wicklow",
+      "Louth",
+      "Westmeath",
+      "Offaly"
+    ]
+  }
 }

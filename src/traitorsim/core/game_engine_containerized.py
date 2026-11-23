@@ -21,7 +21,8 @@ from ..core.enums import GamePhase
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
 from ..core.rulesets import resolve_ruleset
-from ..world.bible import gm_world_kwargs
+from ..world.bible import gm_world_kwargs, load_overlay
+from ..world.casting import cast_for_game
 from ..events.replay import capture_knowledge_snapshot
 from ..director_contract.producer import (
     capture_event, capture_failed, announcement_token, capture_announced,
@@ -84,13 +85,7 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
             api_key=self.config.gemini_api_key,
             model_name=self.config.gemini_model,
             voice_emitter=self.voice_emitter,
-            **gm_world_kwargs(
-                self.config,
-                resolve_ruleset(
-                    self.config.ruleset_id,
-                    search_paths=tuple(self.config.ruleset_search_paths or ()),
-                ),
-            ),
+            **gm_world_kwargs(self.config, self._active_ruleset()),
         )
 
         # Agent URLs (port mapping: 8000-8009 for agents 0-9)
@@ -99,6 +94,23 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         # Agent reasoning capture for voice scripts
         # Structure: {day: {player_id: {"vote": {...}, "murder": {...}, ...}}}
         self.agent_reasoning_by_day: Dict[int, Dict[str, Dict[str, Any]]] = {}
+
+    def _active_ruleset(self):
+        active = getattr(self, "ruleset", None)
+        if active is None:
+            active = resolve_ruleset(
+                self.config.ruleset_id,
+                search_paths=tuple(self.config.ruleset_search_paths or ()),
+            )
+            self.ruleset = active
+        return active
+
+    def _world_overlay(self):
+        overlay = getattr(self, "_world_overlay_cache", None)
+        if overlay is None:
+            overlay = load_overlay(self._active_ruleset())
+            self._world_overlay_cache = overlay
+        return overlay
 
     def _emit_event(
         self, event_type: EventType, payload: Optional[Dict] = None
@@ -120,7 +132,11 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
             )
             capture_event(self, event)
             self.event_bus.write_snapshot(
-                build_projection_from_state(self.game_state, self.event_bus.session_id)
+                build_projection_from_state(
+                    self.game_state,
+                    self.event_bus.session_id,
+                    overlay=self._world_overlay(),
+                )
             )
         except Exception as e:
             capture_failed(self)
@@ -152,10 +168,12 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
         if self.config.personality_generation == "archetype":
             try:
                 loader = PersonaLoader(self.config.persona_library_path)
-                personas = loader.sample_personas(
-                    count=self.config.total_players,
-                    ensure_diversity=True,
-                    max_per_archetype=2,
+                personas = cast_for_game(
+                    loader,
+                    self._active_ruleset(),
+                    self._world_overlay(),
+                    self.config.total_players,
+                    log=self.logger,
                 )
                 self.logger.info(f"Loaded {len(personas)} personas from library")
 

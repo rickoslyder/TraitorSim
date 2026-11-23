@@ -256,6 +256,23 @@ Sources
 [14] Celebrity Traitors Season 1 Ardross Castle, Inverness https://www.invernesspalacehotel.co.uk/blog/celebrity-traitors-season-1-ardross-castle-inverness/
 [18] The Traitors: the show's Highland setting is befitting a game of ... https://theconversation.com/the-traitors-the-shows-highland-setting-is-befitting-a-game-of-deception-221929
 
+### Season Staging (spatial canon)
+
+Spatial canon for The Traitors at Ardross Castle. The world projection publishes the same staging to the 2D/3D viewers.
+
+- **Breakfast Hall** (`breakfast_hall`, l_shaped_long_table).
+- **Castle Grounds** (`castle_grounds`, open_grounds). Most missions run on the estate grounds; transit to and from them is controlled.
+- **Drawing rooms and kitchen** (`drawing_room`, multi_cluster_social). Several covered conversation clusters with unequal privacy; the kitchen island is a strategy hangout. No equal-spacing seating.
+- **Round Table in the Great Hall** (`round_table`, radial_ring). Wood-panelled Great Hall tightened for banishments; circular table with a compass motif (roulette-wheel and sundial hybrid). Full roster seated with mutual sight lines, a protected host axis and a dedicated exit; seats stay fixed until the banished player has left.
+- **Traitors' Turret** (`traitors_turret`, compact_cluster). Small armchair cluster for the Traitors only; no empty Faithful chairs.
+- **Fire of Truth** (`fire_site`, terminal_fire). Separate outdoor finale site, reached after the last Round Table.
+
+Fire of Truth: `seated_fire_circle` with 4 stations, finalists seated, at a dark circular site on the grounds around a central fire, with concentric lit floor rings; host position center_facing. Evidence: observed in UK S2E12; assumed for this UK series.
+
+Staging sources:
+- show-canon-v2: traitors-show-spatial-canon-v2.md and visual-evidence-findings-v2.md (2026-07-29)
+- international-traitors-production-evidence-20260729.md
+
 ***
 
 ## **Social Dynamics and Casting Archetypes**

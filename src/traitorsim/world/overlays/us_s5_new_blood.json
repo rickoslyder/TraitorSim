@@ -22,5 +22,81 @@
   ],
   "sources": [
     "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood"
-  ]
+  ],
+  "staging": {
+    "rooms": [
+      {
+        "location_id": "breakfast_hall",
+        "label": "Breakfast Hall",
+        "layout": "l_shaped_long_table",
+        "note": "L-shaped wooden breakfast table, as built for the US series."
+      },
+      {
+        "location_id": "castle_grounds",
+        "label": "Castle Grounds",
+        "layout": "open_grounds",
+        "note": "Most missions run on the estate grounds; transit to and from them is controlled."
+      },
+      {
+        "location_id": "drawing_room",
+        "label": "Drawing rooms and kitchen",
+        "layout": "multi_cluster_social",
+        "note": "Several covered conversation clusters with unequal privacy; the kitchen island is a strategy hangout. No equal-spacing seating."
+      },
+      {
+        "location_id": "round_table",
+        "label": "Round Table in the Great Hall",
+        "layout": "radial_ring",
+        "note": "Wood-panelled Great Hall tightened for banishments; circular table with a compass motif (roulette-wheel and sundial hybrid). Full roster seated with mutual sight lines, a protected host axis and a dedicated exit; seats stay fixed until the banished player has left."
+      },
+      {
+        "location_id": "traitors_turret",
+        "label": "Traitors' Turret",
+        "layout": "compact_cluster",
+        "note": "Small armchair cluster for the Traitors only; no empty Faithful chairs."
+      },
+      {
+        "location_id": "fire_site",
+        "label": "Fire of Truth",
+        "layout": "terminal_fire",
+        "note": "Separate outdoor finale site, reached after the last Round Table."
+      }
+    ],
+    "fire": {
+      "layout_id": "standing_platform_arc",
+      "participant_mode": "standing",
+      "site": "a raised platform arc around the fire on the grounds, a plinth and box at each station",
+      "host_position": "center_facing",
+      "evidence": "observed in US S2E11; assumed for this US series"
+    },
+    "sources": [
+      "show-canon-v2: traitors-show-spatial-canon-v2.md and visual-evidence-findings-v2.md (2026-07-29)",
+      "international-traitors-production-evidence-20260729.md"
+    ]
+  },
+  "casting": {
+    "edition": "civilian",
+    "origin_terms": [
+      "US",
+      "USA",
+      "United States",
+      "America",
+      "American",
+      "New York",
+      "California",
+      "Texas",
+      "Florida",
+      "Chicago",
+      "Boston",
+      "Atlanta",
+      "Los Angeles",
+      "Seattle",
+      "New Jersey",
+      "Ohio",
+      "Georgia",
+      "Arizona",
+      "Philadelphia",
+      "Nashville"
+    ]
+  }
 }
