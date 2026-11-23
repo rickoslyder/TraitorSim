@@ -75,13 +75,16 @@ def legal_murder_targets(
     """Living Faithfuls this Traitor may be offered, limited to the allowed set.
 
     Without an allowed set, a regular Traitor gets nothing while a Secret
-    Traitor is concealed: the alive-Faithful list would expose her.
+    Traitor is concealed: the alive-Faithful list would expose her. An IE
+    recruit who has not met the team yet gets nothing for the same reason.
     """
     if allowed_target_ids is not None:
         allowed = set(allowed_target_ids)
         return [p.id for p in game_state.alive_faithful if p.id in allowed]
     concealed = set(getattr(game_state, "concealed_traitor_ids", []) or [])
     if concealed and player.id not in concealed:
+        return []
+    if player.id in (getattr(game_state, "unmet_recruit_ids", None) or []):
         return []
     return [p.id for p in game_state.alive_faithful]
 
@@ -652,11 +655,27 @@ class ConcordiaPlayerBackend:
             self.player,
             self.tool_context.get("allowed_murder_target_ids"),
         )
+        call_to_action = (
+            "{name} must choose one living Faithful to murder. "
+            "Reply with the player id only."
+        )
+        # Earlier proposals in this conclave, targets only: no proposer,
+        # reasoning or status reaches the prompt.
+        prior_targets = [
+            proposal["target_id"]
+            for proposal in self.tool_context.get("prior_murder_proposals") or []
+            if isinstance(proposal, dict) and isinstance(proposal.get("target_id"), str)
+        ]
+        if prior_targets:
+            names = []
+            for target_id in prior_targets:
+                target = self.game_state.get_player(target_id)
+                names.append(
+                    f"{target.name} ({target_id})" if target is not None else target_id
+                )
+            call_to_action += " Earlier team proposals tonight: " + ", ".join(names) + "."
         raw = self._request_choice(
-            call_to_action=(
-                "{name} must choose one living Faithful to murder. "
-                "Reply with the player id only."
-            ),
+            call_to_action=call_to_action,
             options=options,
             tag="murder",
         )

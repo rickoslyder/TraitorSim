@@ -1090,21 +1090,3 @@ Update suspicions as needed using the update_suspicion tool."""
             ),
             "responds_to_statement_ids": [],
         }
-
-    def _emergency_fallback_murder(self) -> Optional[str]:
-        """Return the deterministic highest-threat currently allowed Faithful."""
-        allowed_target_ids = self.tool_context.get("allowed_murder_target_ids")
-        faithfuls = [
-            player
-            for player in self.game_state.alive_faithful
-            if allowed_target_ids is None or player.id in allowed_target_ids
-        ]
-        if not faithfuls:
-            return None
-        return min(
-            faithfuls,
-            key=lambda player: (
-                -player.stats.get("social_influence", 0.5),
-                player.id,
-            ),
-        ).id

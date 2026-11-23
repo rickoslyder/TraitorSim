@@ -1351,6 +1351,9 @@ class GameEngineAsync:
         # Banish player
         banished_player.alive = False
         self.game_state.banished_players.append(banished_player.name)
+        # UK S4: a banishment that removes her or the last regular ends her
+        # power now; the fire may follow without another Turret.
+        self._update_secret_traitor_power(include_schedule=False)
         if should_reveal_role:
             self.game_state.publicly_revealed_role_ids.add(banished_player.id)
             self._apply_traitor_banish_bonus(banished_player)
@@ -2417,8 +2420,12 @@ class GameEngineAsync:
             },
         )
 
-    def _update_secret_traitor_power(self) -> None:
-        """End the power at the scheduled night, or once she or the regulars are gone."""
+    def _update_secret_traitor_power(self, *, include_schedule: bool = True) -> None:
+        """End the power at the scheduled night, or once she or the regulars are gone.
+
+        ``include_schedule=False`` is used after a banishment: only a departure
+        ends the power there; the scheduled day still ends it at that night.
+        """
         state = self.game_state
         if not self._active_ruleset().secret_traitor_enabled or not state.secret_traitor_active:
             return
@@ -2430,7 +2437,8 @@ class GameEngineAsync:
         elif not regulars:
             reason = "no_living_regular_traitor"
         elif (
-            state.secret_traitor_power_end_day is not None
+            include_schedule
+            and state.secret_traitor_power_end_day is not None
             and state.day >= state.secret_traitor_power_end_day
         ):
             reason = "regular_traitors_completed_secret_mission"
@@ -3748,6 +3756,8 @@ class GameEngineAsync:
             minimum_roster=minimum_roster,
             target_roster=target_roster,
         )
+        # The game is decided: she is no longer concealed on FINALE_ENDED.
+        self._end_secret_traitor_power_at_game_end()
         if finale.ended_emitted:
             return winner
         payload = {
@@ -4344,6 +4354,7 @@ class GameEngineAsync:
             raise ValueError("Finale selected an ineligible banishment")
         banished.alive = False
         state.banished_players.append(banished.name)
+        self._update_secret_traitor_power(include_schedule=False)
         state.finale.banished_player_ids.append(banished.id)
         state.finale.banished_true_roles[banished.id] = banished.role.value
         state.add_event(

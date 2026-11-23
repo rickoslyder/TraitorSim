@@ -198,10 +198,13 @@ Silent details are `inferred` detail claims in the profile.
   checks the active allowed set first and its errors echo only that set,
   never the alive-Faithful list; a regular Traitor with no allowed set is
   refused with the same text for every ID. Once the power ends (at the
-  scheduled night, when she or every regular is gone, or at GAME_END, with
-  `end_reason: game_ended`) the field disappears and she shows in the
-  Traitor team and audience views like any Traitor, including on the
-  `game_ended` record.
+  scheduled night; when she or every regular is gone, checked at each night
+  and right after every Round Table or fire banishment; or when the finale
+  ends, with `end_reason: game_ended`) the field disappears and she shows in
+  the Traitor team and audience views like any Traitor, including on the
+  `finale_ended` and `game_ended` records. The same unconstrained-murder
+  refusal and empty teammate list apply to an IE recruit while she is in
+  `unmet_recruit_ids`.
 - `twists.enabled: secret_traitor` cannot be combined with the `duel`,
   `accomplice_trial` or `early_recruit_chooses_murder` recruitment modes
   (cross-field check): their proposer conclaves would show her proposals to

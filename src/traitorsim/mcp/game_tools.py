@@ -409,7 +409,7 @@ def decide_pardon(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, An
         or not player.alive
     ):
         return reject("Only the living pardon holder may decide")
-    if args.get("day") != offer["day"]:
+    if isinstance(args.get("day"), bool) or args.get("day") != offer["day"]:
         return reject("Day does not match the active pardon offer")
     if args.get("banished_player_id") != offer["banished_player_id"]:
         return reject("Player does not match the active pardon offer")
@@ -816,9 +816,12 @@ def choose_murder_victim(
                 ],
                 "isError": True,
             }
-    elif concealed and player.id not in concealed:
-        # Every murder while she is concealed runs with an allowed set; without
-        # one, refuse uniformly so probing cannot tell her from a Faithful.
+    elif (concealed and player.id not in concealed) or player.id in (
+        getattr(game_state, "unmet_recruit_ids", None) or []
+    ):
+        # Every murder while she is concealed (or while an IE recruit has not
+        # met the team) runs with an allowed set; without one, refuse
+        # uniformly so probing cannot tell a hidden Traitor from a Faithful.
         return {
             "content": [
                 {

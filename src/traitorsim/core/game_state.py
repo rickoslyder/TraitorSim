@@ -811,6 +811,8 @@ class GameState:
 
     def visible_traitor_teammates_for(self, viewer: Player) -> List[Player]:
         """Living Traitor teammates this Traitor viewer is allowed to know."""
+        if viewer.id in self.unmet_recruit_ids:
+            return []  # an IE night-one recruit meets nobody until it resolves
         concealed = set(self.concealed_traitor_ids)
         return [
             player
