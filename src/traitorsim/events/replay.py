@@ -941,6 +941,13 @@ def capture_knowledge_snapshot(game_state: Any) -> dict:
         if not set(concealed) <= set(living_traitors):
             raise ReplayValidationError("Concealed Traitor must be a living Traitor")
         snapshot["concealed_traitor_ids"] = concealed
+    # IE S2 night-one recruit: a living Traitor who has not met the other
+    # Traitors yet (only during her recruitment night's murder).
+    unmet = sorted(getattr(game_state, "unmet_recruit_ids", []) or [])
+    if unmet:
+        if not set(unmet) <= set(living_traitors):
+            raise ReplayValidationError("Unmet recruit must be a living Traitor")
+        snapshot["unmet_recruit_ids"] = unmet
     _bounded(snapshot, MAX_PAYLOAD_BYTES, "Knowledge snapshot")
     return json.loads(canonical_json(snapshot))
 
@@ -1015,7 +1022,8 @@ def validate_knowledge(value: Any) -> dict:
         "seer_knowledge_by_holder",
         "shields",
     }
-    if set(value) not in (required, required | {"concealed_traitor_ids"}) or not isinstance(
+    optional = {"concealed_traitor_ids", "unmet_recruit_ids"}
+    if not (required <= set(value) <= required | optional) or not isinstance(
         value["roster"], list
     ):
         raise ReplayIntegrityError("Malformed replay knowledge snapshot")
@@ -1062,6 +1070,15 @@ def validate_knowledge(value: Any) -> dict:
             or concealed != sorted(set(concealed))
             or not set(concealed) <= set(team)
             or len(concealed) >= len(team)
+        ):
+            raise ReplayIntegrityError("Malformed replay role knowledge")
+    if "unmet_recruit_ids" in value:
+        unmet = value["unmet_recruit_ids"]
+        if (
+            not isinstance(unmet, list)
+            or not unmet
+            or unmet != sorted(set(unmet))
+            or not set(unmet) <= set(team)
         ):
             raise ReplayIntegrityError("Malformed replay role knowledge")
     seer = value["seer_knowledge_by_holder"]
@@ -1286,6 +1303,9 @@ def _project_knowledge(
     concealed = set(snapshot.get("concealed_traitor_ids", []))
     team = list(snapshot["living_traitor_team"])
     visible_team = team if viewer_id in concealed else [pid for pid in team if pid not in concealed]
+    # An IE night-one recruit sees only herself until her first night ends.
+    if viewer_id in set(snapshot.get("unmet_recruit_ids", [])):
+        visible_team = [viewer_id]
     roster = []
     for item in snapshot["roster"]:
         role = None

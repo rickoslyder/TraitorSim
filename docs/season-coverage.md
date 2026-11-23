@@ -286,21 +286,27 @@ Fidelity gaps:
     players still tied after the runoff, and that player is banished. (In S2,
     Diego's dagger vote counted twice and banished Carla.) Fire ties keep the
     pack's runoff-then-draw.
+  - `dagger_no_holder_fallback`: if every living player is in the original
+    tie nobody can hold the dagger; the recorded draw among the still-tied
+    players decides.
+  `recruitment.modes:early_recruit_unmet_first_night` (fan-wiki, counts as
+  sourced): while she picks the night-one murder the recruit's role view
+  lists no teammates; she meets them once it resolves.
 - confidence unknown: `shield.failed_murder`, `seer.enabled` (no Seer on the
   format page), `recruitment.standard_refusal` (two-Traitor seduce decline not
   tested), `banishment.role_reveal_stops_at` and `finale.role_reveal` (Ireland
   pages do not say; UK S3+ silence not imported), `finale.dilemma`.
 - confidence inferred: `prize.beneficiary` (no charity rule stated),
   `shield.duration`, `recruitment.trigger`,
-  `early_traitor_depletion.all_traitors_gone`,
+  `recruitment.recruit_meets_traitors` (`immediately` for the later ultimatum
+  recruits; the night-one separation is the detail above; `after_first_night`
+  is not executed), `early_traitor_depletion.all_traitors_gone`,
   `early_traitor_depletion.majority_autowin`, `finale.terminal_policy_pack`,
   `lifecycle.phase_graph_policy`.
 - unsourced (engine default kept): `roster.traitor_count_disclosed`,
   `prize.minimum`, `prize.adjustments`, `shield.transferable`,
   `shield.max_holders`, `shield.special`, `dagger.enabled`,
-  `recruitment.role_transition`, `recruitment.recruit_meets_traitors`
-  (`immediately`: once she accepts, the recruit's own role view lists her
-  teammates; `after_first_night` is not executed), `murder.variants`,
+  `recruitment.role_transition`, `murder.variants`,
   `murder.traitors_know_teammates`, `banishment.override`,
   `finale.entry_murder`, `finale.banish_vote`, `lifecycle.day_1_round_table`,
   `missions.role_conditioned_sabotage`, `twists.enabled`.

@@ -680,6 +680,10 @@ class GameState:
     # New Blood pardon (``banishment.override: pardon``): host record of the
     # one mission-won pardon (holder, day, status, pardoned player).
     pardon_record: Optional[Dict[str, Any]] = None
+    # IE S2 night-one recruit (``early_recruit_chooses_murder``): host-only.
+    # A recruit listed here is a Traitor but does not meet the other Traitors
+    # until her recruitment night's murder is resolved.
+    unmet_recruit_ids: List[str] = field(default_factory=list)
 
     players: List[Player] = field(default_factory=list)
     trust_matrix: Optional[TrustMatrix] = None
@@ -1304,8 +1308,13 @@ class GameState:
         ]
         if visible_shields:
             knowledge["shield_grants"] = visible_shields
-        if viewer.alive and viewer.role == Role.TRAITOR:
-            # A regular Traitor never learns the active Secret Traitor.
+        if (
+            viewer.alive
+            and viewer.role == Role.TRAITOR
+            and viewer.id not in self.unmet_recruit_ids
+        ):
+            # A regular Traitor never learns the active Secret Traitor. A
+            # night-one IE recruit learns nobody until her first night ends.
             knowledge["living_traitor_teammates"] = [
                 {"id": player.id, "name": player.name}
                 for player in self.visible_traitor_teammates_for(viewer)

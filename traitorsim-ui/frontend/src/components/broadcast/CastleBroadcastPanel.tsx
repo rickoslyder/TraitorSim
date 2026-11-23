@@ -5,6 +5,21 @@ import { useCallback, useState } from 'react';
 import { useWorldProjection } from '../../api/hooks';
 import { UE_PROJECTION_URL } from '../../types/projection';
 
+/** Ruleset `prize.currency` codes the engine supports; GBP when absent. */
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  GBP: '£',
+  EUR: '€',
+  USD: '$',
+  AUD: 'A$',
+  NZD: 'NZ$',
+  CAD: 'CA$',
+};
+
+function currencySymbol(code?: string | null): string {
+  if (!code) return CURRENCY_SYMBOLS.GBP;
+  return CURRENCY_SYMBOLS[code] ?? `${code} `;
+}
+
 interface CastleBroadcastPanelProps {
   sessionId?: string;
   /** Also poll when idle but session id set (replay / manual UE test). */
@@ -83,8 +98,11 @@ export function CastleBroadcastPanel({
               <div className="text-gray-300">
                 <span className="text-gray-500">Phase</span> {projection.phase}{' '}
                 <span className="text-gray-600">·</span> day {projection.day}{' '}
-                <span className="text-gray-600">·</span> £
-                {projection.prize_pot.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                <span className="text-gray-600">·</span>{' '}
+                <span data-testid="castle-broadcast-pot">
+                  {currencySymbol(projection.ruleset_currency)}
+                  {projection.prize_pot.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                </span>
                 {projection.ruleset_prize_beneficiary === 'charity' && (
                   <span data-testid="castle-broadcast-charity"> for charity</span>
                 )}

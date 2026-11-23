@@ -124,4 +124,34 @@ describe('CastleBroadcastPanel', () => {
 
     expect(screen.getByTestId('castle-broadcast-charity')).toHaveTextContent('for charity');
   });
+
+  it.each([
+    [undefined, '£47,280'],
+    [null, '£47,280'],
+    ['GBP', '£47,280'],
+    ['EUR', '€47,280'],
+    ['USD', '$47,280'],
+  ])('renders the pot in the ruleset currency %s', (currency, expected) => {
+    mockUseWorldProjection.mockReturnValue(
+      projectionQuery({
+        data: {
+          schema_version: 'v1',
+          session_id: 'game_currency',
+          day: 2,
+          phase: 'mission',
+          location_id: 'mission',
+          prize_pot: 47280,
+          alive_count: 0,
+          players: [],
+          ruleset_currency: currency,
+        },
+        isLoading: false,
+        isError: false,
+      })
+    );
+
+    render(<CastleBroadcastPanel sessionId="game_currency" isRunning />);
+
+    expect(screen.getByTestId('castle-broadcast-pot')).toHaveTextContent(expected);
+  });
 });

@@ -2,7 +2,7 @@
   "schema_version": 2,
   "identity": {
     "id": "ie_s2",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "territory": "IE",
     "series": 2,
     "edition": "civilian",
@@ -242,6 +242,12 @@
       "note": "YAML silent. Engine: a missing or off-shortlist nomination or recruit choice falls back to highest social influence, then player ID"
     },
     {
+      "claim": "recruitment.modes:early_recruit_unmet_first_night",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "fan-wiki",
+      "note": "YAML: the new recruit does not meet the others at the first conclave. Engine: while she picks the night-one murder her role view lists no teammates and her contestant projection shows no other Traitor; she meets them once that murder is resolved. The originals know her throughout"
+    },
+    {
       "claim": "recruitment.standard_refusal",
       "value": "remains_faithful_no_murder",
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
@@ -268,6 +274,13 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
       "confidence": "fan-wiki",
       "note": "accept means the pair can immediately murder another Faithful"
+    },
+    {
+      "claim": "recruitment.recruit_meets_traitors",
+      "value": "immediately",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "inferred",
+      "note": "YAML silent for the later sole-Traitor recruits (Aoife, Pauric): they meet the team on acceptance. The night-one recruit's first-night separation is the early_recruit_unmet_first_night detail of recruitment.modes; after_first_night stays unexecuted vocabulary"
     },
     {
       "claim": "early_traitor_depletion.sole_traitor",
@@ -349,6 +362,12 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
       "confidence": "inferred",
       "note": "YAML: dagger holder decides the vote (S2: Diego's vote counted twice, banishing Carla). Engine: holder casts one public ballot restricted to the still-tied players and that player is banished; fire ties keep the pack's runoff-then-draw"
+    },
+    {
+      "claim": "banishment.tie_second:dagger_no_holder_fallback",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland",
+      "confidence": "inferred",
+      "note": "YAML silent. Engine: if every living player is in the original tie there is nobody to hold the dagger, so the recorded SHA-256 draw among the still-tied players decides (random_resolution true), as under random_among_tied"
     },
     {
       "claim": "banishment.role_reveal",

@@ -647,6 +647,24 @@ class ActiveRuleset:
         return self.mechanics["shield"]["max_holders"]
 
     @property
+    def shield_enabled(self) -> bool:
+        """``shield.enabled``: missions may grant Shields only when True."""
+        return self.mechanics["shield"]["enabled"] is True
+
+    def recruitment_mode_enabled(self, mode: object) -> bool:
+        """Whether a director recruitment mode is listed in ``recruitment.modes``.
+
+        ``standard`` maps to the profile vocabulary ``standard_offer``; every
+        other ``RecruitmentMode`` value is its own vocabulary name.
+        """
+        recruitment = self.mechanics["recruitment"]
+        if recruitment["enabled"] is not True:
+            return False
+        value = getattr(mode, "value", mode)
+        name = "standard_offer" if value == "standard" else value
+        return name in recruitment["modes"]
+
+    @property
     def seer_enabled(self) -> bool:
         return self.mechanics["seer"]["enabled"] is True
 

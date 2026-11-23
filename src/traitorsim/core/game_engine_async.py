@@ -261,6 +261,7 @@ class GameEngineAsync:
         self.game_state.publicly_revealed_role_ids = set()
         self.game_state.prize_adjustment_history = []
         self.game_state.pardon_record = None
+        self.game_state.unmet_recruit_ids = []
         self.game_state.secret_traitor_id = None
         self.game_state.secret_traitor_active = False
         self.game_state.secret_traitor_record = None
@@ -857,7 +858,7 @@ class GameEngineAsync:
             shield_requests,
             awarded_day=self.game_state.day,
             maximum_holders=shield_maximum,
-            enabled=self.config.enable_shields,
+            enabled=self._shields_enabled(),
         )
 
         # Update prize pot
@@ -920,7 +921,7 @@ class GameEngineAsync:
             requests,
             awarded_day=self.game_state.day,
             maximum_holders=maximum_holders,
-            enabled=self.config.enable_shields,
+            enabled=self._shields_enabled(),
         )
 
     async def _run_social_phase_async(self) -> None:
@@ -936,6 +937,10 @@ class GameEngineAsync:
 
         events = ["Private reflection time"]
         await self._parallel_reflection_async(events)
+
+    def _shields_enabled(self) -> bool:
+        """Missions grant Shields only if both the config and the ruleset allow it."""
+        return bool(self.config.enable_shields) and self._active_ruleset().shield_enabled
 
     def schedule_seer_directive(self, *, day: int) -> SeerDirective:
         """Strict host/director boundary for the one relevant mission."""
@@ -1741,6 +1746,17 @@ class GameEngineAsync:
         Accomplices (``target_player_id`` and ``second_target_player_id``);
         every other mode names one target.
         """
+        if self.config.enable_recruitment:
+            try:
+                normalized = RecruitmentMode(mode)
+            except (TypeError, ValueError):
+                normalized = None
+            if normalized is not None and not self._active_ruleset().recruitment_mode_enabled(
+                normalized
+            ):
+                raise ValueError(
+                    f"{normalized.value} is not enabled by the active ruleset"
+                )
         return self.game_state.schedule_recruitment_directive(
             night=night,
             mode=mode,
@@ -1846,6 +1862,8 @@ class GameEngineAsync:
             )
             if directive.directive_id != expected_id:
                 raise ValueError("Recruitment directive ID is malformed")
+            if not self._active_ruleset().recruitment_mode_enabled(mode):
+                raise ValueError(f"{mode.value} is not enabled by the active ruleset")
             if mode is RecruitmentMode.EARLY_RECRUIT_CHOOSES_MURDER and (
                 not self._active_ruleset().early_recruit_enabled or directive.night != 1
             ):
@@ -1985,7 +2003,14 @@ class GameEngineAsync:
                 before = len(self.game_state.murder_decision_history)
                 if decision:
                     history["night_path"] = "early_recruit_chooses_murder"
-                    await self._run_early_recruit_murder_async(target)
+                    # Sourced (ie-s02.yaml): she does not meet the others at
+                    # the first conclave. Her role view lists no teammates
+                    # until this night's murder is resolved.
+                    self.game_state.unmet_recruit_ids = [target.id]
+                    try:
+                        await self._run_early_recruit_murder_async(target)
+                    finally:
+                        self.game_state.unmet_recruit_ids = []
                 else:
                     history["night_path"] = "early_recruit_declined_ordinary_murder"
                     await self._run_ordinary_murder_async()
@@ -3290,7 +3315,31 @@ class GameEngineAsync:
         tie_info["runoff_still_tied_ids"] = still_tied_ids
         tie_info["tied_names"] = [self._player_name(pid) for pid in still_tied_ids]
         if not holder_pool:
-            raise RuntimeError("dagger second tie needs a living non-tied player")
+            # Inferred (ie_s2 ``banishment.tie_second:dagger_no_holder_fallback``):
+            # an all-way tie leaves nobody outside the tie to hold the dagger,
+            # so the recorded draw among the still-tied players decides, as
+            # under ``random_among_tied``.
+            tie_info["dagger_holder_pool"] = []
+            tie_info["random_resolution"] = True
+            draw = self._deterministic_tie_draw(
+                initial_votes, runoff_votes, still_tied_ids
+            )
+            tie_info["draw"] = draw
+            tie_info["resolution_type"] = "deterministic_recorded_random_draw"
+            runoff_record = self._record_ballot_round(
+                "runoff",
+                runoff_votes,
+                initial_tied_ids=initial_tied_ids,
+                runoff_still_tied_ids=still_tied_ids,
+                resolution=tie_info,
+            )
+            self._publish_ballot_round(runoff_record)
+            self.logger.info(
+                f"⚖️  Tie persisted between {', '.join(tie_info['tied_names'])} with "
+                "no player outside the tie to hold the dagger. The recorded "
+                f"deterministic random draw selected {self._player_name(draw['selected_id'])}."
+            )
+            return draw["selected_id"], runoff_votes, tie_info
         draw = self._deterministic_dagger_holder_draw(
             initial_votes, runoff_votes, still_tied_ids, holder_pool
         )

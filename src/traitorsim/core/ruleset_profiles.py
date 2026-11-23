@@ -220,7 +220,9 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
     )
 
     finale = mechanics["finale"]
-    _require(finale["entry_count"] <= size, "finale.entry_count cannot exceed roster.size")
+    # The fire is entered by the roster dropping to the entry count, so the
+    # game must start above it (an opening-day fire is not modelled).
+    _require(finale["entry_count"] < size, "finale.entry_count must be below roster.size")
     _require(finale["terminal_at"] < finale["entry_count"], "finale.terminal_at must be below entry_count")
     pack_id = finale["terminal_policy_pack"]
     try:
@@ -265,6 +267,13 @@ def _validate_cross_fields(mechanics: Mapping[str, Any]) -> None:
     _require(
         banishment["role_reveal_stops_at"] != "last_banishment_before_endgame" or seer["enabled"] is False,
         "last_banishment_before_endgame needs roster-driven finale entry (seer disabled)",
+    )
+    # The pardon is spent or expires at roster-driven fire entry; the
+    # Seer-gated (uk_s3) entry runs the Seer sequence after the banishment the
+    # pardon would undo, so the two are not modelled together.
+    _require(
+        banishment["override"] != "pardon" or seer["enabled"] is False,
+        "banishment.override pardon needs roster-driven finale entry (seer disabled)",
     )
 
 
@@ -483,7 +492,7 @@ _UK_S3_CLAIMS = (
     ("finale.banish_vote", "private_then_sequential_reveal", _WIKI_UK, "inferred", None),
     ("finale.role_reveal", False, _WIKI_UK, "fan-wiki", "fire banishments do not reveal roles from series 3"),
     ("finale.prize_split", "traitors_split_equally_else_faithful_split_equally", _BBC_HOW, "official", None),
-    ("finale.dilemma", "none", _WIKI_UK, "fan-wiki", None),
+    ("finale.dilemma", "none", _WIKI_UK, "unknown", "uk-s03.yaml endgame.dilemma is unknown: the format page has no Share/Steal"),
     ("finale.terminal_policy_pack", "uk_s3_vote_or_end", _WIKI_UK, "inferred", "project terminal policy pack"),
     ("lifecycle.phase_graph_policy", "uk_s3_lifecycle", _BBC_HOW, "inferred", "project phase graph"),
     ("lifecycle.day_1_round_table", False, _FANDOM_S3, "fan-wiki", None),

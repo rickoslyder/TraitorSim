@@ -296,7 +296,9 @@ _PRIMITIVE_LIST = (
     Primitive(
         "recruitment",
         {
-            "enabled": _enum((True, False)),
+            # ``false`` needs ``early_traitor_depletion.sole_traitor:
+            # no_replacement`` (unsupported), so it cannot execute yet.
+            "enabled": _enum((True,), (False,)),
             "trigger": _enum(
                 ("director_triggered",),
                 ("automatic_after_traitor_banished", "night_one", "two_traitors_remain", "production_trial"),
