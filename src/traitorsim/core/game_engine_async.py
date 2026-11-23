@@ -43,6 +43,7 @@ from ..core.game_state import (
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
 from ..core.rulesets import ActiveRuleset, RulesetError, resolve_ruleset
+from ..world.bible import gm_world_kwargs
 from ..core.phase_graph import (
     CursorStatus,
     PhaseGraphError,
@@ -132,8 +133,8 @@ class GameEngineAsync:
             self.game_state,
             api_key=self.config.gemini_api_key or os.getenv("GEMINI_API_KEY"),
             model_name=self.config.gemini_model,
-            world_bible_path=self.config.world_bible_path,
             voice_emitter=self.voice_emitter,
+            **gm_world_kwargs(self.config, self.ruleset),
         )
 
         # Player agents (created after game state init)

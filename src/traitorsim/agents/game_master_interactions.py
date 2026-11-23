@@ -17,8 +17,9 @@ Voice Integration:
 import errno
 import os
 import ssl
+import tempfile
 import time
-from typing import Any, Callable, Dict, List, Optional, Sequence, TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, TYPE_CHECKING
 
 from google import genai
 
@@ -139,6 +140,8 @@ class GameMasterInteractions:
         world_bible_path: str = "WORLD_BIBLE.md",
         voice_emitter: Optional["VoiceEmitter"] = None,
         sleep_fn: Optional[Callable[[float], None]] = None,
+        world_bible_text: Optional[str] = None,
+        world_overlay: Optional[Mapping[str, Any]] = None,
     ):
         """Initialize Game Master with Interactions API.
 
@@ -147,13 +150,20 @@ class GameMasterInteractions:
             api_key: Gemini API key (or from GEMINI_API_KEY env var)
             model_name: Gemini model to use
             world_bible_path: Path to World Bible file for lore grounding
+                (ignored when ``world_bible_text`` is given)
             voice_emitter: Optional VoiceEmitter for narrator voice synthesis
             sleep_fn: Optional sleep callable for upload backoff (tests inject)
+            world_bible_text: Per-game composed World Bible (host view); see
+                ``traitorsim.world.bible.compose_gm_bible``
+            world_overlay: Season presentation overlay for the system
+                instruction (location, brand examples)
         """
         self.game_state = game_state
         self.model_name = model_name
         self.voice_emitter = voice_emitter
         self._sleep_fn = sleep_fn or time.sleep
+        self.world_bible_text = world_bible_text
+        self.world_overlay = world_overlay
 
         # Configure Gemini client
         api_key = api_key or os.getenv("GEMINI_API_KEY")
@@ -161,12 +171,30 @@ class GameMasterInteractions:
             self.client = genai.Client(api_key=api_key)
             # Track interaction ID for server-side state
             self.current_interaction_id: Optional[str] = None
-            self.world_bible_file = self._upload_world_bible(world_bible_path)
+            if world_bible_text is not None:
+                self.world_bible_file = self._upload_world_bible_text(world_bible_text)
+            else:
+                self.world_bible_file = self._upload_world_bible(world_bible_path)
         else:
             print("Warning: No GEMINI_API_KEY found. GM narratives will be basic.")
             self.client = None
             self.current_interaction_id = None
             self.world_bible_file = None
+
+    def _upload_world_bible_text(self, text: str) -> Any:
+        """Upload a composed per-game World Bible through the same retry path."""
+        handle = tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix="-world-bible.md", delete=False
+        )
+        try:
+            with handle:
+                handle.write(text)
+            return self._upload_world_bible(handle.name)
+        finally:
+            try:
+                os.unlink(handle.name)
+            except OSError:
+                pass
 
     def _upload_world_bible(self, world_bible_path: str) -> Any:
         """Upload World Bible with bounded retries on transient transport failures."""
@@ -226,14 +254,31 @@ class GameMasterInteractions:
         """
         world_bible_note = ""
         if self.world_bible_file:
-            world_bible_note = """
-**World Bible Grounding**:
-- Use the World Bible document to ensure lore consistency
-- Reference in-universe brands (Highland Spring Co., Cairngorm Coffee, ScotNet, etc.)
-- Avoid real-world brands (Starbucks, Facebook, etc.)
-- Reference Ardross Castle as the filming location in the Scottish Highlands
-- Maintain consistency with the show's fictional history and cultural context
-"""
+            overlay = self.world_overlay or {}
+            location = overlay.get("location") or {}
+            brands = overlay.get("gm_brand_examples")
+            if brands is None:
+                brands = ["Highland Spring Co.", "Cairngorm Coffee", "ScotNet"]
+            place = (
+                f"{location['name']} {location.get('in_phrase') or ''}".strip()
+                if location.get("name")
+                else "Ardross Castle in the Scottish Highlands"
+            )
+            brand_line = (
+                f"- Reference in-universe brands ({', '.join(brands)}, etc.)\n"
+                if brands
+                else "- Use the World Bible's in-universe setting details\n"
+            )
+            world_bible_note = (
+                "\n**World Bible Grounding**:\n"
+                "- Use the World Bible document to ensure lore consistency\n"
+                f"{brand_line}"
+                "- Avoid real-world brands (Starbucks, Facebook, etc.)\n"
+                f"- Reference {place} as the filming location\n"
+                "- Maintain consistency with the show's fictional history and cultural context\n"
+                "- Its mechanics section is generated from the active ruleset and is "
+                "authoritative; never reveal host-only lines or hidden roles to contestants\n"
+            )
 
         return f"""You are the **Game Master** for "The Traitors", narrating a dramatic reality TV show.
 

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "ruleset_id": "uk_celebrity_s2",
+  "show_title": "The Celebrity Traitors",
+  "territory_name": "United Kingdom",
+  "broadcaster": "BBC One",
+  "host": "Claudia Winkleman",
+  "host_style": "Warm, wry facilitator; plays up the absurdity of famous faces scheming, never the villain.",
+  "location": {
+    "name": "Ardross Castle",
+    "region": "Highland, Scotland",
+    "setting_lore": "ardross",
+    "in_phrase": "in the Scottish Highlands"
+  },
+  "cast_edition_note": "Celebrity cast of famous faces playing for the charities of their choice, not for themselves.",
+  "cultural_tone": "Contemporary British celebrity culture: public personas, reputations at stake, self-aware humour.",
+  "persona_origin": "Public figures with a known career (broadcasting, sport, music, comedy, acting) and a UK home region.",
+  "gm_brand_examples": [
+    "Highland Spring Co.",
+    "Cairngorm Coffee",
+    "ScotNet"
+  ],
+  "sources": [
+    "https://www.bbc.co.uk/mediacentre/2026/the-celebrity-traitors-series-2-contestants",
+    "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2"
+  ]
+}

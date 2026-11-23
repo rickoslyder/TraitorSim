@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "ruleset_id": "us_s5_new_blood",
+  "show_title": "The Traitors: New Blood",
+  "territory_name": "United States",
+  "broadcaster": "NBC (streaming next day on Peacock)",
+  "host": "Alan Cumming",
+  "host_style": "Flamboyant lord of the castle in bold tailoring and capes; plays the house as his own and its guests as his invitees.",
+  "location": {
+    "name": "Ardross Castle",
+    "region": "Highland, Scotland",
+    "setting_lore": "ardross",
+    "in_phrase": "in the Scottish Highlands"
+  },
+  "cast_edition_note": "Civilian American cast of first-time players (not celebrities or reality veterans) playing for personal winnings.",
+  "cultural_tone": "Contemporary American: big personalities, direct confrontation, US regional identities transplanted to a Scottish castle.",
+  "persona_origin": "Specific US states and cities, with American workplace and community context.",
+  "gm_brand_examples": [
+    "Highland Spring Co.",
+    "Cairngorm Coffee",
+    "ScotNet"
+  ],
+  "sources": [
+    "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood"
+  ]
+}

@@ -20,6 +20,8 @@ from ..core.engine_authority import (
 from ..core.enums import GamePhase
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
+from ..core.rulesets import resolve_ruleset
+from ..world.bible import gm_world_kwargs
 from ..events.replay import capture_knowledge_snapshot
 from ..director_contract.producer import (
     capture_event, capture_failed, announcement_token, capture_announced,
@@ -81,8 +83,14 @@ class GameEngineContainerized(metaclass=DisabledLegacyEngineMeta):
             self.game_state,
             api_key=self.config.gemini_api_key,
             model_name=self.config.gemini_model,
-            world_bible_path=self.config.world_bible_path,
             voice_emitter=self.voice_emitter,
+            **gm_world_kwargs(
+                self.config,
+                resolve_ruleset(
+                    self.config.ruleset_id,
+                    search_paths=tuple(self.config.ruleset_search_paths or ()),
+                ),
+            ),
         )
 
         # Agent URLs (port mapping: 8000-8009 for agents 0-9)

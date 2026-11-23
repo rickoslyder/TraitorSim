@@ -179,7 +179,10 @@ class GameConfig:
     # ===========================================
     personality_generation: str = "archetype"
     persona_library_path: str = "data/personas/library"
-    world_bible_path: str = "WORLD_BIBLE.md"
+    # None (default): the engine composes a per-game World Bible for the
+    # selected ruleset (traitorsim.world.bible). A path overrides it with a
+    # static file, e.g. the generated uk_s3 WORLD_BIBLE.md.
+    world_bible_path: Optional[str] = None
 
     # ===========================================
     # LOGGING

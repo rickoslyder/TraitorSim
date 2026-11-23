@@ -34,6 +34,11 @@ from claude_agent_sdk import query, ClaudeAgentOptions, ResultMessage
 from ..core.game_state import Player, GameState
 from ..core.config import GameConfig
 from ..memory.memory_manager import MemoryManager
+from ..world.bible import (
+    location_phrase,
+    overlay_for_config,
+    player_world_brief_for_config,
+)
 
 if TYPE_CHECKING:
     from ..voice.voice_emitter import VoiceEmitter
@@ -311,11 +316,18 @@ class PlayerAgentSDK:
 - Use language and references appropriate to {self.player.demographics.get('location', 'UK')} when speaking
 """
 
-        return f"""You are **{self.player.name}**, a contestant on "The Traitors" filmed at Ardross Castle in the Scottish Highlands.
+        # Role-safe season briefing: public rules + lore only, built from the
+        # ruleset and shipped lore, never from game state (see world.bible).
+        overlay = overlay_for_config(self.config)
+        world_brief = player_world_brief_for_config(self.config)
+
+        return f"""You are **{self.player.name}**, a contestant on "{overlay['show_title']}" filmed at {location_phrase(overlay)}.
 
 **Your Role**: {role_description[self.player.role.value]}
 {teammate_context}
 {persona_context}
+**Season Briefing** (public knowledge every contestant has):
+{world_brief}
 **Your Personality** (Big Five traits):
 {personality_desc}
 

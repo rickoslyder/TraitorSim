@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "ruleset_id": "ie_s2",
+  "show_title": "The Traitors Ireland",
+  "territory_name": "Ireland",
+  "broadcaster": "RTÉ One",
+  "host": "Siobhán McSweeney",
+  "host_style": "Sharp, mischievous Irish wit; teasing and direct with the contestants.",
+  "location": {
+    "name": "Slane Castle",
+    "region": "Slane, County Meath, Ireland",
+    "setting_lore": "slane",
+    "in_phrase": "in County Meath, Ireland"
+  },
+  "cast_edition_note": "Civilian Irish cast of members of the public playing for personal winnings.",
+  "cultural_tone": "Contemporary Irish: Hiberno-English, county pride, slagging as affection, local heritage missions.",
+  "persona_origin": "Specific Irish counties and towns (e.g. Dublin, Cork, Galway, Limerick, Donegal) or an international background living in Ireland.",
+  "gm_brand_examples": [],
+  "sources": [
+    "https://about.rte.ie/2025/04/08/by-order-of-the-traitors-slane-castle-unveiled-as-irish-location/",
+    "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2"
+  ]
+}

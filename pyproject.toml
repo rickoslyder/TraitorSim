@@ -41,6 +41,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "traitorsim.rulesets" = ["*.json"]
+"traitorsim.world" = ["lore/*.md", "lore/settings/*.md", "overlays/*.json"]
 
 [tool.black]
 line-length = 88

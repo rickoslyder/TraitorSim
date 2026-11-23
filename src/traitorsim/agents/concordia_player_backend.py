@@ -26,6 +26,7 @@ from ..core.config import GameConfig
 from ..core.game_state import GameState, Player
 from ..mcp.game_tools import cast_vote, choose_murder_victim, decide_pardon
 from ..memory.memory_manager import MemoryManager
+from ..world.bible import player_brief_for
 
 _PUBLIC_EVENT_FIELDS = ("day", "phase", "type")
 _PUBLIC_EVENT_TYPES = frozenset({"BREAKFAST_ORDER", "MISSION_COMPLETE", "VOTE_TALLY"})
@@ -541,6 +542,9 @@ class ConcordiaPlayerBackend:
         self._entity = entity
         if self._entity is None:
             self._entity = self._build_entity()
+        # Role-safe season briefing (public rules, lore, own persona); built
+        # from the ruleset and shipped lore, never from game state.
+        self._entity.observe(player_brief_for(self.config, self.player))
 
     def _build_entity(self):
         concordia = _load_concordia()

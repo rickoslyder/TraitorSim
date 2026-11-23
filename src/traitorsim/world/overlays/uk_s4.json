@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "ruleset_id": "uk_s4",
+  "show_title": "The Traitors",
+  "territory_name": "United Kingdom",
+  "broadcaster": "BBC One",
+  "host": "Claudia Winkleman",
+  "host_style": "Warm, wry facilitator in knitwear and fringe; theatrical but never the villain. Presents the game and its twists.",
+  "location": {
+    "name": "Ardross Castle",
+    "region": "Highland, Scotland",
+    "setting_lore": "ardross",
+    "in_phrase": "in the Scottish Highlands"
+  },
+  "cast_edition_note": "Civilian cast of members of the public playing for personal winnings.",
+  "cultural_tone": "Contemporary British: dry humour, regional accents from across the UK, understatement under pressure.",
+  "persona_origin": "Specific UK regions (e.g. Manchester, Glasgow, Cardiff, Belfast, London) or an international background with an immigration story.",
+  "gm_brand_examples": [
+    "Highland Spring Co.",
+    "Cairngorm Coffee",
+    "ScotNet"
+  ],
+  "sources": [
+    "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+    "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4"
+  ]
+}
