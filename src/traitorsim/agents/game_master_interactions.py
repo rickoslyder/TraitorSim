@@ -126,6 +126,28 @@ def _safe_error_text(exc: BaseException) -> str:
     return f"{name}: {message}" if message else name
 
 
+def _record_gm_usage(model: str, usage: Any) -> None:
+    """Append token usage to TRAITORSIM_GM_USAGE_LOG (JSONL) when set; never raises."""
+    path = os.getenv("TRAITORSIM_GM_USAGE_LOG")
+    if not path or usage is None:
+        return
+    try:
+        import json
+
+        row = {
+            "ts": time.time(),
+            "model": model,
+            "input": getattr(usage, "total_input_tokens", None),
+            "cached": getattr(usage, "total_cached_tokens", None),
+            "output": getattr(usage, "total_output_tokens", None),
+            "thought": getattr(usage, "total_thought_tokens", None),
+        }
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+    except Exception:
+        pass
+
+
 class GameMasterInteractions:
     """Gemini Game Master with Interactions API for server-side state.
 
@@ -378,12 +400,17 @@ Generate only the narration requested. Do not add meta-commentary or explanation
                 input_content = prompt
 
             # Create interaction with previous_interaction_id for continuity
-            interaction = self.client.interactions.create(
+            create_kwargs: Dict[str, Any] = dict(
                 model=self.model_name,
                 input=input_content,
                 previous_interaction_id=self.current_interaction_id,
                 system_instruction=self._get_system_instruction() if not self.current_interaction_id else None,
             )
+            thinking_level = os.getenv("TRAITORSIM_GEMINI_THINKING_LEVEL")
+            if thinking_level:
+                create_kwargs["generation_config"] = {"thinking_level": thinking_level}
+            interaction = self.client.interactions.create(**create_kwargs)
+            _record_gm_usage(self.model_name, getattr(interaction, "usage", None))
 
             # Update interaction ID for next turn
             self.current_interaction_id = interaction.id

@@ -107,6 +107,29 @@ def _get_training_components():
     return _training_components
 
 
+def _record_agent_usage(model: Any, provider: str, message: Any) -> None:
+    """Append one player-agent result to TRAITORSIM_AGENT_USAGE_LOG (JSONL); never raises."""
+    path = os.environ.get("TRAITORSIM_AGENT_USAGE_LOG")
+    if not path:
+        return
+    try:
+        import time as _time
+
+        row = {
+            "ts": _time.time(),
+            "model": model,
+            "provider": provider,
+            "cost_usd": getattr(message, "total_cost_usd", None),
+            "duration_ms": getattr(message, "duration_ms", None),
+            "is_error": getattr(message, "is_error", None),
+            "usage": getattr(message, "usage", None),
+        }
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, default=str) + "\n")
+    except Exception:
+        pass
+
+
 @dataclass
 class AgentDecision:
     """Result from an agent decision-making process."""
@@ -602,6 +625,7 @@ class PlayerAgentSDK:
 
                     async for message in query(prompt=prompt, options=options):
                         if isinstance(message, ResultMessage):
+                            _record_agent_usage(model, provider, message)
                             return message
 
                     # If we get here without a ResultMessage, query completed
