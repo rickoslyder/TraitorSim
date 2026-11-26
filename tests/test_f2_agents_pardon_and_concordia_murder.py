@@ -131,7 +131,7 @@ def test_decide_pardon_tool_is_registered_and_allowed() -> None:
     agent = engine.player_agents[HOLDER]
     assert "decide_pardon" in [t.name for t in create_game_tools_for_player(agent.tool_context)]
     assert "decide_pardon" in game_tools.TOOL_DEFINITIONS
-    assert "decide_pardon" in agent._build_options().allowed_tools
+    assert "mcp__game__decide_pardon" in agent._build_options().allowed_tools
 
 
 def test_decide_pardon_tool_records_one_valid_decision() -> None:

@@ -71,6 +71,54 @@ MODEL_PROVIDER_CONFIG = {
     },
 }
 
+# In-process MCP server key for player game tools. The SDK exposes its tools
+# to the model as ``mcp__<server>__<tool>``.
+PLAYER_MCP_SERVER_NAME = "game"
+
+# Game tool names registered by ``mcp.sdk_tools.create_game_tools_for_player``.
+PLAYER_GAME_TOOL_NAMES = (
+    "get_game_state",
+    "get_my_suspicions",
+    "make_public_roundtable_statement",
+    "cast_vote",
+    "choose_murder_victim",
+    "choose_seer_target",
+    "decide_recruitment",
+    "decide_pardon",
+    "submit_finale_decision",
+    "cast_finale_banishment_vote",
+    "update_suspicion",
+    "get_player_info",
+)
+
+
+def player_allowed_tool_names() -> List[str]:
+    """Fully-qualified allowed-tool names for the player game MCP server."""
+    return [f"mcp__{PLAYER_MCP_SERVER_NAME}__{name}" for name in PLAYER_GAME_TOOL_NAMES]
+
+
+# Players are pure game agents: do not load the Claude Code harness. Without
+# these, every query() ships every built-in tool definition (Bash, Read, Edit,
+# WebFetch, Task, ToolSearch...) plus user/project settings, CLAUDE.md, hooks,
+# plugins, skills and slash commands -- ~20k+ cache-creation tokens per call.
+def lean_player_harness_options() -> Dict[str, Any]:
+    """Fresh ClaudeAgentOptions kwargs that keep players off the full harness."""
+    return {
+        "tools": [],  # no built-in tools; only the in-process game MCP tools
+        "setting_sources": [],  # no user/project/local settings, CLAUDE.md, hooks, plugins
+        "strict_mcp_config": True,  # ignore any MCP servers configured on disk
+        "plugins": [],
+        "skills": None,
+        "hooks": None,
+        "agents": None,
+        "extra_args": {"disable-slash-commands": None},  # no skills/custom commands
+        "env": {
+            "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+            "ENABLE_TOOL_SEARCH": "false",  # load the few game tools eagerly
+        },
+    }
+
+
 # Default Z.AI API key loaded from environment (for auto-mode fallback)
 # Set ZAI_API_KEY_DEFAULT in .env for seamless fallback without per-run config
 _DEFAULT_ZAI_API_KEY = os.environ.get("ZAI_API_KEY_DEFAULT", "")
@@ -567,25 +615,14 @@ class PlayerAgentSDK:
         model_name = model or self.config.agent_model
 
         return ClaudeAgentOptions(
-            mcp_servers={"game": mcp_server},
-            allowed_tools=[
-                "get_game_state",
-                "get_my_suspicions",
-                "make_public_roundtable_statement",
-                "cast_vote",
-                "choose_murder_victim",
-                "choose_seer_target",
-                "decide_recruitment",
-                "decide_pardon",
-                "submit_finale_decision",
-                "cast_finale_banishment_vote",
-                "update_suspicion",
-                "get_player_info",
-            ],
+            mcp_servers={PLAYER_MCP_SERVER_NAME: mcp_server},
+            # The SDK exposes in-process MCP tools as mcp__<server>__<tool>.
+            allowed_tools=player_allowed_tool_names(),
             system_prompt=self._get_system_prompt(),
             model=model_name,
             permission_mode="bypassPermissions",  # Auto-approve tool use (requires non-root)
             max_turns=10,  # Allow tool loops
+            **lean_player_harness_options(),
         )
 
     async def _query_with_fallback(self, prompt: str) -> Optional[ResultMessage]:
