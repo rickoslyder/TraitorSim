@@ -56,6 +56,11 @@ class GameConfig:
     # "ultimatum" = Join or be murdered immediately (UK Series 1+)
     # "blackmail" = Forced recruitment, no choice (Norway)
     recruitment_type: str = "standard"
+    # Host-only director recruitment policy for profiles whose
+    # ``recruitment.trigger`` is ``director_triggered`` (inferred; see
+    # docs/rulesets.md "Director recruitment policy"). False restores the
+    # explicit-scheduling-only behaviour.
+    director_recruitment_policy: bool = True
 
     # ===========================================
     # SHIELD MECHANICS

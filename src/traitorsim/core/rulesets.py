@@ -665,6 +665,30 @@ class ActiveRuleset:
         return name in recruitment["modes"]
 
     @property
+    def director_recruitment_policy_applies(self) -> bool:
+        """Whether the engine's inferred director recruitment policy may run.
+
+        True for an enabled ``recruitment.trigger: director_triggered``
+        profile, except a contract that explicitly forbids automatic offers
+        after a Traitor banishment (the frozen uk_s3 v1 contract's
+        ``automatic_after_traitor_banishment: false``).
+        """
+        recruitment = self.mechanics["recruitment"]
+        if recruitment.get("enabled") is not True:
+            return False
+        if recruitment.get("trigger") != "director_triggered":
+            return False
+        legacy = self.contract.get("recruitment")
+        return not (
+            isinstance(legacy, Mapping)
+            and legacy.get("automatic_after_traitor_banishment") is False
+        )
+
+    @property
+    def initial_traitors(self) -> int:
+        return int(self.mechanics["roster"]["initial_traitors"])
+
+    @property
     def seer_enabled(self) -> bool:
         return self.mechanics["seer"]["enabled"] is True
 

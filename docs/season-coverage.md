@@ -70,6 +70,17 @@ None of these seasons is `faithful`: every one has `unknown` and `inferred`
 parameters and omitted mechanics. Fixing a profile's refusals makes it
 runnable and `approximate`.
 
+R3 (engine) makes `recruitment.trigger: director_triggered` recruit in real
+runs: `uk_s4`, `uk_celebrity_s2`, `ie_s2` and `us_s5_new_blood` now get a
+`standard` offer the night after a revealed Traitor banishment, or the
+`sole_traitor_ultimatum` when one Traitor is left (both modes are listed in
+all four), Traitor-nominated, capped at the initial Traitor count. The policy
+is an `inferred` detail claim (`recruitment.trigger:director_policy`), so it
+is one more `confidence inferred` gap in each profile. `uk_s3` is unchanged.
+When the last Traitor goes before the fire, the game continues with no murder
+(`early_traitor_depletion.all_traitors_gone: continue_without_murder`, the
+existing rule). See `docs/rulesets.md`, "Director recruitment policy (R3)".
+
 P3b added one vocabulary value, `recruitment.modes: early_recruit_chooses_murder`,
 for IE S2's night-one recruit (supported since P4b). Everything else IE S2
 and New Blood need was already registered.

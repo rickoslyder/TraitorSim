@@ -469,8 +469,15 @@ async def test_full_scripted_new_blood_core_game(nb_dir, tmp_path, monkeypatch) 
     monkeypatch.setattr(engine_module, "create_player_backend", forbidden)
     # Shields off: random mission shields would otherwise decide whether a
     # murder or a banishment reaches the entry count.
+    # Policy off: this fixed script predates the R3 director recruitment
+    # policy (covered in tests/test_director_recruitment_policy_r3.py).
     config = GameConfig.from_ruleset(
-        NB_TEST, ruleset_search_paths=[nb_dir], voice_mode="disabled", max_days=25, enable_shields=False
+        NB_TEST,
+        ruleset_search_paths=[nb_dir],
+        voice_mode="disabled",
+        max_days=25,
+        enable_shields=False,
+        director_recruitment_policy=False,
     )
     bus = EventBus(session_id="p4e_full", base_dir=tmp_path / "bus")
     engine = GameEngineAsync(config, event_bus=bus)

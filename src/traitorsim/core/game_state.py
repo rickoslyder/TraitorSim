@@ -704,6 +704,13 @@ class GameState:
     # Director directives and complete outcomes are host-only authority.
     recruitment_directives: List[RecruitmentDirective] = field(default_factory=list)
     recruitment_history: List[Dict[str, Any]] = field(default_factory=list)
+    # Host-only: the day of the latest ordinary Round Table that banished a
+    # true Traitor (the director recruitment policy's trigger), and one record
+    # per policy evaluation (scheduled or skipped, with Traitor nominations).
+    last_traitor_banishment_day: Optional[int] = None
+    director_recruitment_policy_history: List[Dict[str, Any]] = field(
+        default_factory=list
+    )
     seer_directives: List[SeerDirective] = field(default_factory=list)
     seer_history: List[SeerHistoryRecord] = field(default_factory=list)
     seer_private_knowledge: Dict[str, List[Dict[str, Any]]] = field(
@@ -1567,6 +1574,10 @@ class GameState:
                 )
             ],
             "recruitment_history": self.recruitment_history,
+            "last_traitor_banishment_day": self.last_traitor_banishment_day,
+            "director_recruitment_policy_history": (
+                self.director_recruitment_policy_history
+            ),
             "seer_directives": [
                 directive.to_dict() for directive in self.seer_directives
             ],

@@ -266,6 +266,8 @@ class GameEngineAsync:
         self.game_state.seer_private_knowledge = {}
         self.game_state.recruitment_directives = []
         self.game_state.recruitment_history = []
+        self.game_state.last_traitor_banishment_day = None
+        self.game_state.director_recruitment_policy_history = []
         self.game_state.shield_grants = []
         self.game_state.no_murder_final_transition = NoMurderFinalTransition()
         self.game_state.finale = FinaleState()
@@ -1364,6 +1366,11 @@ class GameEngineAsync:
         # Banish player
         banished_player.alive = False
         self.game_state.banished_players.append(banished_player.name)
+        if banished_player.role is Role.TRAITOR and should_reveal_role:
+            # Host-only trigger for the director recruitment policy. Only a
+            # revealed Traitor banishment triggers it: an offer after a silent
+            # banishment would tell the house what the role was.
+            self.game_state.last_traitor_banishment_day = self.game_state.day
         # UK S4: a banishment that removes her or the last regular ends her
         # power now; the fire may follow without another Turret.
         self._update_secret_traitor_power(include_schedule=False)
@@ -1784,6 +1791,148 @@ class GameEngineAsync:
             accomplice_trial_enabled=self._active_ruleset().accomplice_trial_enabled,
         )
 
+    def _director_recruitment_policy_enabled(self) -> bool:
+        """Policy switch: config on, recruitment on, director-triggered profile."""
+        return (
+            bool(getattr(self.config, "director_recruitment_policy", True))
+            and bool(self.config.enable_recruitment)
+            and self._active_ruleset().director_recruitment_policy_applies
+        )
+
+    async def _apply_director_recruitment_policy_async(self) -> None:
+        """Inferred host-only director policy: offer recruitment after a Traitor falls.
+
+        Runs at the start of the Turret, before the night switch. When today's
+        Round Table banished a Traitor and Traitors remain, it schedules one
+        directive for tonight: ``sole_traitor_ultimatum`` when exactly one
+        Traitor is alive (if listed), otherwise ``standard`` (if listed). The
+        living Traitors nominate the target through the existing conclave tool
+        (``choose_murder_victim_async`` limited to living Faithfuls); most
+        nominations wins, a tie or no valid nomination falls back to social
+        influence then player ID. Guards: never in the finale, never on a night
+        that already has a directive (explicit scheduling wins), at most one
+        per night, and at most ``roster.initial_traitors`` policy offers and
+        recruits per game. Every evaluation is recorded host-only in
+        ``director_recruitment_policy_history``; nothing is published.
+        """
+        if not self._director_recruitment_policy_enabled():
+            return
+        state = self.game_state
+        if state.last_traitor_banishment_day != state.day:
+            return
+        night = state.day
+        record: Dict[str, Any] = {
+            "night": night,
+            "trigger": "traitor_banished_at_round_table",
+            "mode": None,
+            "status": "skipped",
+            "reason": None,
+            "nominator_ids": [],
+            "nominations": [],
+            "eligible_target_ids": [],
+            "target_player_id": None,
+            "resolution_method": None,
+            "directive_id": None,
+        }
+
+        def skip(reason: str) -> None:
+            record["reason"] = reason
+            state.director_recruitment_policy_history.append(record)
+
+        if any(r.get("night") == night for r in state.director_recruitment_policy_history):
+            return  # already evaluated tonight (resume/retry): never twice
+        if (
+            state.no_murder_final_transition.active
+            or state.finale.status is not FinaleStatus.NOT_STARTED
+        ):
+            return skip("finale")
+        if any(d.night == night for d in state.recruitment_directives):
+            return skip("night_already_scheduled")
+        traitors = sorted(state.alive_traitors, key=lambda p: p.id)
+        if not traitors:
+            return skip("no_living_traitor")
+        cap = self._active_ruleset().initial_traitors
+        offers = sum(
+            1 for r in state.director_recruitment_policy_history if r["status"] == "scheduled"
+        )
+        if offers >= cap or len(state.recruited_players) >= cap:
+            return skip("cap_reached")
+        active = self._active_ruleset()
+        if len(traitors) == 1:
+            mode = RecruitmentMode.SOLE_TRAITOR_ULTIMATUM
+        else:
+            mode = RecruitmentMode.STANDARD
+        record["mode"] = mode.value
+        if not active.recruitment_mode_enabled(mode):
+            return skip("mode_not_listed")
+        eligible = sorted(p.id for p in state.alive_faithful)
+        record["eligible_target_ids"] = eligible
+        if not eligible:
+            return skip("no_eligible_target")
+
+        # UK S4: while the Secret Traitor is concealed, an allowed set of all
+        # living Faithfuls would expose her to the regulars by subtraction, so
+        # she alone nominates (she already knows the regulars).
+        self._ensure_secret_traitor()
+        self._update_secret_traitor_power()
+        concealed = set(state.concealed_traitor_ids)
+        nominators = [p for p in traitors if p.id in concealed] or traitors
+        record["nominator_ids"] = [p.id for p in nominators]
+        for traitor in nominators:
+            nomination = {"proposer_id": traitor.id, "target_id": None, "status": "missing"}
+            agent = self.player_agents.get(traitor.id)
+            try:
+                if agent is None:
+                    raise ValueError("missing nominator agent")
+                agent.tool_context["conclave_purpose"] = "recruitment"
+                target_id = await agent.choose_murder_victim_async(
+                    allowed_target_ids=list(eligible),
+                    prior_proposals=[
+                        {"proposer_id": n["proposer_id"], "target_id": n["target_id"]}
+                        for n in record["nominations"]
+                    ],
+                )
+                nomination["target_id"] = target_id
+                if target_id is not None:
+                    nomination["status"] = "valid" if target_id in eligible else "invalid"
+            except Exception:
+                nomination["status"] = "error"
+            finally:
+                if agent is not None:
+                    agent.tool_context.pop("allowed_murder_target_ids", None)
+                    agent.tool_context.pop("prior_murder_proposals", None)
+                    agent.tool_context.pop("murder_choice", None)
+                    agent.tool_context.pop("conclave_purpose", None)
+            record["nominations"].append(nomination)
+        counts = Counter(
+            n["target_id"] for n in record["nominations"] if n["status"] == "valid"
+        )
+        leaders = (
+            sorted(pid for pid, c in counts.items() if c == max(counts.values()))
+            if counts
+            else []
+        )
+        if len(leaders) == 1:
+            target_id = leaders[0]
+            record["resolution_method"] = "nomination_count"
+        else:
+            target_id = self._highest_threat_target(leaders or eligible)
+            record["resolution_method"] = (
+                "nomination_count_then_social_influence_then_player_id"
+                if leaders
+                else "all_invalid_fallback_social_influence_then_player_id"
+            )
+        record["target_player_id"] = target_id
+        try:
+            directive = self.schedule_recruitment_directive(
+                night=night, mode=mode, target_player_id=target_id
+            )
+        except ValueError as error:
+            return skip(f"rejected_by_scheduler: {error}")
+        record["status"] = "scheduled"
+        record["directive_id"] = directive.directive_id
+        state.director_recruitment_policy_history.append(record)
+
     def _clear_recruitment_contexts(self) -> None:
         """Erase every private offer/result key from every contestant agent."""
         for agent in self.player_agents.values():
@@ -2126,6 +2275,7 @@ class GameEngineAsync:
         self.logger.info("\n--- Turret Phase ---")
 
         try:
+            await self._apply_director_recruitment_policy_async()
             await self._resolve_night_async()
         finally:
             self._clear_recruitment_contexts()

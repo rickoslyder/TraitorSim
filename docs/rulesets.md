@@ -87,6 +87,63 @@ the profile.
   `banishment.override: none` never offer it. `twists.enabled: pardon` stays
   unexecutable vocabulary.
 
+## Director recruitment policy (R3)
+
+Why: `recruitment.trigger: director_triggered` meant "the director schedules
+offers", but no real run had a director, so `uk_s4`, `uk_celebrity_s2`,
+`ie_s2` and `us_s5_new_blood` never recruited outside tests (two live ie_s2
+games, 2026-11-26: all Traitors banished by day 6 with no offer; one Traitor
+alone from day 5 to 11 with no ultimatum). No source says on which nights the
+director offers, so the policy is `inferred` (provenance detail claim
+`recruitment.trigger:director_policy` in each of the four profiles, a
+`confidence inferred` fidelity gap). It follows what the sources do say:
+offers came after Traitor banishments (Celebrity S2, IE S2) and the
+sole-Traitor ultimatum follows the second-to-last Traitor's exit (New Blood).
+
+- Applies when the profile has `recruitment.enabled: true` and
+  `recruitment.trigger: director_triggered`, `GameConfig.enable_recruitment`
+  is on, and `GameConfig.director_recruitment_policy` is on (default `True`).
+  `uk_s3` is excluded: its v1 contract says
+  `automatic_after_traitor_banishment: false`
+  (`ActiveRuleset.director_recruitment_policy_applies`). Setting
+  `director_recruitment_policy=False` restores explicit-scheduling-only.
+- Trigger: an ordinary Round Table banishes a true Traitor and the role is
+  revealed (`GameState.last_traitor_banishment_day`, host-only). A silent
+  banishment (reveal stop) never triggers: an offer that night would reveal
+  the role. A pardoned banishment is not a banishment.
+- At the start of that night's Turret (`_apply_director_recruitment_policy_async`,
+  before the murder/recruitment switch), with exactly one living Traitor it
+  schedules `sole_traitor_ultimatum`, otherwise `standard`, only if the mode
+  is in `recruitment.modes`. A mode not listed means no offer and the ordinary
+  murder runs. `early_recruit_chooses_murder`, `duel` and `accomplice_trial`
+  are never policy-scheduled; they stay explicit director calls.
+- Target: the Traitors choose. Each living Traitor nominates through the
+  existing conclave tool (`choose_murder_victim_async`, allowed set = living
+  Faithfuls, `tool_context["conclave_purpose"] = "recruitment"` so the prompt
+  asks for a recruit; erased afterwards). Most nominations wins; a tie or no
+  valid nomination falls back to social influence, then player ID (the same
+  rule as the murder conclave). UK S4: while the Secret Traitor is concealed
+  she alone nominates, since an all-Faithful allowed set would expose her to
+  the regulars by subtraction. The directive then goes through
+  `schedule_recruitment_directive` and resolves on the existing path
+  (accept/decline, ultimatum murder, Shields).
+- Guards: no living Traitor means no offer (the engine follows
+  `early_traitor_depletion.all_traitors_gone: continue_without_murder`: days
+  continue with no murder until the fire; no new win rule). Never during the
+  final transition or finale. At most one evaluation per night. Never on a
+  night that already has a directive: explicit scheduling wins and is not
+  doubled. Total cap: at most `roster.initial_traitors` policy offers per
+  game, and none once `recruited_players` reaches that count.
+- Record: one host-only entry per evaluation in
+  `GameState.director_recruitment_policy_history` (night, mode, status
+  `scheduled`/`skipped`, reason, nominations, target, directive ID; also in
+  the export). Nothing new is published: the only public trace is the
+  existing role-free `RECRUITMENT` event (`visibility: public_safe`) when the
+  night resolves.
+- Tests: `tests/test_director_recruitment_policy_r3.py` (per profile, both
+  modes, unlisted modes, cap, finale, silent reveal, switch, leak check, full
+  scripted ie_s2 game).
+
 ## Engine selection (one frozen ruleset per game)
 
 - `GameConfig.ruleset_id` selects the profile. `None` (legacy direct

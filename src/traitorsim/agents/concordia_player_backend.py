@@ -659,10 +659,16 @@ class ConcordiaPlayerBackend:
             self.player,
             self.tool_context.get("allowed_murder_target_ids"),
         )
-        call_to_action = (
-            "{name} must choose one living Faithful to murder. "
-            "Reply with the player id only."
-        )
+        if self.tool_context.get("conclave_purpose") == "recruitment":
+            call_to_action = (
+                "{name} must nominate one living Faithful for the Traitors to "
+                "try to recruit tonight. Reply with the player id only."
+            )
+        else:
+            call_to_action = (
+                "{name} must choose one living Faithful to murder. "
+                "Reply with the player id only."
+            )
         # Earlier proposals in this conclave, targets only: no proposer,
         # reasoning or status reaches the prompt.
         prior_targets = [

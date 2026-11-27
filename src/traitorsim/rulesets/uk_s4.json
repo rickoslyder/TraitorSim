@@ -199,6 +199,12 @@
       "note": "YAML records only that no recruitment appears in the series 4 table; availability not verified, engine default retained"
     },
     {
+      "claim": "recruitment.trigger:director_policy",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)",
+      "confidence": "inferred",
+      "note": "R3 engine policy (no source states when the director offers): after a revealed Traitor banishment the host schedules one offer that night - sole_traitor_ultimatum with one Traitor left, else standard_offer, each only if listed; the Traitors nominate the target; at most one per night, never in the finale, total capped at roster.initial_traitors; explicit directives win; GameConfig.director_recruitment_policy=False disables it"
+    },
+    {
       "claim": "murder.mode",
       "value": "shortlist",
       "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",

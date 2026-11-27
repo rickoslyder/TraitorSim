@@ -1011,8 +1011,18 @@ internal prompts, or provider details in any tool field."""
             else "all currently alive Faithfuls"
         )
         proposals_text = prior_proposals or []
+        # The director recruitment policy reuses this conclave tool to let the
+        # Traitors nominate tonight's recruitment target (host-set, private).
+        recruiting = self.tool_context.get("conclave_purpose") == "recruitment"
+        task = (
+            "Nominate one Faithful the Traitors should try to RECRUIT tonight "
+            "(no murder is chosen here; record your nominee with the "
+            "choose_murder_victim tool)"
+            if recruiting
+            else "Propose a Faithful to murder tonight"
+        )
 
-        prompt = f"""It's the Turret phase. Propose a Faithful to murder tonight as part of the Traitor team conference.
+        prompt = f"""It's the Turret phase. {task} as part of the Traitor team conference.
 
 **Authoritative eligible target IDs**: {allowed_text}
 **Earlier team proposals**: {proposals_text}
@@ -1044,7 +1054,7 @@ You MUST call the choose_murder_victim tool."""
                 self.last_murder_reasoning = reasoning
                 await self._emit_confessional(
                     text=reasoning,
-                    action="murder",
+                    action="recruitment_nomination" if recruiting else "murder",
                     target=victim,
                 )
                 return victim
