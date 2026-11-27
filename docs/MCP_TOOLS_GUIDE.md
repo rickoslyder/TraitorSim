@@ -324,6 +324,42 @@ options = ClaudeAgentOptions(
 )
 ```
 
+### Input schemas (typed contract)
+
+`game_tools.TOOL_DEFINITIONS[name]["parameters"]` is the single source of
+each tool's input contract. `sdk_tools.py` passes a deep copy of it to
+`@tool(...)` via `_input_schema(name)`.
+
+Each schema must be a full JSON Schema object
+(`{"type": "object", "properties": {...}, "required": [...]}`).
+`claude_agent_sdk` (0.2.x) `_build_input_schema` forwards a dict unchanged
+only when it has a top-level `"type"` and `"properties"`. A bare
+`{param: {"type": ...}}` mapping is read as `{param: python_type}`, so every
+parameter reaches the model as a required `string` and enums, bounds,
+arrays, integers, numbers and booleans are all lost. That bug made every
+live Round Table statement fall back to canned text, and it meant a real
+agent could never complete a pardon.
+
+Types the validators require:
+
+- `make_public_roundtable_statement.responds_to_statement_ids`: array of
+  strings, optional (default `[]`). Omit it or pass `[]` for an accusation.
+  A defence must list every active accusation ID. The validator also accepts
+  one JSON-encoded list string (`"[]"`); anything that doesn't decode to a
+  list of strings is rejected.
+- `decide_pardon.day`, `submit_finale_decision.finale_round` and
+  `cast_finale_banishment_vote.finale_round`: integer. These must equal the
+  active offer or round; strings and booleans are rejected.
+- `decide_pardon.decision` and `decide_recruitment.decision`: boolean.
+- `update_suspicion.new_score`: number in [0.0, 1.0]. Non-numeric values
+  return a tool error.
+- Enums: `stage` (accusation/defence), finale `decision` (end/banish),
+  `subround` (initial/runoff) and recruitment `mode`.
+
+`tests/test_s1_player_tool_schemas.py` checks that the wire schema of every
+registered tool equals its declared schema and has the expected
+per-parameter types.
+
 ## Game State Structure
 
 The `GameState` object (from `/home/rkb/projects/TraitorSim/src/traitorsim/core/game_state.py`) contains:

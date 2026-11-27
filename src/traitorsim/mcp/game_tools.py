@@ -481,6 +481,13 @@ def make_public_roundtable_statement(
         return _tool_error("Statement subject must be a living contestant")
 
     response_ids = args.get("responds_to_statement_ids", [])
+    if isinstance(response_ids, str):
+        # Tolerate one level of JSON encoding ("[]", '["s1"]'); the decoded
+        # value must still be a list of strings and passes the same checks.
+        try:
+            response_ids = json.loads(response_ids)
+        except ValueError:
+            pass
     if not isinstance(response_ids, list) or not all(
         isinstance(statement_id, str) for statement_id in response_ids
     ):
@@ -902,8 +909,13 @@ def update_suspicion(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str,
             "isError": True,
         }
 
-    # Validate score range
-    new_score = float(new_score)
+    # Validate score type and range
+    if isinstance(new_score, bool):
+        new_score = None
+    try:
+        new_score = float(new_score)
+    except (TypeError, ValueError):
+        return _tool_error("new_score must be a number between 0.0 and 1.0")
     if not (0.0 <= new_score <= 1.0):
         return {
             "content": [
@@ -1093,14 +1105,14 @@ TOOL_DEFINITIONS = {
                 "responds_to_statement_ids": {
                     "type": "array",
                     "items": {"type": "string"},
+                    "default": [],
+                    "description": (
+                        "Defence only: every accusation statement ID being answered. "
+                        "Omit or pass [] for an accusation."
+                    ),
                 },
             },
-            "required": [
-                "stage",
-                "subject_player_id",
-                "text",
-                "responds_to_statement_ids",
-            ],
+            "required": ["stage", "subject_player_id", "text"],
         },
     },
     "get_game_state": {
