@@ -13,7 +13,11 @@ import { motion, useInView } from 'framer-motion';
 import type { Player } from '../../types/player';
 import type { GameEvent } from '../../types/events';
 import { getArchetypeColor } from '../../types/player';
-import { normalizePhase } from '../../types/game';
+import {
+  CANONICAL_PHASES,
+  getPhaseMetadata,
+  normalizePhase,
+} from '../../types/canonical';
 import { usePOVVisibility } from '../../hooks/usePOVVisibility';
 import { useGameStore } from '../../stores/gameStore';
 
@@ -22,15 +26,6 @@ interface DayRecapProps {
   events: GameEvent[];
   players: Record<string, Player>;
 }
-
-// Phase display configuration
-const PHASE_CONFIG: Record<string, { icon: string; title: string; color: string }> = {
-  breakfast: { icon: '🍳', title: 'Morning Reveal', color: 'text-yellow-400' },
-  mission: { icon: '🎯', title: 'The Mission', color: 'text-green-400' },
-  social: { icon: '💬', title: 'Whispers & Alliances', color: 'text-blue-400' },
-  roundtable: { icon: '🗳️', title: 'The Round Table', color: 'text-purple-400' },
-  turret: { icon: '🗡️', title: 'The Turret', color: 'text-red-400' },
-};
 
 /**
  * Single event card within a phase
@@ -235,10 +230,11 @@ function PhaseSection({
   const ref = useRef<HTMLDivElement>(null);
   const isInView = useInView(ref, { once: true, margin: '-50px' });
 
-  const config = PHASE_CONFIG[phase] || {
-    icon: '📋',
-    title: phase.charAt(0).toUpperCase() + phase.slice(1),
-    color: 'text-gray-400',
+  const meta = getPhaseMetadata(phase);
+  const config = {
+    icon: meta.icon,
+    title: meta.recapTitle,
+    color: meta.textColor,
   };
 
   // Determine which events are "key" (headline-worthy)
@@ -303,10 +299,9 @@ export function DayRecap({ day, events, players }: DayRecapProps) {
 
   // Group events by phase
   const eventsByPhase = useMemo(() => {
-    const phases = ['breakfast', 'mission', 'social', 'roundtable', 'turret'];
     const grouped: Record<string, GameEvent[]> = {};
 
-    for (const phase of phases) {
+    for (const phase of CANONICAL_PHASES) {
       grouped[phase] = dayEvents.filter(
         e => normalizePhase(e.phase) === phase
       );

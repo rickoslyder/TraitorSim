@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { VotingPanel } from './VotingPanel';
 import { MurderPanel } from './MurderPanel';
 import { CountdownTimer } from './CountdownTimer';
+import { getPhaseMetadata } from '../../types/canonical';
 import type { PendingDecision, LiveGameState, PlayerAction } from '../../types/live';
 
 interface ActionPanelProps {
@@ -146,16 +147,9 @@ export function ActionPanel({
   }
 }
 
-// Helper to get phase description
+// Helper to get phase description from canonical metadata
 function getPhaseDescription(phase: string): string {
-  const descriptions: Record<string, string> = {
-    breakfast: 'The players are gathering for breakfast...',
-    mission: 'A mission is in progress...',
-    social: 'Players are discussing and forming alliances...',
-    roundtable: 'The round table discussion is underway...',
-    turret: 'Night has fallen. The Traitors are meeting...',
-  };
-  return descriptions[phase.toLowerCase().replace('state_', '')] || 'The game is in progress...';
+  return getPhaseMetadata(phase).description;
 }
 
 // Recruit target panel (simplified)

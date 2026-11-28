@@ -13,6 +13,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Phase, TrustMatrix, TrustSnapshot } from '../types';
+import { CANONICAL_PHASES, normalizePhase } from '../types/canonical';
 
 // ============================================================================
 // Types
@@ -107,16 +108,10 @@ interface GameStore {
 }
 
 // ============================================================================
-// Constants
+// Constants (sourced from canonical.ts)
 // ============================================================================
 
-const PHASES: Phase[] = ['breakfast', 'mission', 'social', 'roundtable', 'turret'];
-
-// Backend may use 'round_table', so we normalize when comparing
-const normalizePhaseForMatch = (phase: Phase | string): Phase => {
-  if (phase === 'round_table') return 'roundtable';
-  return phase as Phase;
-};
+const PHASES: Phase[] = [...CANONICAL_PHASES];
 
 // ============================================================================
 // Helpers
@@ -135,11 +130,11 @@ function findTrustSnapshot(
     return {};
   }
 
-  const normalizedPhase = normalizePhaseForMatch(phase);
+  const normalizedPhase = normalizePhase(phase);
 
   // Find exact match first (normalize both for comparison)
   const exact = snapshots.find(
-    s => s.day === day && normalizePhaseForMatch(s.phase) === normalizedPhase
+    s => s.day === day && normalizePhase(s.phase) === normalizedPhase
   );
   if (exact) return exact.matrix;
 
@@ -149,7 +144,7 @@ function findTrustSnapshot(
     const startPhase = d === day ? phaseIndex : PHASES.length - 1;
     for (let p = startPhase; p >= 0; p--) {
       const snapshot = snapshots.find(
-        s => s.day === d && normalizePhaseForMatch(s.phase) === PHASES[p]
+        s => s.day === d && normalizePhase(s.phase) === PHASES[p]
       );
       if (snapshot) return snapshot.matrix;
     }

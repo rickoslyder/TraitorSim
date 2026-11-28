@@ -6,7 +6,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { ResponsiveSankey } from '@nivo/sankey';
+import { ResponsiveSankey, type SankeyNodeDatum, type SankeyLinkDatum } from '@nivo/sankey';
 import { motion } from 'framer-motion';
 import type { Player } from '../../types/player';
 import type { GameEvent } from '../../types/events';
@@ -204,13 +204,10 @@ export function VoteFlow({ players, events, day }: VoteFlowProps) {
           labelOrientation="horizontal"
           labelPadding={16}
           labelTextColor={{ from: 'color', modifiers: [['brighter', 1]] }}
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          label={(node: any) => getPlayerName(node.id as string)}
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          onClick={(data: any) => {
-            // Handle node click
+          label={(node) => getPlayerName(String(node.id))}
+          onClick={(data) => {
             if ('id' in data) {
-              selectPlayer(data.id as string);
+              selectPlayer(String(data.id));
             }
           }}
           theme={{
@@ -230,17 +227,17 @@ export function VoteFlow({ players, events, day }: VoteFlowProps) {
               },
             },
           }}
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          nodeTooltip={({ node }: { node: any }) => {
-            const player = players[node.id];
+          nodeTooltip={({ node }: { node: SankeyNodeDatum<SankeyNode, SankeyLink> }) => {
+            const nodeId = String(node.id);
+            const player = players[nodeId];
             // sourceLinks = links where this node is the source (votes cast)
             // targetLinks = links where this node is the target (votes received)
-            const votesCast = node.sourceLinks?.reduce((sum: number, link: { value?: number }) => sum + (link.value || 0), 0) || 0;
-            const votesReceived = node.targetLinks?.reduce((sum: number, link: { value?: number }) => sum + (link.value || 0), 0) || 0;
+            const votesCast = node.sourceLinks?.reduce((sum, link) => sum + (link.value || 0), 0) || 0;
+            const votesReceived = node.targetLinks?.reduce((sum, link) => sum + (link.value || 0), 0) || 0;
 
             return (
               <div className="bg-gray-800 px-3 py-2 rounded-lg shadow-lg border border-gray-700">
-                <div className="font-medium text-white">{player?.name || node.id}</div>
+                <div className="font-medium text-white">{player?.name || nodeId}</div>
                 {player?.archetype_name && (
                   <div className="text-xs text-gray-400">{player.archetype_name}</div>
                 )}
@@ -258,12 +255,11 @@ export function VoteFlow({ players, events, day }: VoteFlowProps) {
               </div>
             );
           }}
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          linkTooltip={({ link }: { link: any }) => {
-            const sourceId = typeof link.source === 'object' ? link.source.id : link.source;
-            const targetId = typeof link.target === 'object' ? link.target.id : link.target;
-            const source = players[sourceId as string];
-            const target = players[targetId as string];
+          linkTooltip={({ link }: { link: SankeyLinkDatum<SankeyNode, SankeyLink> }) => {
+            const sourceId = typeof link.source === 'object' ? String(link.source.id) : String(link.source);
+            const targetId = typeof link.target === 'object' ? String(link.target.id) : String(link.target);
+            const source = players[sourceId];
+            const target = players[targetId];
 
             return (
               <div className="bg-gray-800 px-3 py-2 rounded-lg shadow-lg border border-gray-700">

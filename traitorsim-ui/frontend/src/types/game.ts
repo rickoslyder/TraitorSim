@@ -1,27 +1,38 @@
 /**
  * Core game data types for TraitorSim UI
+ *
+ * Canonical phase, role, winner, and lifecycle status types live in
+ * `./canonical.ts` and are re-exported here for backward compatibility.
  */
 
 import type { Player } from './player';
 import type { GameEvent } from './events';
 import type { TrustSnapshot } from './trust';
+import type { Role, Phase, Winner } from './canonical';
 
-export type Role = 'FAITHFUL' | 'TRAITOR';
+export {
+  CANONICAL_PHASES,
+  PHASE_METADATA,
+  RUNNER_STATUSES,
+  getPhaseMetadata,
+  isRunnerActive,
+  normalizeLifecyclePhase,
+  normalizePhase,
+  normalizeRole,
+  normalizeRunnerStatus,
+  normalizeWinner,
+} from './canonical';
 
-// Note: Backend may use 'round_table' (snake_case), frontend normalizes to 'roundtable'
-export type Phase = 'breakfast' | 'mission' | 'social' | 'roundtable' | 'turret' | 'round_table';
-
-/**
- * Normalize phase name from backend format to frontend format
- * Handles snake_case (round_table) to lowercase (roundtable) conversion
- */
-export function normalizePhase(phase: string): Phase {
-  if (phase === 'round_table') return 'roundtable';
-  return phase as Phase;
-}
-
-// Winner can also be 'UNKNOWN' or empty string for incomplete games
-export type Winner = 'FAITHFUL' | 'TRAITORS' | 'UNKNOWN' | '';
+export type {
+  CanonicalPhase,
+  LifecyclePhase,
+  LobbyStatus,
+  Phase,
+  PhaseMetadata,
+  Role,
+  RunnerStatus,
+  Winner,
+} from './canonical';
 
 export type RuleVariant = 'uk' | 'us' | 'australia' | 'canada';
 
@@ -68,3 +79,5 @@ export interface GameSummary {
   winner: Winner;
   rule_variant: RuleVariant;
 }
+
+export type { Role as GameRole, Phase as GamePhase };

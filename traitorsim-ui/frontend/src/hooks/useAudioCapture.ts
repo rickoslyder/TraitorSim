@@ -10,7 +10,7 @@
  * Works with the HITL WebSocket server for real-time voice input.
  */
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 
 // ============================================================================
 // Types
@@ -74,7 +74,23 @@ const DEFAULT_CONFIG: Required<AudioCaptureConfig> = {
 // ============================================================================
 
 export function useAudioCapture(config: AudioCaptureConfig = {}): UseAudioCaptureReturn {
-  const settings = { ...DEFAULT_CONFIG, ...config };
+  const {
+    sampleRate = DEFAULT_CONFIG.sampleRate,
+    bufferSize = DEFAULT_CONFIG.bufferSize,
+    echoCancellation = DEFAULT_CONFIG.echoCancellation,
+    noiseSuppression = DEFAULT_CONFIG.noiseSuppression,
+    autoGainControl = DEFAULT_CONFIG.autoGainControl,
+  } = config;
+  const settings = useMemo(
+    () => ({
+      sampleRate,
+      bufferSize,
+      echoCancellation,
+      noiseSuppression,
+      autoGainControl,
+    }),
+    [sampleRate, bufferSize, echoCancellation, noiseSuppression, autoGainControl]
+  );
 
   // State
   const [hasPermission, setHasPermission] = useState(false);

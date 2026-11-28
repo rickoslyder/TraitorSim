@@ -5,79 +5,87 @@ import { LobbyView } from './LobbyView';
 import { LiveGameView } from '../game/LiveGameView';
 import './LobbyPage.css';
 
-type ViewState = 'menu' | 'create' | 'join' | 'lobby' | 'game';
+type LobbyRoute =
+  | { view: 'menu' }
+  | { view: 'create' }
+  | { view: 'join' }
+  | { view: 'lobby'; gameId: string; token: string; playerId: string }
+  | { view: 'game'; gameId: string; token: string; playerId: string };
 
 export function LobbyPage() {
-  const [view, setView] = useState<ViewState>('menu');
-  const [gameId, setGameId] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [playerId, setPlayerId] = useState<string | null>(null);
+  const [route, setRoute] = useState<LobbyRoute>({ view: 'menu' });
 
-  const handleLobbyCreated = (gId: string, tok: string, pId: string) => {
-    setGameId(gId);
-    setToken(tok);
-    setPlayerId(pId);
-    setView('lobby');
-  };
-
-  const handleJoined = (gId: string, tok: string, pId: string) => {
-    setGameId(gId);
-    setToken(tok);
-    setPlayerId(pId);
-    setView('lobby');
+  const enterLobby = (gameId: string, token: string, playerId: string) => {
+    try {
+      sessionStorage.setItem(`game_${gameId}_token`, token);
+    } catch {
+      // sessionStorage may be unavailable in strict privacy modes; token is also passed via prop
+    }
+    setRoute({ view: 'lobby', gameId, token, playerId });
   };
 
   const handleGameStarted = () => {
-    setView('game');
+    setRoute((prev) =>
+      prev.view === 'lobby'
+        ? { view: 'game', gameId: prev.gameId, token: prev.token, playerId: prev.playerId }
+        : prev
+    );
+  };
+
+  const handleReturnToMenu = () => {
+    setRoute({ view: 'menu' });
   };
 
   return (
     <div className="lobby-page">
-      {view === 'menu' && (
+      {route.view === 'menu' && (
         <div className="lobby-menu">
           <h1>TraitorSim</h1>
           <p className="tagline">The Traitors - Play with Friends</p>
           <div className="menu-buttons">
-            <button onClick={() => setView('create')} className="primary">
+            <button onClick={() => setRoute({ view: 'create' })} className="primary">
               Create Game
             </button>
-            <button onClick={() => setView('join')}>
+            <button onClick={() => setRoute({ view: 'join' })}>
               Join Game
             </button>
           </div>
         </div>
       )}
 
-      {view === 'create' && (
+      {route.view === 'create' && (
         <>
-          <button className="back-btn" onClick={() => setView('menu')}>
+          <button className="back-btn" onClick={handleReturnToMenu}>
             ← Back
           </button>
-          <LobbyCreator onLobbyCreated={handleLobbyCreated} />
+          <LobbyCreator onLobbyCreated={enterLobby} />
         </>
       )}
 
-      {view === 'join' && (
+      {route.view === 'join' && (
         <>
-          <button className="back-btn" onClick={() => setView('menu')}>
+          <button className="back-btn" onClick={handleReturnToMenu}>
             ← Back
           </button>
-          <LobbyJoiner onJoined={handleJoined} />
+          <LobbyJoiner onJoined={enterLobby} />
         </>
       )}
 
-      {view === 'lobby' && gameId && token && playerId && (
+      {route.view === 'lobby' && (
         <LobbyView
-          gameId={gameId}
-          token={token}
-          playerId={playerId}
+          gameId={route.gameId}
+          token={route.token}
+          playerId={route.playerId}
           onGameStarted={handleGameStarted}
+          onBack={handleReturnToMenu}
         />
       )}
 
-      {view === 'game' && gameId && (
+      {route.view === 'game' && (
         <LiveGameView
-          gameId={gameId}
+          gameId={route.gameId}
+          token={route.token}
+          onLeave={handleReturnToMenu}
         />
       )}
     </div>
