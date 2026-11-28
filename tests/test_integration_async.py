@@ -125,18 +125,27 @@ def test_win_condition_detection():
 
 
 @pytest.mark.asyncio
-async def test_parallel_reflection():
-    """Test that parallel reflection doesn't crash."""
+async def test_parallel_reflection(monkeypatch):
+    """Test that parallel reflection fans out to all alive agents and tolerates API errors."""
+    from unittest.mock import AsyncMock
+
     config = GameConfig(total_players=3, num_traitors=1, anthropic_api_key=None)
     engine = GameEngineAsync(config)
     engine._initialize_players()
 
-    # This should not crash even without API keys (will use fallbacks)
-    try:
-        await engine._parallel_reflection_async(["Test event"])
-    except Exception as e:
-        # Expected to fail gracefully without API keys
-        assert "API" in str(e) or "key" in str(e).lower() or True  # Allow any error
+    # Stub the external Claude SDK CLI boundary so unit tests never spawn real subprocesses
+    calls = []
+    for idx, agent in enumerate(engine.player_agents.values()):
+        async def _fake_query(prompt: str, _idx=idx, _pid=agent.player.id):
+            calls.append(_pid)
+            if _idx == 0:
+                raise RuntimeError("Simulated API key missing")
+            return None
+
+        monkeypatch.setattr(agent, "_query_with_fallback", AsyncMock(side_effect=_fake_query))
+
+    await engine._parallel_reflection_async(["Test event"])
+    assert len(calls) == 3
 
 
 def test_memory_managers_created():

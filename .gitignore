@@ -71,7 +71,7 @@ data/sessions/
 
 # Formal verification build/trace outputs
 formal/lean/.lake/
-formal/tla/*_TTrace_*.tla
+formal/tla/*_TTrace_*
 formal/tla/states/
 traitorsim-ui/frontend/node_modules/
 traitorsim-ui/frontend/dist/
