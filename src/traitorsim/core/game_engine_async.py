@@ -17,6 +17,7 @@ from ..agents.game_master_interactions import GameMasterInteractions
 from ..core.game_state import GameState, Player, Role
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
+from ..core.state_machine import BanishmentStatus, MurderStatus, tally_votes
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
 from ..memory.memory_manager import MemoryManager
@@ -295,7 +296,8 @@ class GameEngineAsync:
         self.logger.info(finale)
         self.logger.info(f"{'='*60}\n")
 
-        self.game_state.phase = GamePhase.ENDED
+        if self.game_state.phase != GamePhase.ENDED:
+            self.game_state.transition_to(GamePhase.ENDED)
         self._emit_event(
             EventType.GAME_ENDED,
             {
@@ -309,7 +311,7 @@ class GameEngineAsync:
 
     async def _run_breakfast_phase_async(self) -> None:
         """Breakfast phase: Announce murder victim."""
-        self.game_state.phase = GamePhase.BREAKFAST
+        self.game_state.transition_to(GamePhase.BREAKFAST)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.BREAKFAST.value})
         self.logger.info("--- Breakfast Phase ---")
 
@@ -330,7 +332,7 @@ class GameEngineAsync:
 
     async def _run_mission_phase_async(self) -> None:
         """Mission phase: Execute mission challenge."""
-        self.game_state.phase = GamePhase.MISSION
+        self.game_state.transition_to(GamePhase.MISSION)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.MISSION.value})
         self.logger.info("\n--- Mission Phase ---")
 
@@ -376,7 +378,7 @@ class GameEngineAsync:
 
     async def _run_social_phase_async(self) -> None:
         """Social phase: Agents reflect privately. Seer may use power."""
-        self.game_state.phase = GamePhase.SOCIAL
+        self.game_state.transition_to(GamePhase.SOCIAL)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.SOCIAL.value})
         self.logger.info("\n--- Social Phase ---")
 
@@ -485,24 +487,21 @@ class GameEngineAsync:
 
     async def _run_roundtable_phase_async(self) -> None:
         """Round Table phase: Voting and banishment."""
-        self.game_state.phase = GamePhase.ROUNDTABLE
+        self.game_state.transition_to(GamePhase.ROUNDTABLE)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.ROUNDTABLE.value})
         self.logger.info("\n--- Round Table Phase ---")
 
         # Collect votes in parallel
         initial_votes = await self._collect_votes_parallel_async()
 
-        # Tally votes (accounting for Dagger double-vote)
-        vote_counts = Counter()
-        for voter_id, target_id in initial_votes.items():
+        # Tally votes via canonical pure tally (accounting for Dagger double-vote)
+        tally = tally_votes(initial_votes, self.game_state.players, apply_dagger=True)
+        for voter_id in tally.dagger_voters:
             voter = self.game_state.get_player(voter_id)
-            # Dagger gives double vote weight
-            vote_weight = 2 if (voter and getattr(voter, 'has_dagger', False)) else 1
-            vote_counts[target_id] += vote_weight
-
-            if voter and getattr(voter, 'has_dagger', False):
+            if voter:
                 self.logger.info(f"🗡️  {voter.name} used the DAGGER for double vote!")
 
+        vote_counts = Counter(tally.counts)
         if not vote_counts:
             self.logger.warning("No votes were cast. Skipping banishment.")
             return
@@ -512,20 +511,22 @@ class GameEngineAsync:
             vote_counts, initial_votes
         )
 
-        # Get player
-        banished_player = self.game_state.get_player(banished_id)
-        if not banished_player:
-            self.logger.error(f"Invalid banished player: {banished_id}")
-            return
-
-        # Banish player
-        banished_player.alive = False
-        self.game_state.banished_players.append(banished_player.name)
-
+        # Banish player via single-owner GameState mutation
+        banishment = self.game_state.banish_player(
+            banished_id,
+            record_by="name",
+            shield_blocks_banishment=(self.config.shield_power == "murder_and_banishment"),
+        )
         # Consume all Daggers after use
-        for player in self.game_state.players:
-            if getattr(player, 'has_dagger', False):
-                player.has_dagger = False
+        self.game_state.clear_daggers()
+
+        if banishment.status == BanishmentStatus.BLOCKED_BY_SHIELD and banishment.player:
+            self.logger.info(f"🛡️  {banishment.player.name} was PROTECTED from banishment by the Shield!")
+            return
+        if banishment.status != BanishmentStatus.BANISHED or banishment.player is None:
+            self.logger.error(f"Invalid banished player: {banished_id} ({banishment.status.value})")
+            return
+        banished_player = banishment.player
 
         # Determine if we should reveal role (2025 rule: no reveal in endgame)
         alive_count = len(list(self.game_state.alive_players))
@@ -598,7 +599,7 @@ class GameEngineAsync:
 
     async def _run_turret_phase_async(self) -> None:
         """Turret phase: Traitors murder a Faithful."""
-        self.game_state.phase = GamePhase.TURRET
+        self.game_state.transition_to(GamePhase.TURRET)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.TURRET.value})
         self.logger.info("\n--- Turret Phase ---")
 
@@ -630,31 +631,23 @@ class GameEngineAsync:
             self.game_state.last_murder_victim = None
             return
 
-        victim = self.game_state.get_player(victim_id)
-        if not victim:
-            self.logger.error(f"Invalid victim: {victim_id}")
-            self.game_state.last_murder_victim = None
-            return
-
         # Validate victim is on Death List if enabled
         if death_list and victim_id not in death_list:
-            self.logger.warning(f"Victim {victim.name} not on Death List! Forcing valid selection.")
+            victim_preview = self.game_state.get_player(victim_id)
+            victim_label = victim_preview.name if victim_preview else victim_id
+            self.logger.warning(f"Victim {victim_label} not on Death List! Forcing valid selection.")
             victim_id = random.choice(death_list)
-            victim = self.game_state.get_player(victim_id)
 
-        # Check for Shield protection
-        if getattr(victim, 'has_shield', False):
-            victim.has_shield = False  # Shield consumed
-            self.logger.info(f"🛡️  {victim.name} was PROTECTED by the Shield!")
+        outcome = self.game_state.murder_player(victim_id, record_by="name")
+        if outcome.status == MurderStatus.BLOCKED_BY_SHIELD and outcome.player:
+            self.logger.info(f"🛡️  {outcome.player.name} was PROTECTED by the Shield!")
             self.logger.info("The murder attempt failed!")
-            self.game_state.last_murder_victim = None
+            return
+        if outcome.status != MurderStatus.MURDERED or outcome.player is None:
+            self.logger.error(f"Invalid murder target {victim_id}: {outcome.status.value}")
             return
 
-        # Murder victim
-        victim.alive = False
-        self.game_state.murdered_players.append(victim.name)
-        self.game_state.last_murder_victim = victim.name
-
+        victim = outcome.player
         self._emit_event(
             EventType.PLAYER_MURDERED,
             {"player_id": victim.id, "player_name": victim.name},

@@ -13,7 +13,7 @@ import hashlib
 import logging
 import secrets
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -68,7 +68,7 @@ async def verify_agent(authorization: Optional[str] = Header(None)) -> Dict[str,
         raise HTTPException(status_code=401, detail="Invalid API key")
 
     # Update last seen
-    agent["last_seen"] = datetime.utcnow().isoformat()
+    agent["last_seen"] = datetime.now(timezone.utc).isoformat()
     return agent
 
 
@@ -211,8 +211,8 @@ async def register_agent(request: RegisterAgentRequest):
         "model_info": request.model_info,
         "protocol_version": request.protocol_version,
         "metadata": request.metadata,
-        "registered_at": datetime.utcnow().isoformat(),
-        "last_seen": datetime.utcnow().isoformat(),
+        "registered_at": datetime.now(timezone.utc).isoformat(),
+        "last_seen": datetime.now(timezone.utc).isoformat(),
         "games_played": 0,
         "wins": 0,
         "elo_rating": 1000.0,
@@ -261,7 +261,7 @@ async def create_arena_game(
         "visibility": request.visibility,
         "max_wait_minutes": request.max_wait_minutes,
         "scheduled_start": request.scheduled_start,
-        "created_at": datetime.utcnow().isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
         "created_by": agent["agent_id"],
     }
 
@@ -456,7 +456,7 @@ async def submit_decision(
 
     # Store the response for the game engine to pick up
     matched["response"] = submission.response
-    matched["submitted_at"] = datetime.utcnow().isoformat()
+    matched["submitted_at"] = datetime.now(timezone.utc).isoformat()
 
     logger.info(f"Agent {agent_id} submitted decision {submission.decision_id} for game {game_id}")
 

@@ -13,6 +13,12 @@ from ..agents.game_master_interactions import GameMasterInteractions
 from ..core.game_state import GameState, Player, Role, TrustMatrix
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
+from ..core.state_machine import (
+    BanishmentStatus,
+    MurderStatus,
+    countback_candidates,
+    tally_votes,
+)
 from ..events import EventBus, EventType
 from ..events.projection import build_projection_from_state
 from ..missions import MISSION_TYPES, MISSION_NAMES
@@ -366,7 +372,8 @@ class GameEngineContainerized:
         self.logger.info(f"🏆 WINNERS: {winner.value.upper()}")
         self.logger.info(f"{'='*60}\n")
 
-        self.game_state.phase = GamePhase.ENDED
+        if self.game_state.phase != GamePhase.ENDED:
+            self.game_state.transition_to(GamePhase.ENDED)
         self._emit_event(
             EventType.GAME_ENDED,
             {
@@ -387,7 +394,7 @@ class GameEngineContainerized:
 
     async def _run_breakfast_phase_async(self) -> None:
         """Breakfast phase: Announce murder victim and track entry order."""
-        self.game_state.phase = GamePhase.BREAKFAST
+        self.game_state.transition_to(GamePhase.BREAKFAST)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.BREAKFAST.value})
         self.logger.info("--- Breakfast Phase ---")
 
@@ -480,7 +487,7 @@ class GameEngineContainerized:
 
     async def _run_mission_phase_async(self) -> None:
         """Mission phase: Execute mission challenge."""
-        self.game_state.phase = GamePhase.MISSION
+        self.game_state.transition_to(GamePhase.MISSION)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.MISSION.value})
         self.logger.info("\n--- Mission Phase ---")
 
@@ -772,7 +779,7 @@ class GameEngineContainerized:
 
     async def _run_social_phase_async(self) -> None:
         """Social phase: Agents reflect privately. Seer may use power."""
-        self.game_state.phase = GamePhase.SOCIAL
+        self.game_state.transition_to(GamePhase.SOCIAL)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.SOCIAL.value})
         self.logger.info("\n--- Social Phase ---")
 
@@ -787,41 +794,41 @@ class GameEngineContainerized:
 
     async def _run_roundtable_phase_async(self) -> None:
         """Round Table phase: Voting and banishment."""
-        self.game_state.phase = GamePhase.ROUNDTABLE
+        self.game_state.transition_to(GamePhase.ROUNDTABLE)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.ROUNDTABLE.value})
         self.logger.info("\n--- Round Table Phase ---")
 
         # Collect votes in parallel via HTTP
         votes = await self._collect_votes_parallel_async()
 
-        # Tally votes (accounting for Dagger double-vote)
-        vote_counts = Counter()
-        for voter_id, target_id in votes.items():
+        # Tally votes via canonical pure tally (accounting for Dagger double-vote)
+        tally = tally_votes(votes, self.game_state.players, apply_dagger=True)
+        for voter_id in tally.dagger_voters:
             voter = self.game_state.get_player(voter_id)
-            # Dagger gives double vote weight
-            vote_weight = 2 if (voter and voter.has_dagger) else 1
-            vote_counts[target_id] += vote_weight
-
-            if voter and voter.has_dagger:
+            if voter:
                 self.logger.info(f"🗡️  {voter.name} used the DAGGER for double vote!")
+
+        vote_counts = Counter(tally.counts)
 
         # Check for ties and resolve using configured method
         banished_id = await self._resolve_vote_tie_async(vote_counts, votes)
 
-        # Get player
-        banished_player = self.game_state.get_player(banished_id)
-        if not banished_player:
-            self.logger.error(f"Invalid banished player: {banished_id}")
-            return
-
-        # Banish player
-        banished_player.alive = False
-        self.game_state.banished_players.append(banished_player.name)
-
+        # Banish player via single-owner GameState mutation
+        banishment = self.game_state.banish_player(
+            banished_id,
+            record_by="name",
+            shield_blocks_banishment=(self.config.shield_power == "murder_and_banishment"),
+        )
         # Consume all Daggers after use
-        for player in self.game_state.players:
-            if player.has_dagger:
-                player.has_dagger = False
+        self.game_state.clear_daggers()
+
+        if banishment.status == BanishmentStatus.BLOCKED_BY_SHIELD and banishment.player:
+            self.logger.info(f"🛡️  {banishment.player.name} was PROTECTED from banishment by the Shield!")
+            return
+        if banishment.status != BanishmentStatus.BANISHED or banishment.player is None:
+            self.logger.error(f"Invalid banished player: {banished_id} ({banishment.status.value})")
+            return
+        banished_player = banishment.player
 
         # Determine if we should reveal role (2025 rule: no reveal in endgame)
         alive_count = len(self.game_state.alive_players)
@@ -943,10 +950,10 @@ class GameEngineContainerized:
             accepts = await self._offer_recruitment_http(recruit_target.id, is_ultimatum)
 
             if accepts:
-                # Convert to Traitor
-                recruit_target.role = Role.TRAITOR
-                recruit_target.was_recruited = True
-                self.game_state.recruited_players.append(recruit_target.name)
+                # Convert to Traitor via single-owner GameState mutation
+                recruited = self.game_state.recruit_player(recruit_target.id, record_by="name")
+                if not recruited:
+                    return
 
                 self.logger.info(f"✅ {recruit_target.name} ACCEPTED recruitment!")
 
@@ -970,9 +977,13 @@ class GameEngineContainerized:
                 await self._parallel_reflection_async(events)
             else:
                 if is_ultimatum:
-                    # Ultimatum refused = immediate murder
-                    recruit_target.alive = False
-                    self.game_state.murdered_players.append(recruit_target.name)
+                    # Ultimatum refused = immediate murder via single-owner GameState mutation
+                    self.game_state.murder_player(
+                        recruit_target.id,
+                        record_by="name",
+                        consume_shield=False,
+                        set_last_victim=False,
+                    )
                     self.logger.info(f"❌ {recruit_target.name} REFUSED ultimatum and was murdered!")
 
                     # Record structured RECRUITMENT event for UI (refusal + murder)
@@ -1083,7 +1094,7 @@ class GameEngineContainerized:
         If Death List is enabled, Traitors must pre-select 3-4 murder candidates
         and can only choose from that list. This mechanic restricts their options.
         """
-        self.game_state.phase = GamePhase.TURRET
+        self.game_state.transition_to(GamePhase.TURRET)
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.TURRET.value})
         self.logger.info("\n--- Turret Phase ---")
 
@@ -1116,44 +1127,36 @@ class GameEngineContainerized:
             self.game_state.last_murder_victim = None
             return
 
-        victim = self.game_state.get_player(victim_id)
-        if not victim:
-            self.logger.error(f"Invalid victim: {victim_id}")
-            self.game_state.last_murder_victim = None
-            return
-
         # Validate victim is on Death List if enabled
         if death_list and victim_id not in death_list:
-            self.logger.warning(f"Victim {victim.name} not on Death List! Forcing valid selection.")
+            victim_preview = self.game_state.get_player(victim_id)
+            victim_label = victim_preview.name if victim_preview else victim_id
+            self.logger.warning(f"Victim {victim_label} not on Death List! Forcing valid selection.")
             victim_id = random.choice(death_list)
-            victim = self.game_state.get_player(victim_id)
 
         # Generate murder discussion shortlist (for breakfast order "tell")
-        # This simulates the Traitors discussing 2-3 potential targets
-        shortlist = [victim_id]  # Chosen victim always on list
+        shortlist = [victim_id]
         if len(alive_faithful) > 1:
-            # Add 1-2 other Faithfuls to discussion list
             other_faithful = [p.id for p in alive_faithful if p.id != victim_id]
             num_others = min(random.randint(1, 2), len(other_faithful))
             shortlist.extend(random.sample(other_faithful, num_others))
 
         self.game_state.last_murder_discussion = shortlist
-        self.logger.info(f"Murder discussion targets: {[self.game_state.get_player(pid).name for pid in shortlist]}")
+        self.logger.info(
+            f"Murder discussion targets: {[self.game_state.get_player(pid).name for pid in shortlist if self.game_state.get_player(pid)]}"
+        )
 
-        # Check for Shield protection (works even if On Trial / Death List)
-        if victim.has_shield:
-            victim.has_shield = False  # Shield consumed
-            self.logger.info(f"🛡️  {victim.name} was PROTECTED by the Shield!")
+        # Execute murder via single-owner GameState mutation (handles Shield + conservation)
+        outcome = self.game_state.murder_player(victim_id, record_by="name")
+        if outcome.status == MurderStatus.BLOCKED_BY_SHIELD and outcome.player:
+            self.logger.info(f"🛡️  {outcome.player.name} was PROTECTED by the Shield!")
             self.logger.info("The murder attempt failed!")
-            # No murder happened - victim survives
-            self.game_state.last_murder_victim = None
+            return
+        if outcome.status != MurderStatus.MURDERED or outcome.player is None:
+            self.logger.error(f"Invalid murder target {victim_id}: {outcome.status.value}")
             return
 
-        # Murder victim
-        victim.alive = False
-        self.game_state.murdered_players.append(victim.name)
-        self.game_state.last_murder_victim = victim.name
-
+        victim = outcome.player
         self.logger.info(f"Traitors murdered: {victim.name}")
 
         # Record structured MURDER event for UI
@@ -1386,36 +1389,17 @@ class GameEngineContainerized:
         return winner_id
 
     def _tie_break_countback(self, tied_players: List[str]) -> str:
-        """Break tie with countback (cumulative season votes).
-
-        Args:
-            tied_players: List of player IDs in the tie
-
-        Returns:
-            Player ID with most cumulative votes
-        """
-        self.logger.info(f"📊 COUNTBACK: Checking cumulative season votes")
-
-        # Count total votes each tied player has received all season
-        cumulative_votes = {pid: 0 for pid in tied_players}
-
-        for vote_record in self.game_state.vote_history:
-            for voter_id, target_id in vote_record.items():
-                if target_id in tied_players:
-                    cumulative_votes[target_id] += 1
-
-        # Player with MOST cumulative votes is banished
-        max_cumulative = max(cumulative_votes.values())
-        candidates = [pid for pid, count in cumulative_votes.items() if count == max_cumulative]
-
-        if len(candidates) > 1:
-            # Still tied on countback, use random
-            self.logger.info(f"⚠️  Countback also tied, using random selection")
-            return self._tie_break_random(candidates)
+        """Break tie with countback (cumulative season votes)."""
+        self.logger.info("📊 COUNTBACK: Checking cumulative season votes")
+        candidates = list(countback_candidates(tied_players, self.game_state.vote_history))
+        if len(candidates) != 1:
+            self.logger.info("⚠️  Countback also tied, using random selection")
+            return self._tie_break_random(candidates or tied_players)
 
         selected = candidates[0]
         selected_player = self.game_state.get_player(selected)
-        self.logger.info(f"✅ Countback result: {selected_player.name} ({cumulative_votes[selected]} cumulative votes)")
+        selected_name = selected_player.name if selected_player else selected
+        self.logger.info(f"✅ Countback result: {selected_name}")
         return selected
 
     async def _choose_murder_victim_http(self, traitor_id: str, death_list: Optional[List[str]] = None) -> Optional[str]:

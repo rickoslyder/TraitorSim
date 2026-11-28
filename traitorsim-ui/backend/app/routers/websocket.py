@@ -54,7 +54,7 @@ def create_session(game_id: str, player_id: str, display_name: str, is_host: boo
     return token
 
 
-@router.websocket("/ws/game/{game_id}")
+@router.websocket("/game/{game_id}")
 async def game_websocket(
     websocket: WebSocket,
     game_id: str,
@@ -138,12 +138,12 @@ async def game_websocket(
     except Exception as e:
         logger.error(f"WebSocket error for player {player_id}: {e}")
     finally:
-        # Clean up connection
-        await hub.disconnect(game_id, player_id)
+        # Clean up connection (generation-fenced so stale sockets cannot clobber reconnects)
+        await hub.disconnect(game_id, player_id, connection=connection)
         logger.info(f"WebSocket connection closed for player {player_id}")
 
 
-@router.get("/ws/stats/{game_id}")
+@router.get("/stats/{game_id}")
 async def get_websocket_stats(game_id: str):
     """Get WebSocket connection statistics for a game.
     

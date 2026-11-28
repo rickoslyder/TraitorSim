@@ -5,6 +5,7 @@ import random
 from typing import Dict, Optional, List
 
 from .game_state import GameState, GamePhase, Role, Player, TrustMatrix
+from .state_machine import BanishmentStatus, MurderStatus, tally_votes
 from .config import GameConfig
 from ..agents.game_master import GameMaster
 from ..agents.player_agent import PlayerAgent
@@ -59,7 +60,6 @@ class GameEngine:
         announcement = self.game_master.announce_game_start(self.state)
         self.logger.info(f"\n{announcement}\n")
 
-        self.state.phase = GamePhase.BREAKFAST
         self.logger.info("Game initialized.")
         self.logger.info(f"Players: {', '.join([p.name for p in players])}")
         traitors = [p.name for p in self.state.alive_traitors]
@@ -118,7 +118,7 @@ class GameEngine:
 
     def run_breakfast_phase(self):
         """Phase 1: Reveal murder victim."""
-        self.state.phase = GamePhase.BREAKFAST
+        self.state.transition_to(GamePhase.BREAKFAST)
         self.logger.info("--- BREAKFAST PHASE ---")
 
         victim = self.state.last_murder_victim
@@ -129,7 +129,7 @@ class GameEngine:
 
     def run_mission_phase(self):
         """Phase 2: Execute mission."""
-        self.state.phase = GamePhase.MISSION
+        self.state.transition_to(GamePhase.MISSION)
         self.logger.info("--- MISSION PHASE ---")
 
         # Create mission (MVP: simple skill check)
@@ -158,7 +158,7 @@ class GameEngine:
 
     def run_social_phase(self):
         """Phase 3: Social interaction (MVP: minimal)."""
-        self.state.phase = GamePhase.SOCIAL
+        self.state.transition_to(GamePhase.SOCIAL)
         self.logger.info("--- SOCIAL PHASE ---")
 
         # MVP: Simplified - agents just update suspicions
@@ -171,7 +171,7 @@ class GameEngine:
 
     def run_roundtable_phase(self):
         """Phase 4: Public voting and banishment."""
-        self.state.phase = GamePhase.ROUNDTABLE
+        self.state.transition_to(GamePhase.ROUNDTABLE)
         self.logger.info("--- ROUND TABLE PHASE ---")
 
         # GM opens round table
@@ -197,7 +197,7 @@ class GameEngine:
 
     def run_turret_phase(self):
         """Phase 5: Traitors murder a Faithful."""
-        self.state.phase = GamePhase.TURRET
+        self.state.transition_to(GamePhase.TURRET)
         self.logger.info("--- TURRET PHASE ---")
 
         traitors = self.state.alive_traitors
@@ -208,15 +208,13 @@ class GameEngine:
         # Traitors confer and choose victim
         victim = self._traitors_choose_victim()
 
-        # Execute murder
+        # Execute murder via single-owner GameState transition
         if victim:
-            victim_player = self.state.get_player(victim)
-            if victim_player:
-                victim_player.alive = False
-                self.state.murdered_players.append(victim)
-                self.state.last_murder_victim = victim
-
-                self.logger.info(f"The Traitors murdered {victim_player.name}\n")
+            outcome = self.state.murder_player(victim, record_by="id")
+            if outcome.status == MurderStatus.MURDERED and outcome.player:
+                self.logger.info(f"The Traitors murdered {outcome.player.name}\n")
+            else:
+                self.logger.warning(f"Murder did not complete ({outcome.status.value})\n")
         else:
             self.logger.warning("No victim selected for murder\n")
 
@@ -242,35 +240,25 @@ class GameEngine:
         return votes
 
     def _tally_votes(self, votes: Dict[str, str]) -> Optional[str]:
-        """Tally votes and determine who is banished."""
-        vote_counts: Dict[str, int] = {}
-
-        for voter, target in votes.items():
-            vote_counts[target] = vote_counts.get(target, 0) + 1
-
-        if not vote_counts:
+        """Tally votes and determine who is banished via canonical vote tally."""
+        tally = tally_votes(votes, self.state.players, apply_dagger=False)
+        if not tally.top_candidates:
             return None
+        if not tally.is_tie:
+            return tally.winner_id
 
-        # Find player with most votes
-        max_votes = max(vote_counts.values())
-        candidates = [p for p, v in vote_counts.items() if v == max_votes]
-
-        if len(candidates) == 1:
-            return candidates[0]
-        else:
-            # Tie-breaking (MVP: random)
-            self.logger.info(f"\nTie between: {', '.join([self.state.get_player(c).name for c in candidates if self.state.get_player(c)])}")
-            self.logger.info("Breaking tie randomly...")
-            return random.choice(candidates)
+        candidates = list(tally.top_candidates)
+        names = [self.state.get_player(c).name for c in candidates if self.state.get_player(c)]
+        self.logger.info(f"\nTie between: {', '.join(names)}")
+        self.logger.info("Breaking tie randomly...")
+        return random.choice(candidates)
 
     def _process_banishment(self, player_id: str):
-        """Remove player from game and reveal role."""
-        player = self.state.get_player(player_id)
-        if not player:
+        """Remove player from game via single-owner GameState transition."""
+        outcome = self.state.banish_player(player_id, record_by="id")
+        if outcome.status != BanishmentStatus.BANISHED or outcome.player is None:
             return
-
-        player.alive = False
-        self.state.banished_players.append(player_id)
+        player = outcome.player
 
         role_emoji = "⚔️" if player.role == Role.TRAITOR else "🛡️"
         self.logger.info(
@@ -392,7 +380,8 @@ class GameEngine:
 
     def end_game(self, winner: Optional[Role]):
         """End game and declare winner."""
-        self.state.phase = GamePhase.ENDED
+        if self.state.phase != GamePhase.ENDED:
+            self.state.transition_to(GamePhase.ENDED)
 
         if winner is None:
             self.logger.info("\n" + "="*60)

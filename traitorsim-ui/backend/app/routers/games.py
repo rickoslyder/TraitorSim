@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any
 import os
 import logging
+import tempfile
 
 from ..db import database as db
 from ..cache import cache, invalidate_game
@@ -193,15 +194,17 @@ async def import_game(file: UploadFile = File(...)):
     Upload a JSON game file to import it into the database.
     The file will be temporarily saved and then imported.
     """
-    if not file.filename.endswith('.json'):
+    if not file.filename or not file.filename.endswith('.json'):
         raise HTTPException(status_code=400, detail="File must be a JSON file")
 
-    # Save to temp file
-    temp_path = Path(f"/tmp/{file.filename}")
+    # Sanitize filename stem and write to an isolated temp directory (prevents
+    # path traversal and concurrent upload collisions).
+    safe_name = Path(file.filename).name
+    temp_dir = Path(tempfile.mkdtemp(prefix="traitorsim_import_"))
+    temp_path = temp_dir / safe_name
     try:
         content = await file.read()
-        with open(temp_path, "wb") as f:
-            f.write(content)
+        temp_path.write_bytes(content)
 
         # Import to database
         game_id = await db.migrate_json_to_db(temp_path)
@@ -217,9 +220,14 @@ async def import_game(file: UploadFile = File(...)):
         logger.error(f"Failed to import uploaded game: {e}")
         raise HTTPException(status_code=500, detail=f"Import failed: {str(e)}")
     finally:
-        # Cleanup temp file
+        # Cleanup temp file and directory
         if temp_path.exists():
             temp_path.unlink()
+        if temp_dir.exists():
+            try:
+                temp_dir.rmdir()
+            except OSError:
+                pass
 
 
 @router.post("/refresh")

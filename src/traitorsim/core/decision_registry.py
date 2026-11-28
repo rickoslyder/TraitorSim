@@ -170,13 +170,17 @@ class DecisionRegistry:
             )
         except asyncio.TimeoutError:
             logger.warning(f"Decision timeout: {decision_id}")
-            # Mark as resolved with timeout result
+            # Mark as resolved with timeout result and clean up tracking indexes
             pending.resolved = True
             pending.result = {"timeout": True, "error": "Decision timed out"}
+            self._remove_tracking(decision_id, game_id, player_id)
             raise TimeoutError(f"Player {player_id} did not respond in time")
-        
-        # Return the result
-        return pending.result
+
+        result = pending.result
+        self._remove_tracking(decision_id, game_id, player_id)
+        if result is None:
+            return {"cancelled": True, "error": "Decision cancelled"}
+        return result
     
     async def submit_decision(
         self,
@@ -310,15 +314,37 @@ class DecisionRegistry:
             if did in self._pending and not self._pending[did].resolved
         ]
     
+    def _remove_tracking(self, decision_id: str, game_id: str, player_id: str) -> None:
+        """Remove finished decision from all internal index structures."""
+        self._pending.pop(decision_id, None)
+        self._decision_events.pop(decision_id, None)
+        if game_id in self._by_game:
+            self._by_game[game_id] = [d for d in self._by_game[game_id] if d != decision_id]
+            if not self._by_game[game_id]:
+                self._by_game.pop(game_id, None)
+        if player_id in self._by_player:
+            self._by_player[player_id] = [d for d in self._by_player[player_id] if d != decision_id]
+            if not self._by_player[player_id]:
+                self._by_player.pop(player_id, None)
+
     def cleanup_game(self, game_id: str):
-        """Clean up all decisions for a game."""
-        decision_ids = self._by_game.pop(game_id, [])
+        """Clean up all decisions for a game and unblock any awaiting coroutines."""
+        decision_ids = list(self._by_game.pop(game_id, []))
         for did in decision_ids:
-            if did in self._pending:
-                pending = self._pending.pop(did)
-                # Signal any waiting tasks
-                if did in self._decision_events:
-                    self._decision_events[did].set()
+            pending = self._pending.pop(did, None)
+            if pending is not None:
+                if not pending.resolved:
+                    pending.resolved = True
+                    pending.result = {"cancelled": True, "error": "Game cleaned up"}
+                if pending.player_id in self._by_player:
+                    self._by_player[pending.player_id] = [
+                        d for d in self._by_player[pending.player_id] if d != did
+                    ]
+                    if not self._by_player[pending.player_id]:
+                        self._by_player.pop(pending.player_id, None)
+            event = self._decision_events.pop(did, None)
+            if event is not None:
+                event.set()
         
         logger.info(f"Cleaned up {len(decision_ids)} decisions for game {game_id}")
 
