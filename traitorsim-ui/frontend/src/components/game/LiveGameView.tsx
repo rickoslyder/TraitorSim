@@ -29,9 +29,11 @@ export function LiveGameView({ gameId, token, onLeave }: LiveGameViewProps) {
     events,
     chatMessages,
     connectionError,
+    actionError,
     waitingMessage,
     submitAction,
     sendChat,
+    clearActionError,
     reconnect,
   } = useLiveGameWebSocket(gameId, token);
 
@@ -138,6 +140,22 @@ export function LiveGameView({ gameId, token, onLeave }: LiveGameViewProps) {
             className="text-yellow-400 hover:text-yellow-300 text-sm font-medium"
           >
             Retry
+          </button>
+        </div>
+      )}
+
+      {/* Recoverable action error banner (does not disable gameplay or chat) */}
+      {actionError && (
+        <div
+          role="alert"
+          className="bg-red-500/20 border-b border-red-500/50 px-4 py-2 flex items-center justify-between"
+        >
+          <span className="text-red-300 text-sm">{actionError}</span>
+          <button
+            onClick={clearActionError}
+            className="text-red-300 hover:text-red-200 text-sm font-medium"
+          >
+            Dismiss
           </button>
         </div>
       )}

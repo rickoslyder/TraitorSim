@@ -75,17 +75,18 @@ export function GameRunner({ isOpen, onClose }: GameRunnerProps) {
     syncGamesMutationRef.current = syncGamesMutation;
   }, [refetchStatus, syncGamesMutation]);
 
-  // Generation-fenced WebSocket lifecycle
+  // Generation-fenced WebSocket lifecycle (generationRef is the single counter owner)
   useEffect(() => {
     if (!isOpen) {
-      generationRef.current += 1;
-      dispatch({ type: 'CLOSE_MODAL' });
+      const gen = generationRef.current + 1;
+      generationRef.current = gen;
+      dispatch({ type: 'CLOSE_MODAL', generation: gen });
       return;
     }
 
     const gen = generationRef.current + 1;
     generationRef.current = gen;
-    dispatch({ type: 'OPEN_MODAL' });
+    dispatch({ type: 'OPEN_MODAL', generation: gen });
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/api/games/run/ws`;
@@ -111,6 +112,9 @@ export function GameRunner({ isOpen, onClose }: GameRunnerProps) {
 
       ws.onmessage = (event) => {
         if (isClosing || generationRef.current !== gen) return;
+        if (typeof event.data === 'string' && event.data.trim() === 'pong') {
+          return;
+        }
         try {
           const message: WebSocketMessage = JSON.parse(event.data);
 
@@ -211,6 +215,7 @@ export function GameRunner({ isOpen, onClose }: GameRunnerProps) {
           type: 'STOP_FAILED',
           error: err instanceof Error ? err.message : 'Failed to stop game',
         });
+        refetchStatusRef.current();
       },
     });
   };

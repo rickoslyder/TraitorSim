@@ -66,8 +66,8 @@ jobs:
     name: Formal Verification — TLA+ (TLC)
     runs-on: ubuntu-latest
     env:
-      TLA_VERSION: "v1.8.0"
-      TLA_SHA256: "df7cef5d37bcca879817424c001696e07fd094d68a72690449af3045fd972469"
+      TLA_VERSION: "v1.7.4"
+      TLA_SHA256: "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -88,7 +88,7 @@ jobs:
           echo "${TLA_SHA256}  /tmp/tla/tla2tools.jar" | sha256sum -c -
       - name: Verify SHA256 on cached jar
         run: echo "${TLA_SHA256}  /tmp/tla/tla2tools.jar" | sha256sum -c -
-      - name: Run TLC on Fixed (must pass) and Buggy (must fail) specs
+      - name: Run TLC on Fixed (must pass) and Buggy (must fail with exit 12 & expected invariant)
         run: |
           set -euo pipefail
           for spec in formal/tla/*.tla; do
@@ -99,15 +99,24 @@ jobs:
               -metadir "/tmp/tlc-meta-$(basename "$base")-fixed" \
               -config "${base}_Fixed.cfg" "$spec"
             for buggy in "${base}"_Buggy*.cfg; do
-              echo "=== Checking ${buggy} (expect FAIL) ==="
-              if java -XX:+UseParallelGC -cp /tmp/tla/tla2tools.jar tlc2.TLC \
+              expected_inv="$(awk '/^INVARIANT[[:space:]]+/ {print $2; exit}' "$buggy")"
+              echo "=== Checking ${buggy} (expect exit 12 + Invariant ${expected_inv} violated) ==="
+              set +e
+              tlc_out="$(java -XX:+UseParallelGC -cp /tmp/tla/tla2tools.jar tlc2.TLC \
                 -metadir "/tmp/tlc-meta-$(basename "$buggy")" \
-                -config "$buggy" "$spec"; then
-                echo "ERROR: ${buggy} unexpectedly passed TLC!"
+                -config "$buggy" "$spec" 2>&1)"
+              rc=$?
+              set -e
+              echo "$tlc_out"
+              if [ "$rc" -ne 12 ]; then
+                echo "ERROR: ${buggy} exited with code ${rc}, expected 12 (safety/invariant violation)!"
                 exit 1
-              else
-                echo "OK: ${buggy} reproduced bug violation as expected."
               fi
+              if ! printf '%s\n' "$tlc_out" | grep -qE "Invariant ${expected_inv} is violated"; then
+                echo "ERROR: ${buggy} did not report expected invariant '${expected_inv}' violation!"
+                exit 1
+              fi
+              echo "OK: ${buggy} exited 12 and violated ${expected_inv} as expected."
             done
           done
 
@@ -127,15 +136,18 @@ jobs:
             ~/.elan
             formal/lean/.lake
           key: lean4-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.lean') }}
-      - name: Install elan if not cached
-        if: steps.lean-cache.outputs.cache-hit != 'true'
+      - name: Install elan if lake is missing
         run: |
-          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
-          sh /tmp/elan-init.sh -y --default-toolchain none
-      - name: Verify Lean table drift & build proofs
+          if [ ! -x "$HOME/.elan/bin/lake" ]; then
+            curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+            sh /tmp/elan-init.sh -y --default-toolchain none
+          fi
+      - name: Verify Lean table drift, proofs & kernel axioms
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
           pip install numpy pydantic fastapi
           python3 scripts/export_state_tables.py --check
           cd formal/lean
           lake build
+          cd ../..
+          python3 scripts/check_architecture_ratchets.py --require-lean-axioms

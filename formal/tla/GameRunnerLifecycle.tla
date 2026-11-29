@@ -67,8 +67,9 @@ SpawnComplete(g) ==
                  /\ taskState' = [taskState EXCEPT ![g] = "streaming"]
                  /\ UNCHANGED curGen
             ELSE \* Stop arrived during STARTING (or newer gen started):
-                 \* immediately kill spawned process (no zombie!) and finalize STOPPED
-                 /\ activeProcGen' = 0
+                 \* immediately kill THIS generation's spawned process (never clobbering
+                 \* a newer generation's activeProcGen) and finalize STOPPED if still current.
+                 /\ activeProcGen' = IF activeProcGen = g THEN 0 ELSE activeProcGen
                  /\ status' = IF g = curGen /\ status = "stopping" THEN "stopped" ELSE status
                  /\ taskState' = [taskState EXCEPT ![g] = "done"]
                  /\ UNCHANGED curGen
@@ -103,6 +104,18 @@ Stop ==
             /\ activeProcGen' = IF status = "running" THEN 0 ELSE activeProcGen
             /\ UNCHANGED <<curGen, taskState>>
 
+\* Grace-period timeout during stop(): force-kill active process, cancel task,
+\* and finalize status -> "stopped" while old task may still be running its async cleanup.
+\* This ensures TLC actively explores Start of curGen+1 concurrent with old task cleanup.
+StopTimeoutCancel ==
+    /\ FIXED_MODE
+    /\ status = "stopping"
+    /\ curGen > 0
+    /\ taskState[curGen] \in {"spawning", "streaming"}
+    /\ activeProcGen' = IF activeProcGen = curGen THEN 0 ELSE activeProcGen
+    /\ status' = "stopped"
+    /\ UNCHANGED <<curGen, taskState>>
+
 \* Subprocess terminates (either normal exit/error or after SIGTERM from Stop)
 ProcessExit(g, exitOk) ==
     /\ taskState[g] = "streaming"
@@ -135,6 +148,7 @@ DoneStutter ==
 Next ==
     \/ Start
     \/ Stop
+    \/ StopTimeoutCancel
     \/ \E g \in Gens : SpawnComplete(g)
     \/ \E g \in Gens : SpawnFail(g)
     \/ \E g \in Gens, ok \in BOOLEAN : ProcessExit(g, ok)

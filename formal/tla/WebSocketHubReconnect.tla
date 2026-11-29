@@ -22,7 +22,7 @@ VARIABLES
     hubGen,         \* Active generation registered in WebSocketHub (0 = disconnected)
     clientGen,      \* Current client connection generation (0 = none)
     clientStatus,   \* Client reducer state: idle | connecting | connected | reconnecting
-    socketState,    \* Per-gen socket state: unused | open | closed
+    socketState,    \* Per-gen socket state: unused | dialing | aborted | open | closed
     pendingHubClean,\* Set of older server handlers awaiting finally: hub.disconnect()
     pendingCliClose \* Set of closed sockets whose async browser onclose has not fired
 
@@ -34,7 +34,7 @@ TypeOK ==
     /\ hubGen \in 0..MAX_GEN
     /\ clientGen \in 0..MAX_GEN
     /\ clientStatus \in {"idle", "connecting", "connected", "reconnecting"}
-    /\ socketState \in [Gens -> {"unused", "open", "closed"}]
+    /\ socketState \in [Gens -> {"unused", "dialing", "aborted", "open", "closed"}]
     /\ pendingHubClean \subseteq Gens
     /\ pendingCliClose \subseteq Gens
 
@@ -46,33 +46,76 @@ Init ==
     /\ pendingHubClean = {}
     /\ pendingCliClose = {}
 
-\* Client opens a new WebSocket connection (initial or reconnect)
+\* Client initiates a new WebSocket handshake (initial or reconnect) asynchronously.
+\* Note: hubGen is NOT updated here — the server accepts asynchronously via ServerAccept(g).
 ClientConnect ==
     /\ clientGen < MAX_GEN
     /\ LET nextG == clientGen + 1
            prevG == clientGen
        IN
        /\ clientGen' = nextG
-       /\ hubGen' = nextG
        /\ clientStatus' = "connecting"
-       /\ socketState' = IF prevG > 0
-                         THEN [socketState EXCEPT ![prevG] = "closed", ![nextG] = "open"]
-                         ELSE [socketState EXCEPT ![nextG] = "open"]
-       /\ pendingHubClean' = IF prevG > 0 /\ socketState[prevG] = "open"
-                             THEN pendingHubClean \cup {prevG}
-                             ELSE pendingHubClean
-       /\ pendingCliClose' = IF prevG > 0 /\ socketState[prevG] = "open"
-                             THEN pendingCliClose \cup {prevG}
-                             ELSE pendingCliClose
+       /\ socketState' =
+            IF prevG > 0 /\ socketState[prevG] = "open"
+            THEN [socketState EXCEPT ![prevG] = "closed", ![nextG] = "dialing"]
+            ELSE IF prevG > 0 /\ socketState[prevG] = "dialing"
+                 THEN [socketState EXCEPT ![prevG] = "aborted", ![nextG] = "dialing"]
+                 ELSE [socketState EXCEPT ![nextG] = "dialing"]
+       /\ pendingHubClean' =
+            IF prevG > 0 /\ socketState[prevG] = "open"
+            THEN pendingHubClean \cup {prevG}
+            ELSE pendingHubClean
+       /\ pendingCliClose' =
+            IF prevG > 0 /\ socketState[prevG] = "open"
+            THEN pendingCliClose \cup {prevG}
+            ELSE pendingCliClose
+       /\ UNCHANGED hubGen
+
+\* Server accepts an in-flight WebSocket handshake for generation g (possibly out-of-order!).
+\* Registers g in WebSocketHub and closes any prior open hubGen socket.
+ServerAccept(g) ==
+    /\ socketState[g] \in {"dialing", "aborted"}
+    /\ LET prevHub == hubGen
+           hadOpenPrev == prevHub > 0 /\ prevHub # g /\ socketState[prevHub] = "open"
+           newStateG == IF socketState[g] = "dialing" THEN "open" ELSE "closed"
+       IN
+       /\ hubGen' = g
+       /\ socketState' =
+            IF hadOpenPrev
+            THEN [socketState EXCEPT ![prevHub] = "closed", ![g] = newStateG]
+            ELSE [socketState EXCEPT ![g] = newStateG]
+       /\ pendingHubClean' =
+            pendingHubClean
+              \cup (IF hadOpenPrev THEN {prevHub} ELSE {})
+              \cup (IF newStateG = "closed" THEN {g} ELSE {})
+       /\ pendingCliClose' =
+            pendingCliClose \cup (IF hadOpenPrev THEN {prevHub} ELSE {})
+       /\ UNCHANGED <<clientGen, clientStatus>>
+
+\* In-flight handshake fails/drops before reaching the server.
+DialDrop(g) ==
+    /\ socketState[g] \in {"dialing", "aborted"}
+    /\ socketState' = [socketState EXCEPT ![g] = "closed"]
+    /\ pendingCliClose' =
+         IF socketState[g] = "dialing"
+         THEN pendingCliClose \cup {g}
+         ELSE pendingCliClose
+    /\ UNCHANGED <<hubGen, clientGen, clientStatus, pendingHubClean>>
 
 \* Browser WebSocket fires onopen for generation g
 ClientOnOpen(g) ==
     /\ socketState[g] = "open"
     /\ IF FIXED_MODE
-       THEN /\ g = clientGen
-            /\ clientStatus' = "connected"
+       THEN IF g = clientGen
+            THEN /\ clientStatus' = "connected"
+                 /\ UNCHANGED <<hubGen, clientGen, socketState, pendingHubClean, pendingCliClose>>
+            ELSE \* Stale socket opened after client moved on -> ws.close() immediately
+                 /\ socketState' = [socketState EXCEPT ![g] = "closed"]
+                 /\ pendingHubClean' = pendingHubClean \cup {g}
+                 /\ pendingCliClose' = pendingCliClose \cup {g}
+                 /\ UNCHANGED <<hubGen, clientGen, clientStatus>>
        ELSE /\ clientStatus' = "connected"
-    /\ UNCHANGED <<hubGen, clientGen, socketState, pendingHubClean, pendingCliClose>>
+            /\ UNCHANGED <<hubGen, clientGen, socketState, pendingHubClean, pendingCliClose>>
 
 \* Network drops the currently open socket g (schedules both server finally & client onclose)
 NetworkDrop(g) ==
@@ -104,15 +147,18 @@ ClientOnClose(g) ==
             clientStatus' = "reconnecting"
     /\ UNCHANGED <<hubGen, clientGen, socketState, pendingHubClean>>
 
-\* Stutter once max generation is reached and all pending cleanups have drained
+\* Stutter once max generation is reached and all handshakes & cleanups have drained
 DoneStutter ==
     /\ clientGen = MAX_GEN
+    /\ \A g \in Gens : socketState[g] \notin {"dialing", "aborted"}
     /\ pendingHubClean = {}
     /\ pendingCliClose = {}
     /\ UNCHANGED vars
 
 Next ==
     \/ ClientConnect
+    \/ \E g \in Gens : ServerAccept(g)
+    \/ \E g \in Gens : DialDrop(g)
     \/ \E g \in Gens : ClientOnOpen(g)
     \/ \E g \in Gens : NetworkDrop(g)
     \/ \E g \in Gens : ServerFinallyDisconnect(g)

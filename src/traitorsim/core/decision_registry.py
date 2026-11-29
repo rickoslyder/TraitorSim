@@ -6,7 +6,7 @@ Tracks pending decisions from human players and routes them to the game engine.
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Dict, List, Optional, Callable, Any
 from uuid import uuid4
@@ -129,7 +129,7 @@ class DecisionRegistry:
             TimeoutError: If player doesn't respond in time
         """
         decision_id = str(uuid4())
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
         
         pending = PendingDecision(
             decision_id=decision_id,
@@ -151,36 +151,36 @@ class DecisionRegistry:
         event = asyncio.Event()
         self._decision_events[decision_id] = event
         
-        # Send decision request to player via WebSocket
-        await self._notify_player(pending)
-        
-        # Broadcast to all players that this player is deciding
-        await self._notify_broadcast(pending)
-        
-        logger.info(
-            f"Decision requested: {decision_id} for player {player_id} "
-            f"in game {game_id} (type: {decision_type.value})"
-        )
-        
-        # Wait for resolution or timeout
         try:
-            await asyncio.wait_for(
-                event.wait(),
-                timeout=timeout_seconds
+            # Send decision request to player via WebSocket
+            await self._notify_player(pending)
+            
+            # Broadcast to all players that this player is deciding
+            await self._notify_broadcast(pending)
+            
+            logger.info(
+                f"Decision requested: {decision_id} for player {player_id} "
+                f"in game {game_id} (type: {decision_type.value})"
             )
-        except asyncio.TimeoutError:
-            logger.warning(f"Decision timeout: {decision_id}")
-            # Mark as resolved with timeout result and clean up tracking indexes
-            pending.resolved = True
-            pending.result = {"timeout": True, "error": "Decision timed out"}
-            self._remove_tracking(decision_id, game_id, player_id)
-            raise TimeoutError(f"Player {player_id} did not respond in time")
+            
+            # Wait for resolution or timeout
+            try:
+                await asyncio.wait_for(
+                    event.wait(),
+                    timeout=timeout_seconds
+                )
+            except asyncio.TimeoutError:
+                logger.warning(f"Decision timeout: {decision_id}")
+                pending.resolved = True
+                pending.result = {"timeout": True, "error": "Decision timed out"}
+                raise TimeoutError(f"Player {player_id} did not respond in time")
 
-        result = pending.result
-        self._remove_tracking(decision_id, game_id, player_id)
-        if result is None:
-            return {"cancelled": True, "error": "Decision cancelled"}
-        return result
+            result = pending.result
+            if result is None:
+                return {"cancelled": True, "error": "Decision cancelled"}
+            return result
+        finally:
+            self._remove_tracking(decision_id, game_id, player_id)
     
     async def submit_decision(
         self,
@@ -224,8 +224,9 @@ class DecisionRegistry:
             logger.warning(f"Decision already resolved: {decision_id}")
             return False
         
-        # Store the result
-        pending.result = decision_data.get("result", decision_data)
+        # Store the result (fall back to decision_data when explicit "result": None)
+        raw_result = decision_data.get("result")
+        pending.result = decision_data if raw_result is None else raw_result
         pending.resolved = True
         
         # Signal the waiting task

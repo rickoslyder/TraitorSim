@@ -19,16 +19,17 @@ function mulberry32(seed: number) {
 describe('gameRunnerReducer', () => {
   it('ignores stale-generation WebSocket events after close/reopen', () => {
     let state = createInitialGameRunnerState();
-    state = gameRunnerReducer(state, { type: 'OPEN_MODAL' });
+    state = gameRunnerReducer(state, { type: 'OPEN_MODAL', generation: 1 });
     const gen1 = state.connection.generation;
+    expect(gen1).toBe(1);
     state = gameRunnerReducer(state, { type: 'WS_OPENED', generation: gen1 });
     expect(state.connection.kind).toBe('connected');
 
-    // Close and reopen -> generation advances
-    state = gameRunnerReducer(state, { type: 'CLOSE_MODAL' });
-    state = gameRunnerReducer(state, { type: 'OPEN_MODAL' });
+    // Close and reopen with a generation gap (as in React StrictMode cleanup) -> adopts caller gen
+    state = gameRunnerReducer(state, { type: 'CLOSE_MODAL', generation: 2 });
+    state = gameRunnerReducer(state, { type: 'OPEN_MODAL', generation: 4 });
     const gen2 = state.connection.generation;
-    expect(gen2).toBeGreaterThan(gen1);
+    expect(gen2).toBe(4);
     state = gameRunnerReducer(state, { type: 'WS_OPENED', generation: gen2 });
 
     // Stale close and stale log from gen1 must be completely ignored
@@ -50,9 +51,37 @@ describe('gameRunnerReducer', () => {
     expect(state.logs).toHaveLength(0);
   });
 
+  it('reverts status from stopping on STOP_FAILED so controls never stay permanently disabled', () => {
+    let state = createInitialGameRunnerState();
+    state = gameRunnerReducer(state, { type: 'OPEN_MODAL', generation: 1 });
+    state = gameRunnerReducer(state, {
+      type: 'WS_STATUS',
+      generation: 1,
+      payload: { id: 'g1', status: 'running', generation: 1 },
+    });
+    expect(state.metrics.status).toBe('running');
+
+    state = gameRunnerReducer(state, { type: 'STOP_REQUESTED' });
+    expect(state.metrics.status).toBe('stopping');
+    expect(state.preStopStatus).toBe('running');
+
+    state = gameRunnerReducer(state, { type: 'STOP_FAILED', error: '500 Internal Error' });
+    expect(state.metrics.status).toBe('running');
+    expect(state.mutationError).toBe('500 Internal Error');
+    expect(state.preStopStatus).toBeNull();
+
+    // Also preserves starting -> stopping -> starting on STOP_FAILED
+    state = gameRunnerReducer(state, { type: 'START_REQUESTED' });
+    expect(state.metrics.status).toBe('starting');
+    state = gameRunnerReducer(state, { type: 'STOP_REQUESTED' });
+    expect(state.metrics.status).toBe('stopping');
+    state = gameRunnerReducer(state, { type: 'STOP_FAILED', error: 'timeout' });
+    expect(state.metrics.status).toBe('starting');
+  });
+
   it('deduplicates replayed log lines on reconnect and enforces MAX_RUNNER_LOG_LINES', () => {
     let state = createInitialGameRunnerState();
-    state = gameRunnerReducer(state, { type: 'OPEN_MODAL' });
+    state = gameRunnerReducer(state, { type: 'OPEN_MODAL', generation: 1 });
     const gen = state.connection.generation;
 
     state = gameRunnerReducer(state, {
@@ -86,7 +115,7 @@ describe('gameRunnerReducer', () => {
 
   it('ignores out-of-order status snapshots from older run generations', () => {
     let state = createInitialGameRunnerState();
-    state = gameRunnerReducer(state, { type: 'OPEN_MODAL' });
+    state = gameRunnerReducer(state, { type: 'OPEN_MODAL', generation: 1 });
     const gen = state.connection.generation;
 
     state = gameRunnerReducer(state, {
@@ -118,10 +147,10 @@ describe('gameRunnerReducer', () => {
 
         switch (pick) {
           case 0:
-            action = { type: 'OPEN_MODAL' };
+            action = { type: 'OPEN_MODAL', generation: currentGen + 1 };
             break;
           case 1:
-            action = { type: 'CLOSE_MODAL' };
+            action = { type: 'CLOSE_MODAL', generation: currentGen + 1 };
             break;
           case 2:
             action = { type: 'WS_OPENED', generation: rng() < 0.7 ? currentGen : staleGen };

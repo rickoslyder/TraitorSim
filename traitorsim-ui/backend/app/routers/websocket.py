@@ -115,25 +115,38 @@ async def game_websocket(
             try:
                 # Receive message from client
                 message = await websocket.receive_json()
-                
+
+                if not isinstance(message, dict):
+                    logger.warning(
+                        f"Ignoring non-object JSON message from {player_id}: {type(message).__name__}"
+                    )
+                    try:
+                        await websocket.send_json({
+                            "type": "error",
+                            "error": "Message must be a JSON object",
+                        })
+                    except Exception:
+                        break
+                    continue
+
                 # Handle the message
                 await hub.handle_player_message(game_id, player_id, message)
-                
-            except WebSocketDisconnect:
+
+            except (WebSocketDisconnect, RuntimeError):
                 logger.info(f"WebSocket disconnected for player {player_id}")
                 break
             except Exception as e:
                 logger.error(f"Error handling message from {player_id}: {e}")
-                # Send error to client
+                # Send error to client; if sending fails the socket is closed/broken so exit loop
                 try:
                     await websocket.send_json({
                         "type": "error",
                         "error": "Failed to process message",
                     })
                 except Exception:
-                    pass
-                
-    except WebSocketDisconnect:
+                    break
+
+    except (WebSocketDisconnect, RuntimeError):
         logger.info(f"WebSocket disconnected for player {player_id}")
     except Exception as e:
         logger.error(f"WebSocket error for player {player_id}: {e}")

@@ -38,6 +38,7 @@ export interface LiveGameSessionState {
   events: GameEvent[];
   chatMessages: ChatMessage[];
   waitingMessage: string | null;
+  actionError: string | null;
 }
 
 export type LiveGameAction =
@@ -52,6 +53,8 @@ export type LiveGameAction =
   | { type: 'MSG_DECISION_CLEARED'; generation: number; decisionId?: string }
   | { type: 'MSG_GAME_EVENT'; generation: number; event: GameEvent }
   | { type: 'MSG_CHAT'; generation: number; chat: ChatMessage }
+  | { type: 'MSG_ACTION_ERROR'; generation: number; message: string }
+  | { type: 'CLEAR_ACTION_ERROR' }
   | { type: 'MSG_SERVER_ERROR'; generation: number; message: string }
   | { type: 'DISCONNECT' };
 
@@ -63,6 +66,7 @@ export function createInitialLiveGameState(): LiveGameSessionState {
     events: [],
     chatMessages: [],
     waitingMessage: null,
+    actionError: null,
   };
 }
 
@@ -86,6 +90,7 @@ export function liveGameReducer(
       if (!action.hasToken) {
         return {
           ...state,
+          actionError: null,
           connection: {
             kind: 'no_token',
             generation: nextGen,
@@ -95,6 +100,7 @@ export function liveGameReducer(
       }
       return {
         ...state,
+        actionError: null,
         connection: { kind: 'connecting', generation: nextGen, attempt: 1 },
       };
     }
@@ -103,6 +109,7 @@ export function liveGameReducer(
       const nextGen = state.connection.generation + 1;
       return {
         ...state,
+        actionError: null,
         connection: { kind: 'idle', generation: nextGen },
       };
     }
@@ -111,6 +118,7 @@ export function liveGameReducer(
       if (isStale(state, action.generation)) return state;
       return {
         ...state,
+        actionError: null,
         connection: { kind: 'connected', generation: action.generation },
       };
     }
@@ -191,6 +199,7 @@ export function liveGameReducer(
         ...state,
         gameState: action.gameState,
         waitingMessage: null,
+        actionError: null,
         pendingDecision: completed ? null : state.pendingDecision,
       };
     }
@@ -200,6 +209,7 @@ export function liveGameReducer(
       if (state.gameState?.status === 'completed') return state;
       return {
         ...state,
+        actionError: null,
         pendingDecision: action.decision,
       };
     }
@@ -215,6 +225,7 @@ export function liveGameReducer(
       }
       return {
         ...state,
+        actionError: null,
         pendingDecision: null,
       };
     }
@@ -232,6 +243,22 @@ export function liveGameReducer(
       return {
         ...state,
         chatMessages: appendBounded(state.chatMessages, action.chat, MAX_CHAT_MESSAGES),
+      };
+    }
+
+    case 'MSG_ACTION_ERROR': {
+      if (isStale(state, action.generation)) return state;
+      return {
+        ...state,
+        actionError: action.message,
+      };
+    }
+
+    case 'CLEAR_ACTION_ERROR': {
+      if (state.actionError === null) return state;
+      return {
+        ...state,
+        actionError: null,
       };
     }
 

@@ -22,9 +22,11 @@ export interface UseLiveGameWebSocketReturn {
   events: GameEvent[];
   chatMessages: ChatMessage[];
   connectionError: string | null;
+  actionError: string | null;
   waitingMessage: string | null;
   submitAction: (action: PlayerAction) => void;
   sendChat: (message: string, channel?: string) => void;
+  clearActionError: () => void;
   reconnect: () => void;
 }
 
@@ -73,6 +75,7 @@ export function useLiveGameWebSocket(
     (gen: number, token: string, attempt: number) => {
       if (!mountedRef.current || generationRef.current !== gen) return;
 
+      let currentAttempt = attempt;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${protocol}//${window.location.host}/ws/game/${gameId}?token=${encodeURIComponent(token)}`;
       const ws = new WebSocket(wsUrl);
@@ -83,6 +86,7 @@ export function useLiveGameWebSocket(
           ws.close();
           return;
         }
+        currentAttempt = 0;
         dispatch({ type: 'WS_OPENED', generation: gen });
       };
 
@@ -153,8 +157,15 @@ export function useLiveGameWebSocket(
               }
               break;
 
-            case 'error':
             case 'action_error':
+              dispatch({
+                type: 'MSG_ACTION_ERROR',
+                generation: gen,
+                message: message.error || message.message || 'Action could not be processed',
+              });
+              break;
+
+            case 'error':
               dispatch({
                 type: 'MSG_SERVER_ERROR',
                 generation: gen,
@@ -179,9 +190,9 @@ export function useLiveGameWebSocket(
           reason: event.reason,
         });
 
-        const nextAttempt = attempt + 1;
+        const nextAttempt = currentAttempt + 1;
         if (event.code !== 4001 && nextAttempt <= MAX_RECONNECT_ATTEMPTS) {
-          const delayMs = Math.min(1000 * Math.pow(2, attempt - 1), 10000);
+          const delayMs = Math.min(1000 * Math.pow(2, Math.max(0, currentAttempt - 1)), 10000);
           reconnectTimerRef.current = setTimeout(() => {
             openSocket(gen, token, nextAttempt);
           }, delayMs);
@@ -233,6 +244,7 @@ export function useLiveGameWebSocket(
   const submitAction = useCallback((action: PlayerAction) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
 
+    dispatch({ type: 'CLEAR_ACTION_ERROR' });
     const decisionId = pendingDecisionRef.current?.id;
     wsRef.current.send(
       JSON.stringify({
@@ -256,6 +268,10 @@ export function useLiveGameWebSocket(
     );
   }, []);
 
+  const clearActionError = useCallback(() => {
+    dispatch({ type: 'CLEAR_ACTION_ERROR' });
+  }, []);
+
   const reconnect = useCallback(() => {
     connect(true);
   }, [connect]);
@@ -268,9 +284,11 @@ export function useLiveGameWebSocket(
     events: state.events,
     chatMessages: state.chatMessages,
     connectionError: getLiveConnectionError(state),
+    actionError: state.actionError,
     waitingMessage: state.waitingMessage,
     submitAction,
     sendChat,
+    clearActionError,
     reconnect,
   };
 }

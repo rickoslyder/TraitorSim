@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 MAX_LOG_LINES = 2000
 STOP_GRACE_SECONDS = 5.0
+KILL_REAP_TIMEOUT_SECONDS = 2.0
+WS_SEND_TIMEOUT_SECONDS = 2.0
 
 
 class RunnerStatus(str, Enum):
@@ -227,6 +229,7 @@ class GameRunnerManager:
         if run is None:
             return {
                 "running": False,
+                "active": False,
                 "game_id": None,
                 "status": None,
                 "current_day": 0,
@@ -237,8 +240,10 @@ class GameRunnerManager:
                 "started_at": None,
                 "log_line_count": 0,
             }
+        active = self.is_active()
         return {
-            "running": run.status in (RunnerStatus.STARTING.value, RunnerStatus.RUNNING.value),
+            "running": active,
+            "active": active,
             "game_id": run.id,
             "status": run.status,
             "current_day": run.current_day,
@@ -334,6 +339,7 @@ class GameRunnerManager:
             except asyncio.TimeoutError:
                 if proc_to_terminate is not None:
                     self._kill_process(proc_to_terminate)
+                    await self._reap_process(proc_to_terminate)
                 task_to_await.cancel()
                 try:
                     await task_to_await
@@ -351,35 +357,48 @@ class GameRunnerManager:
         await self.broadcast_status()
         return run
 
+    def _signal_process_group(self, pid: int, sig: int) -> bool:
+        """Signal child's process group only when isolated from our own process group."""
+        try:
+            pgid = os.getpgid(pid)
+            if pgid != os.getpgrp():
+                os.killpg(pgid, sig)
+                return True
+        except ProcessLookupError:
+            return True
+        except OSError:
+            pass
+        return False
+
+    async def _reap_process(self, proc: Any) -> None:
+        """Best-effort bounded wait to reap a killed subprocess and prevent zombies."""
+        wait_fn = getattr(proc, "wait", None)
+        if wait_fn is None:
+            return
+        try:
+            await asyncio.wait_for(wait_fn(), timeout=KILL_REAP_TIMEOUT_SECONDS)
+        except Exception:
+            pass
+
     def _terminate_process(self, proc: Any) -> None:
-        """Send SIGTERM to process group, falling back to proc.terminate()."""
+        """Send SIGTERM to isolated process group, falling back to proc.terminate()."""
         try:
             pid = getattr(proc, "pid", None)
             if isinstance(pid, int) and pid > 0:
-                try:
-                    os.killpg(os.getpgid(pid), signal.SIGTERM)
+                if self._signal_process_group(pid, signal.SIGTERM):
                     return
-                except ProcessLookupError:
-                    return
-                except OSError:
-                    pass
             if hasattr(proc, "terminate"):
                 proc.terminate()
         except Exception as exc:
             logger.error("Error terminating process: %s", exc)
 
     def _kill_process(self, proc: Any) -> None:
-        """Force-kill stubborn subprocess."""
+        """Force-kill stubborn subprocess without signalling our own process group."""
         try:
             pid = getattr(proc, "pid", None)
             if isinstance(pid, int) and pid > 0:
-                try:
-                    os.killpg(os.getpgid(pid), signal.SIGKILL)
+                if self._signal_process_group(pid, signal.SIGKILL):
                     return
-                except ProcessLookupError:
-                    return
-                except OSError:
-                    pass
             if hasattr(proc, "kill"):
                 proc.kill()
         except Exception as exc:
@@ -412,6 +431,7 @@ class GameRunnerManager:
                     await asyncio.wait_for(proc.wait(), timeout=STOP_GRACE_SECONDS)
                 except Exception:
                     self._kill_process(proc)
+                    await self._reap_process(proc)
                 async with self._lock:
                     if (
                         self._current_run is run
@@ -470,6 +490,7 @@ class GameRunnerManager:
         except asyncio.CancelledError:
             if proc is not None and getattr(proc, "returncode", None) is None:
                 self._kill_process(proc)
+                await self._reap_process(proc)
             async with self._lock:
                 if self._current_run is run and self._generation == gen:
                     if run.status == RunnerStatus.STOPPING.value:
@@ -485,6 +506,7 @@ class GameRunnerManager:
             logger.error("Game run error (gen=%d): %s", gen, exc)
             if proc is not None and getattr(proc, "returncode", None) is None:
                 self._kill_process(proc)
+                await self._reap_process(proc)
             async with self._lock:
                 if self._current_run is not run or self._generation != gen:
                     return
@@ -549,18 +571,28 @@ class GameRunnerManager:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             env=env,
-            preexec_fn=os.setsid,
+            start_new_session=True,
         )
 
     async def _broadcast_json(self, message: Dict[str, Any]) -> None:
-        disconnected: List[WebSocket] = []
-        for ws in list(self._websockets):
+        clients = list(self._websockets)
+        if not clients:
+            return
+
+        async def _send_one(ws: WebSocket) -> Optional[WebSocket]:
             try:
-                await ws.send_json(message)
+                await asyncio.wait_for(ws.send_json(message), timeout=WS_SEND_TIMEOUT_SECONDS)
+                return None
             except Exception:
-                disconnected.append(ws)
-        for ws in disconnected:
-            self._websockets.discard(ws)
+                return ws
+
+        results = await asyncio.gather(
+            *(_send_one(ws) for ws in clients),
+            return_exceptions=True,
+        )
+        for ws, res in zip(clients, results):
+            if res is not None:
+                self._websockets.discard(ws)
 
     async def broadcast_status(self) -> None:
         run = self._current_run

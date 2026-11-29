@@ -45,6 +45,7 @@ export interface RunnerMetrics {
 export interface GameRunnerState {
   connection: RunnerConnectionState;
   metrics: RunnerMetrics;
+  preStopStatus: RunnerStatus | null;
   logs: LogLine[];
   autoScroll: boolean;
   mutationError: string | null;
@@ -65,8 +66,8 @@ export interface ServerStatusPayload {
 }
 
 export type GameRunnerAction =
-  | { type: 'OPEN_MODAL' }
-  | { type: 'CLOSE_MODAL' }
+  | { type: 'OPEN_MODAL'; generation: number }
+  | { type: 'CLOSE_MODAL'; generation: number }
   | { type: 'WS_CONNECTING'; generation: number; attempt: number }
   | { type: 'WS_OPENED'; generation: number }
   | { type: 'WS_LOG'; generation: number; line: string; timestamp: string; replay?: boolean }
@@ -98,6 +99,7 @@ export function createInitialGameRunnerState(): GameRunnerState {
       error: null,
       logLineCount: 0,
     },
+    preStopStatus: null,
     logs: [],
     autoScroll: true,
     mutationError: null,
@@ -146,19 +148,20 @@ export function gameRunnerReducer(
 ): GameRunnerState {
   switch (action.type) {
     case 'OPEN_MODAL': {
-      const nextGen = state.connection.generation + 1;
+      // Single-owner generation counter lives in caller (generationRef); adopt monotonically
+      if (action.generation < state.connection.generation) return state;
       return {
         ...state,
-        connection: { kind: 'connecting', generation: nextGen, attempt: 1 },
+        connection: { kind: 'connecting', generation: action.generation, attempt: 1 },
         mutationError: null,
       };
     }
 
     case 'CLOSE_MODAL': {
-      const nextGen = state.connection.generation + 1;
+      if (action.generation < state.connection.generation) return state;
       return {
         ...state,
-        connection: { kind: 'closed', generation: nextGen },
+        connection: { kind: 'closed', generation: action.generation },
       };
     }
 
@@ -200,9 +203,11 @@ export function gameRunnerReducer(
     case 'WS_STATUS': {
       if (action.generation !== state.connection.generation) return state;
       if (state.connection.kind === 'closed') return state;
+      const nextMetrics = mergeMetrics(state.metrics, action.payload);
       return {
         ...state,
-        metrics: mergeMetrics(state.metrics, action.payload),
+        metrics: nextMetrics,
+        preStopStatus: nextMetrics.status === 'stopping' ? state.preStopStatus : null,
       };
     }
 
@@ -211,6 +216,7 @@ export function gameRunnerReducer(
       if (state.connection.kind === 'closed') return state;
       return {
         ...state,
+        preStopStatus: null,
         metrics: action.payload
           ? mergeMetrics(state.metrics, { ...action.payload, status: 'completed' })
           : { ...state.metrics, status: 'completed' },
@@ -252,9 +258,11 @@ export function gameRunnerReducer(
     }
 
     case 'HTTP_STATUS_SYNC': {
+      const nextMetrics = mergeMetrics(state.metrics, action.payload);
       return {
         ...state,
-        metrics: mergeMetrics(state.metrics, action.payload),
+        metrics: nextMetrics,
+        preStopStatus: nextMetrics.status === 'stopping' ? state.preStopStatus : null,
       };
     }
 
@@ -263,6 +271,7 @@ export function gameRunnerReducer(
         ...state,
         logs: [],
         mutationError: null,
+        preStopStatus: null,
         metrics: {
           ...state.metrics,
           status: 'starting',
@@ -276,6 +285,7 @@ export function gameRunnerReducer(
       return {
         ...state,
         mutationError: action.error,
+        preStopStatus: null,
         metrics: {
           ...state.metrics,
           status: state.metrics.status === 'starting' ? 'failed' : state.metrics.status,
@@ -284,19 +294,35 @@ export function gameRunnerReducer(
     }
 
     case 'STOP_REQUESTED': {
+      const active = isRunnerActive(state.metrics.status);
       return {
         ...state,
         mutationError: null,
-        metrics: isRunnerActive(state.metrics.status)
+        preStopStatus:
+          active && state.metrics.status !== 'stopping'
+            ? state.metrics.status
+            : state.preStopStatus,
+        metrics: active
           ? { ...state.metrics, status: 'stopping' }
           : state.metrics,
       };
     }
 
     case 'STOP_FAILED': {
+      const revertedStatus: RunnerStatus =
+        state.metrics.status === 'stopping'
+          ? state.preStopStatus && state.preStopStatus !== 'stopping'
+            ? state.preStopStatus
+            : 'running'
+          : state.metrics.status;
       return {
         ...state,
         mutationError: action.error,
+        preStopStatus: null,
+        metrics: {
+          ...state.metrics,
+          status: revertedStatus,
+        },
       };
     }
 

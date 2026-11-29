@@ -108,6 +108,48 @@ describe('liveGameReducer', () => {
     expect(state.pendingDecision).toBeNull();
   });
 
+  it('keeps connection alive on recoverable MSG_ACTION_ERROR and clears it on state/action updates', () => {
+    let state = createInitialLiveGameState();
+    state = liveGameReducer(state, { type: 'CONNECT_START', hasToken: true });
+    const gen = state.connection.generation;
+    state = liveGameReducer(state, { type: 'WS_OPENED', generation: gen });
+    expect(state.connection.kind).toBe('connected');
+
+    state = liveGameReducer(state, {
+      type: 'MSG_ACTION_ERROR',
+      generation: gen,
+      message: 'Target is not eligible',
+    });
+    expect(state.connection).toEqual({ kind: 'connected', generation: gen });
+    expect(state.actionError).toBe('Target is not eligible');
+
+    // Manual clear
+    state = liveGameReducer(state, { type: 'CLEAR_ACTION_ERROR' });
+    expect(state.actionError).toBeNull();
+
+    // Cleared automatically on next game state update
+    state = liveGameReducer(state, {
+      type: 'MSG_ACTION_ERROR',
+      generation: gen,
+      message: 'Stale decision',
+    });
+    state = liveGameReducer(state, {
+      type: 'MSG_GAME_STATE',
+      generation: gen,
+      gameState: {
+        gameId: 'g1',
+        day: 2,
+        phase: 'roundtable',
+        players: [],
+        my_player_id: 'p1',
+        prizePot: 2000,
+        status: 'in_progress',
+      },
+    });
+    expect(state.actionError).toBeNull();
+    expect(state.connection.kind).toBe('connected');
+  });
+
   it('chaos property test: 300 randomized disconnect/reorder sequences never trap user', () => {
     for (let seed = 1; seed <= 300; seed++) {
       const rng = mulberry32(seed);

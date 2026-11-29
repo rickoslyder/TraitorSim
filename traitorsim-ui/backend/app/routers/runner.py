@@ -38,6 +38,7 @@ class RunStatusResponse(BaseModel):
     """Response for game run status."""
 
     running: bool
+    active: bool = False
     game_id: Optional[str] = None
     status: Optional[str] = None
     current_day: int = 0

@@ -7,12 +7,16 @@ disconnect handler can NEVER unregister a newly reconnected player's socket.
 Formally modeled in ``formal/tla/WebSocketHubReconnect.tla``.
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import WebSocket
+
+WS_SEND_TIMEOUT_SECONDS = 2.0
+WS_CLOSE_TIMEOUT_SECONDS = 1.0
 
 try:
     from traitorsim.core.enums import Role
@@ -92,7 +96,10 @@ class WebSocketHub:
                 connection.generation,
             )
             try:
-                await old_conn.websocket.close()
+                await asyncio.wait_for(
+                    old_conn.websocket.close(),
+                    timeout=WS_CLOSE_TIMEOUT_SECONDS,
+                )
             except Exception:
                 pass
 
@@ -154,22 +161,31 @@ class WebSocketHub:
         return True
 
     async def broadcast_to_game(self, game_id: str, message: Dict[str, Any]):
-        """Broadcast a message to all players currently in a game."""
+        """Broadcast a message to all players currently in a game concurrently."""
         game_conns = self.connections.get(game_id)
         if not game_conns:
             return
 
         snapshot = list(game_conns.items())
-        failed: List[GameConnection] = []
-        for player_id, conn in snapshot:
+
+        async def _send_one(player_id: str, conn: GameConnection) -> Optional[GameConnection]:
             try:
-                await conn.websocket.send_json(message)
+                await asyncio.wait_for(
+                    conn.websocket.send_json(message),
+                    timeout=WS_SEND_TIMEOUT_SECONDS,
+                )
+                return None
             except Exception as e:
                 logger.error("Failed to send to %s: %s", player_id, e)
-                failed.append(conn)
+                return conn
 
-        for conn in failed:
-            await self.disconnect(game_id, conn.player_id, connection=conn)
+        results = await asyncio.gather(
+            *(_send_one(player_id, conn) for player_id, conn in snapshot),
+            return_exceptions=True,
+        )
+        for (_, conn), res in zip(snapshot, results):
+            if res is not None:
+                await self.disconnect(game_id, conn.player_id, connection=conn)
 
     async def send_to_player(self, game_id: str, player_id: str, message: Dict[str, Any]):
         """Send a message to a specific player."""
@@ -183,7 +199,10 @@ class WebSocketHub:
             return
 
         try:
-            await conn.websocket.send_json(message)
+            await asyncio.wait_for(
+                conn.websocket.send_json(message),
+                timeout=WS_SEND_TIMEOUT_SECONDS,
+            )
         except Exception as e:
             logger.error("Failed to send to %s: %s", player_id, e)
             await self.disconnect(game_id, player_id, connection=conn)

@@ -12,8 +12,10 @@ Enforces non-regression across:
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -34,7 +36,71 @@ MAX_TS_EXPLICIT_ANY = 0
 PHASE_WRITE_RE = re.compile(r"\.phase\s*=(?!=)")
 ALIVE_WRITE_RE = re.compile(r"\.alive\s*=(?!=)")
 TS_ANY_RE = re.compile(r"(?::\s*any\b|\bas\s+any\b|<any(?:\s*,|\s*>)|,\s*any\s*>)")
-LEAN_SORRY_RE = re.compile(r"\bsorry\b")
+LEAN_FORBIDDEN_RE = re.compile(r"\b(sorry|admit|axiom|native_decide)\b")
+LEAN_THEOREM_RE = re.compile(r"^\s*theorem\s+([A-Za-z_][A-Za-z0-9_']*)\b")
+LEAN_NAMESPACE_RE = re.compile(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_'.]*)\b")
+LEAN_END_NAMESPACE_RE = re.compile(r"^\s*end\s+([A-Za-z_][A-Za-z0-9_'.]*)\b")
+ALLOWED_LEAN_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+
+
+def strip_lean_comments(source: str) -> str:
+    """Strip Lean 4 `--` line comments and nested `/- ... -/` block comments, preserving newlines."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    block_depth = 0
+    in_string = False
+
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+
+        if block_depth > 0:
+            if ch == "/" and nxt == "-":
+                block_depth += 1
+                out.append("  ")
+                i += 2
+            elif ch == "-" and nxt == "/":
+                block_depth -= 1
+                out.append("  ")
+                i += 2
+            elif ch == "\n":
+                out.append("\n")
+                i += 1
+            else:
+                out.append(" ")
+                i += 1
+            continue
+
+        if in_string:
+            if ch == "\\" and i + 1 < n:
+                out.append(ch)
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and nxt == "-":
+            block_depth = 1
+            out.append("  ")
+            i += 2
+        elif ch == "-" and nxt == "-":
+            while i < n and source[i] != "\n":
+                out.append(" ")
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+
+    return "".join(out)
 
 
 def check_non_owner_state_writes() -> list[str]:
@@ -143,7 +209,38 @@ def check_tla_models_headers() -> list[str]:
     return errors
 
 
-def check_lean_drift_and_sorry() -> list[str]:
+def _find_lake_binary() -> str | None:
+    found = shutil.which("lake")
+    if found:
+        return found
+    elan_lake = Path.home() / ".elan" / "bin" / "lake"
+    if elan_lake.exists():
+        return str(elan_lake)
+    return None
+
+
+def _extract_lean_theorems(stripped_source: str) -> list[str]:
+    """Return fully-qualified theorem names from comment-stripped Lean source."""
+    ns_stack: list[str] = []
+    theorems: list[str] = []
+    for line in stripped_source.splitlines():
+        m_ns = LEAN_NAMESPACE_RE.match(line)
+        if m_ns:
+            ns_stack.append(m_ns.group(1))
+            continue
+        m_end = LEAN_END_NAMESPACE_RE.match(line)
+        if m_end and ns_stack and ns_stack[-1] == m_end.group(1):
+            ns_stack.pop()
+            continue
+        m_thm = LEAN_THEOREM_RE.match(line)
+        if m_thm:
+            prefix = ".".join(ns_stack)
+            name = m_thm.group(1)
+            theorems.append(f"{prefix}.{name}" if prefix else name)
+    return theorems
+
+
+def check_lean_drift_and_sorry(*, require_lean_axioms: bool = False) -> list[str]:
     errors: list[str] = []
     # 1. Table drift check via export_state_tables.py --check
     res = subprocess.run(
@@ -157,8 +254,10 @@ def check_lean_drift_and_sorry() -> list[str]:
     else:
         print(f"[ratchet] Lean table drift check: {res.stdout.strip()}")
 
-    # 2. Zero `sorry` check across all .lean files
-    sorry_hits: list[str] = []
+    # 2. Zero forbidden proof escapes (`sorry`, `admit`, `axiom`, `native_decide`)
+    #    after accurately stripping `--` and nested `/- ... -/` comments.
+    forbidden_hits: list[str] = []
+    all_theorems: list[str] = []
     lean_files = sorted(LEAN_DIR.rglob("*.lean"))
     if not lean_files:
         errors.append("No .lean files found under formal/lean/")
@@ -166,19 +265,79 @@ def check_lean_drift_and_sorry() -> list[str]:
         if ".lake" in lf.parts:
             continue
         rel = lf.relative_to(REPO_ROOT)
-        for lineno, line in enumerate(lf.read_text(encoding="utf-8").splitlines(), start=1):
-            code = line.split("--", 1)[0]
-            # Skip block doc comments lines starting with whitespace or /-
-            if code.lstrip().startswith("/-") or code.lstrip().startswith("-/"):
-                continue
-            # Ignore inline backtick documentation mentions like `sorry`
-            code_no_ticks = re.sub(r"`[^`]*`", "", code)
-            if LEAN_SORRY_RE.search(code_no_ticks):
-                sorry_hits.append(f"{rel}:{lineno}: {line.strip()}")
+        raw_text = lf.read_text(encoding="utf-8")
+        stripped = strip_lean_comments(raw_text)
+        raw_lines = raw_text.splitlines()
+        for lineno, code_line in enumerate(stripped.splitlines(), start=1):
+            if LEAN_FORBIDDEN_RE.search(code_line):
+                orig = raw_lines[lineno - 1].strip() if lineno - 1 < len(raw_lines) else code_line.strip()
+                forbidden_hits.append(f"{rel}:{lineno}: {orig}")
+        if lf.name != "lakefile.lean":
+            all_theorems.extend(_extract_lean_theorems(stripped))
 
-    if sorry_hits:
-        errors.append("Lean proofs contain `sorry`:\n  " + "\n  ".join(sorry_hits))
-    print(f"[ratchet] Lean `sorry` count: {len(sorry_hits)}/0")
+    if forbidden_hits:
+        errors.append(
+            "Lean proofs contain forbidden constructs (`sorry`/`admit`/`axiom`/`native_decide`):\n  "
+            + "\n  ".join(forbidden_hits)
+        )
+    print(f"[ratchet] Lean forbidden-token count (sorry/admit/axiom/native_decide): {len(forbidden_hits)}/0")
+
+    # 3. Kernel-level `#print axioms` audit via `lake env lean`
+    lake_bin = _find_lake_binary()
+    if lake_bin is None:
+        msg = "lake binary not found; cannot run kernel `#print axioms` check"
+        if require_lean_axioms:
+            errors.append(msg)
+        else:
+            print(f"[ratchet] Lean #print axioms audit: skipped ({msg})")
+        return errors
+
+    if not all_theorems:
+        errors.append("No Lean theorems discovered for `#print axioms` audit")
+        return errors
+
+    snippet = "import TraitorSimFormal\n" + "\n".join(
+        f"#print axioms {thm}" for thm in all_theorems
+    ) + "\n"
+    axiom_res = subprocess.run(
+        [lake_bin, "env", "lean", "--stdin"],
+        input=snippet,
+        capture_output=True,
+        text=True,
+        cwd=str(LEAN_DIR),
+    )
+    if axiom_res.returncode != 0:
+        errors.append(
+            f"Lean `#print axioms` check failed (rc={axiom_res.returncode}):\n"
+            f"{axiom_res.stdout}{axiom_res.stderr}"
+        )
+        return errors
+
+    axiom_violations: list[str] = []
+    verified_theorems: set[str] = set()
+    for line in axiom_res.stdout.splitlines():
+        m_none = re.match(r"^'([^']+)' does not depend on any axioms$", line.strip())
+        if m_none:
+            verified_theorems.add(m_none.group(1))
+            continue
+        m_deps = re.match(r"^'([^']+)' depends on axioms: \[([^\]]*)\]$", line.strip())
+        if m_deps:
+            thm_name = m_deps.group(1)
+            verified_theorems.add(thm_name)
+            axioms = [a.strip() for a in m_deps.group(2).split(",") if a.strip()]
+            disallowed = [a for a in axioms if a not in ALLOWED_LEAN_AXIOMS]
+            if disallowed:
+                axiom_violations.append(f"{thm_name}: disallowed axioms {disallowed}")
+
+    missing_theorems = [t for t in all_theorems if t not in verified_theorems]
+    if missing_theorems:
+        axiom_violations.append(f"Missing `#print axioms` output for: {missing_theorems}")
+    if axiom_violations:
+        errors.append("Lean kernel axiom audit failed:\n  " + "\n  ".join(axiom_violations))
+    else:
+        print(
+            f"[ratchet] Lean `#print axioms` audit: {len(verified_theorems)}/{len(all_theorems)} theorems clean"
+        )
     return errors
 
 
@@ -230,11 +389,19 @@ def check_py_ts_canonical_sync() -> list[str]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Run TraitorSim architecture hardening ratchets.")
+    parser.add_argument(
+        "--require-lean-axioms",
+        action="store_true",
+        help="Fail if `lake` is unavailable for the kernel `#print axioms` check.",
+    )
+    args = parser.parse_args()
+
     errors: list[str] = []
     errors.extend(check_non_owner_state_writes())
     errors.extend(check_ts_explicit_any())
     errors.extend(check_tla_models_headers())
-    errors.extend(check_lean_drift_and_sorry())
+    errors.extend(check_lean_drift_and_sorry(require_lean_axioms=args.require_lean_axioms))
     errors.extend(check_py_ts_canonical_sync())
 
     if errors:
