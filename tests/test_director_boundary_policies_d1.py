@@ -180,7 +180,12 @@ async def test_uk_s3_full_game_seer_and_ultimatum_fire_once(tmp_path, monkeypatc
             if pid in allowed and state.get_player(pid).alive:
                 return pid
         faithful = [pid for pid in allowed if state.get_player(pid).role is Role.FAITHFUL]
-        return max(faithful or allowed)
+        # Never banish the pending Seer candidate: that legitimately resolves as
+        # NO_VEST, and which Faithful becomes candidate depends on unseeded
+        # mission randomness, so this made the test flaky (~30%).
+        pending = {d.candidate_id for d in state.seer_directives if d.candidate_id}
+        safe = [pid for pid in faithful if pid not in pending]
+        return max(safe or faithful or allowed)
 
     engine, state, bus = _full_engine(
         "uk_s3", tmp_path, monkeypatch, vote_policy=policy, agent_kwargs=lambda p: {"recruit": True}
