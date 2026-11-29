@@ -82,8 +82,11 @@ the profile.
   malformed answer lets the banishment stand. The pardon is spent at its
   Round Table, expires if that day passes or the holder is gone, and never
   applies at the fire. Record: `GameState.pardon_record` (`holder_id`, `day`,
-  `status`, `banished_candidate_id`, `decision_status`,
-  `pardoned_player_id`; also in the export). Profiles with
+  `status`, `banished_candidate_id`, `decision_status`, `holder_reasoning`
+  (the holder's private tool reasoning, host-only; `None` on a technical
+  fallback), `pardoned_player_id`; also in the export and `host_audit.json`).
+  The holder's prompt explains what using it does and that an unused pardon
+  is lost (`world/decision_briefs.pardon_brief`). Profiles with
   `banishment.override: none` never offer it. `twists.enabled: pardon` stays
   unexecutable vocabulary.
 

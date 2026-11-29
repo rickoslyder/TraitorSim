@@ -115,8 +115,11 @@ overlay into the v1 snapshot; sources without it keep `world: null`.
 
 Casting: `cast_for_game` (used by `GameEngineAsync` and
 `GameEngineContainerized`) ranks the persona library by edition fit, then
-origin fit, keeps the two-per-archetype cap, and returns exactly the roster
-size. The shipped library is UK civilian-heavy, so Irish, American and
+origin fit, keeps the two-per-archetype cap, never casts two contestants who
+share a first name or any surname part (titles and quoted nicknames ignored;
+"Ashworth-Clarke" clashes with "Ashworth"), and returns exactly the roster
+size. Unique names outrank the archetype cap; both relax only when the library
+cannot otherwise fill the roster, with a logged warning. The shipped library is UK civilian-heavy, so Irish, American and
 celebrity casts are filled from the wider library with a logged shortfall.
 That is a content gap, not a failure.
 

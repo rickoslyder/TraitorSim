@@ -5,7 +5,9 @@ uses (``civilian`` or ``celebrity``, and it must equal the ruleset identity's
 edition) and which origins fit its cultural setting. ``select_cast`` ranks the
 persona library by that fit, keeps the existing archetype-diversity rule
 (at most ``max_per_archetype`` per archetype, relaxed only when the library
-runs short), and returns exactly ``count`` cards.
+runs short), never casts two contestants who share a first name or any
+surname part (also relaxed only when the library runs short, after the
+archetype cap), and returns exactly ``count`` cards.
 
 The shipped library is mostly UK civilians. When a season's fit pool is
 smaller than the roster (an Irish or American cast, a celebrity edition), the
@@ -96,30 +98,86 @@ class CastingReport:
         return max(0, self.requested - self.full_fit)
 
 
+# Honorifics and titles that are not a contestant's first name.
+_NAME_TITLES = frozenset(
+    {"dr", "rev", "reverend", "sir", "dame", "lady", "lord", "prof", "professor",
+     "mr", "mrs", "ms", "miss", "mx", "captain", "capt"}
+)
+
+
+def name_keys(name: str) -> Tuple[str, frozenset]:
+    """``(first_name, surname_parts)`` for duplicate-name checks.
+
+    Nicknames in quotes and titles are ignored; a double-barrelled surname
+    counts each part, so "Ashworth-Clarke" clashes with "Ashworth".
+    """
+    text = re.sub(r"[\"'\u2018\u2019\u201c\u201d][^\"'\u2018\u2019\u201c\u201d]*[\"'\u2018\u2019\u201c\u201d]", " ", str(name or ""))
+    tokens = [t for t in text.split() if t.lower().strip(".") not in _NAME_TITLES]
+    if not tokens:
+        return "", frozenset()
+    first = tokens[0].lower()
+    surname = frozenset(
+        part for part in tokens[-1].lower().split("-") if part
+    ) if len(tokens) > 1 else frozenset()
+    return first, surname
+
+
+class _NameGuard:
+    """Tracks first names and surname parts already cast in one game."""
+
+    def __init__(self) -> None:
+        self.firsts: set = set()
+        self.surnames: set = set()
+
+    def clashes(self, persona: Mapping[str, Any]) -> bool:
+        first, surname = name_keys(persona.get("name", ""))
+        return (bool(first) and first in self.firsts) or bool(surname & self.surnames)
+
+    def add(self, persona: Mapping[str, Any]) -> None:
+        first, surname = name_keys(persona.get("name", ""))
+        if first:
+            self.firsts.add(first)
+        self.surnames.update(surname)
+
+
 def _diverse_take(
-    tiers: Sequence[List[Mapping[str, Any]]], count: int, max_per_archetype: int
+    tiers: Sequence[List[Mapping[str, Any]]],
+    count: int,
+    max_per_archetype: int,
+    *,
+    unique_names: bool = True,
 ) -> List[Mapping[str, Any]]:
     counts: Dict[Any, int] = {}
     selected: List[Mapping[str, Any]] = []
     taken = set()
-    # First pass honours the diversity cap; tiers are visited best-fit first.
-    for tier in tiers:
-        for persona in tier:
-            if len(selected) >= count:
-                return selected
-            archetype = persona.get("archetype", "unknown")
-            if counts.get(archetype, 0) < max_per_archetype:
-                selected.append(persona)
-                taken.add(id(persona))
-                counts[archetype] = counts.get(archetype, 0) + 1
-    # Relax the cap only if the library cannot fill the roster otherwise.
-    for tier in tiers:
-        for persona in tier:
-            if len(selected) >= count:
-                return selected
-            if id(persona) not in taken:
-                selected.append(persona)
-                taken.add(id(persona))
+    names = _NameGuard()
+
+    def take(persona: Mapping[str, Any]) -> None:
+        selected.append(persona)
+        taken.add(id(persona))
+        names.add(persona)
+        archetype = persona.get("archetype", "unknown")
+        counts[archetype] = counts.get(archetype, 0) + 1
+
+    # Passes run strictest first and relax only when the library cannot fill
+    # the roster otherwise: unique names and the archetype cap; then unique
+    # names alone (names matter more on screen than archetype balance); then
+    # anything. Tiers are visited best-fit first in every pass.
+    passes = [(True, True), (True, False), (False, False)] if unique_names else [
+        (False, True), (False, False)
+    ]
+    for need_unique, need_cap in passes:
+        for tier in tiers:
+            for persona in tier:
+                if len(selected) >= count:
+                    return selected
+                if id(persona) in taken:
+                    continue
+                if need_unique and names.clashes(persona):
+                    continue
+                if need_cap and counts.get(persona.get("archetype", "unknown"), 0) >= max_per_archetype:
+                    continue
+                take(persona)
     return selected
 
 
@@ -150,6 +208,15 @@ def select_cast(
         # Edition outranks origin: a celebrity season wants public figures first.
         tiers[(0 if edition else 2) + (0 if origin else 1)].append(persona)
     selected = _diverse_take(tiers, count, max_per_archetype)
+    clashes = _name_clash_count(selected)
+    if clashes:
+        logger.warning(
+            "casting: %s cast repeats %d first name(s)/surname(s); the library "
+            "cannot fill %d places with unique names",
+            active.ruleset_id,
+            clashes,
+            count,
+        )
     rng.shuffle(selected)
     full = sum(1 for p in selected if all(persona_fit(p, casting)))
     report = CastingReport(
@@ -173,6 +240,16 @@ def select_cast(
             origin_fit,
         )
     return selected, report
+
+
+def _name_clash_count(selected: Sequence[Mapping[str, Any]]) -> int:
+    guard = _NameGuard()
+    clashes = 0
+    for persona in selected:
+        if guard.clashes(persona):
+            clashes += 1
+        guard.add(persona)
+    return clashes
 
 
 def cast_for_game(

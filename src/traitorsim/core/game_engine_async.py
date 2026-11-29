@@ -42,6 +42,14 @@ from ..core.game_state import (
 )
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
+from ..mcp.game_tools import PUBLIC_INTERNALS_REJECTED
+from ..core.deliberation import (
+    find_tool_internals,
+    phrases_to_avoid,
+    public_record_summary,
+    sanitise_public_text,
+    speaking_order,
+)
 from ..core.rulesets import ActiveRuleset, RulesetError, resolve_ruleset
 from ..world.bible import gm_world_kwargs, load_overlay
 from ..world.casting import cast_for_game
@@ -287,6 +295,7 @@ class GameEngineAsync:
         self.game_state.publicly_revealed_role_ids = set()
         self.game_state.prize_adjustment_history = []
         self.game_state.pardon_record = None
+        self.game_state.public_day_record = []
         self.game_state.unmet_recruit_ids = []
         self.game_state.secret_traitor_id = None
         self.game_state.secret_traitor_active = False
@@ -355,6 +364,14 @@ class GameEngineAsync:
         )
         for idx in traitor_indices:
             self.game_state.players[idx].role = Role.TRAITOR
+
+        # Deliberation seed: configured, or drawn without touching the global
+        # RNG stream, and recorded so the game's speaking order is replayable.
+        self.game_state.game_seed = (
+            self.config.game_seed
+            if getattr(self.config, "game_seed", None) is not None
+            else random.SystemRandom().getrandbits(32)
+        )
 
         # Initialize trust matrix
         from ..core.game_state import TrustMatrix
@@ -780,6 +797,7 @@ class GameEngineAsync:
             self.logger.info(narrative)
 
             self.game_state.publicly_revealed_role_ids.add(victim.id)
+            self._record_public_day_fact("murder_revealed", victim)
             if not self._publish_murder_reveal_once(victim):
                 return
 
@@ -791,6 +809,8 @@ class GameEngineAsync:
         else:
             # A compatibility name without ID authority is never resolved by name.
             self.game_state.clear_pending_murder_reveal()
+            if self.game_state.day > 1:
+                self._record_public_day_fact("no_murder", None)
             self.logger.info("No murder last night.")
 
     def _publish_murder_reveal_once(self, victim: Player) -> bool:
@@ -1360,11 +1380,15 @@ class GameEngineAsync:
         self.logger.info("\n--- Round Table Phase ---")
 
         transcript = await self._run_public_deliberation_async()
+        record_text = getattr(
+            self, "_public_record_text", None
+        ) or public_record_summary(self.game_state)
         for agent in self.player_agents.values():
             if agent.player.alive:
                 agent.tool_context["public_roundtable_transcript"] = [
                     dict(statement) for statement in transcript
                 ]
+                agent.tool_context["public_record_summary"] = record_text
 
         # Private ballots begin only after both public passes are complete.
         initial_votes = await self._collect_votes_parallel_async(round_type="ordinary")
@@ -1427,6 +1451,11 @@ class GameEngineAsync:
         if should_reveal_role:
             self.game_state.publicly_revealed_role_ids.add(banished_player.id)
             self._apply_traitor_banish_bonus(banished_player)
+        self._record_public_day_fact(
+            "banishment",
+            banished_player,
+            revealed_role=banished_player.role.value if should_reveal_role else None,
+        )
 
         # GM announces banishment
         final_vote_counts = Counter(final_votes.values())
@@ -1585,6 +1614,7 @@ class GameEngineAsync:
         agent = self.player_agents.get(holder.id)
         decision: Any = None
         decide = getattr(agent, "decide_pardon_async", None)
+        reasoning: Any = None
         if decide is not None:
             agent.tool_context["active_pardon_offer"] = dict(offer)
             try:
@@ -1595,16 +1625,30 @@ class GameEngineAsync:
                 decision = None
             finally:
                 agent.tool_context.pop("active_pardon_offer", None)
+            reasoning = getattr(agent, "last_pardon_reasoning", None)
+            if not isinstance(reasoning, str):
+                submitted = agent.tool_context.get("pardon_decision_result")
+                reasoning = (
+                    submitted.get("reasoning") if isinstance(submitted, dict) else None
+                )
         if isinstance(decision, bool):
             record["decision_status"] = "submitted"
+            # Host-only audit of why the holder chose as they did.
+            record["holder_reasoning"] = (
+                reasoning.strip()[:500]
+                if isinstance(reasoning, str) and reasoning.strip()
+                else None
+            )
         else:
             decision = False
             record["decision_status"] = "technical_fallback_banishment_stands"
+            record["holder_reasoning"] = None
         if not decision:
             record["status"] = "declined"
             return False
         record["status"] = "used"
         record["pardoned_player_id"] = banished_player.id
+        self._record_public_day_fact("pardon", banished_player)
         # Public fact: the vote's result was undone. No role is published.
         state.add_event(
             "BANISHMENT_PARDONED",
@@ -1617,12 +1661,52 @@ class GameEngineAsync:
         self.logger.info(f"{banished_player.name} was pardoned.")
         return True
 
+    def _record_public_day_fact(
+        self, kind: str, player: Optional[Player], *, revealed_role: Optional[str] = None
+    ) -> None:
+        """Append one public fact to the role-safe day record (never a hidden role)."""
+        entry: Dict[str, Any] = {"day": self.game_state.day, "kind": kind}
+        if player is not None:
+            entry["player_id"] = player.id
+            entry["player_name"] = player.name
+        if revealed_role is not None:
+            entry["revealed_role"] = revealed_role
+        record = getattr(self.game_state, "public_day_record", None)
+        if record is None:
+            self.game_state.public_day_record = record = []
+        if entry not in record:
+            record.append(entry)
+
+    def _deliberation_seed(self) -> int:
+        """The game's deliberation seed; derived from the roster if never set."""
+        seed = getattr(self.game_state, "game_seed", None)
+        if seed is None:
+            seed = getattr(getattr(self, "config", None), "game_seed", None)
+        if seed is None:
+            roster = "|".join(
+                sorted(f"{p.id}:{p.name}" for p in self.game_state.players)
+            )
+            seed = int.from_bytes(
+                hashlib.sha256(roster.encode("utf-8")).digest()[:4], "big"
+            )
+        self.game_state.game_seed = seed
+        return seed
+
+    def _speaking_order(self, players: List[Player]) -> List[Player]:
+        """Seeded per-day order: deterministic for a seed, never ID order by rule."""
+        by_id = {player.id: player for player in players}
+        return [
+            by_id[pid]
+            for pid in speaking_order(
+                by_id, self._deliberation_seed(), self.game_state.day
+            )
+        ]
+
     async def _run_public_deliberation_async(self) -> List[Dict[str, Any]]:
-        """Run stable accusation and defence passes and retain their public record."""
-        alive_players = sorted(
-            self.game_state.alive_players, key=lambda player: player.id
-        )
+        """Run accusation and defence passes in a seeded per-day speaking order."""
+        alive_players = self._speaking_order(list(self.game_state.alive_players))
         transcript: List[Dict[str, Any]] = []
+        self._public_record_text = public_record_summary(self.game_state)
 
         for speaker in alive_players:
             statement = await self._request_public_statement(
@@ -1631,15 +1715,14 @@ class GameEngineAsync:
             if statement is not None:
                 transcript.append(statement)
 
-        accused_ids = sorted(
-            {
-                statement["subject_id"]
-                for statement in transcript
-                if statement["stage"] == "accusation"
-                and self.game_state.get_player(statement["subject_id"])
-                and self.game_state.get_player(statement["subject_id"]).alive
-            }
-        )
+        accused = {
+            statement["subject_id"]
+            for statement in transcript
+            if statement["stage"] == "accusation"
+            and self.game_state.get_player(statement["subject_id"])
+            and self.game_state.get_player(statement["subject_id"]).alive
+        }
+        accused_ids = [p.id for p in alive_players if p.id in accused]
         for accused_id in accused_ids:
             speaker = self.game_state.get_player(accused_id)
             accusation_ids = [
@@ -1672,24 +1755,16 @@ class GameEngineAsync:
         agent = self.player_agents.get(speaker.id)
         candidate: Any = None
         if agent is not None:
-            agent.tool_context["active_roundtable_stage"] = stage
-            agent.tool_context["public_roundtable_transcript"] = [
-                dict(statement) for statement in transcript
-            ]
-            agent.tool_context["required_response_statement_ids"] = list(accusation_ids)
-            try:
-                candidate = await agent.make_public_roundtable_statement_async(
-                    stage,
-                    [dict(statement) for statement in transcript],
-                    accusation_statement_ids=list(accusation_ids),
-                )
-            except Exception:
-                candidate = None
-            finally:
-                agent.tool_context.pop("active_roundtable_stage", None)
-                agent.tool_context.pop("public_roundtable_transcript", None)
-                agent.tool_context.pop("required_response_statement_ids", None)
-                agent.tool_context.pop("roundtable_statement_result", None)
+            candidate = await self._ask_public_statement(
+                agent, stage, transcript, accusation_ids
+            )
+            # The public tool rejects tool internals once (the model's retry);
+            # anything that still gets through is stripped here.
+            if self._valid_public_statement_candidate(
+                speaker, stage, candidate, accusation_ids
+            ) and self._public_text_issues(candidate.get("text")):
+                candidate = dict(candidate)
+                candidate["text"] = self._sanitise_public(candidate["text"])
 
         if not self._valid_public_statement_candidate(
             speaker, stage, candidate, accusation_ids
@@ -1736,6 +1811,55 @@ class GameEngineAsync:
         )
         self.logger.info(f"  {speaker.name} about {subject.name}: {statement['text']}")
         return statement
+
+    async def _ask_public_statement(
+        self,
+        agent: Any,
+        stage: str,
+        transcript: List[Dict[str, Any]],
+        accusation_ids: List[str],
+    ) -> Any:
+        """One agent request with role-safe public context; never raises."""
+        context = agent.tool_context
+        context.pop(PUBLIC_INTERNALS_REJECTED, None)
+        context["active_roundtable_stage"] = stage
+        context["public_roundtable_transcript"] = [
+            dict(statement) for statement in transcript
+        ]
+        context["required_response_statement_ids"] = list(accusation_ids)
+        context["public_record_summary"] = getattr(
+            self, "_public_record_text", None
+        ) or public_record_summary(self.game_state)
+        context["phrases_to_avoid"] = phrases_to_avoid(
+            statement["text"] for statement in transcript
+        )
+        try:
+            return await agent.make_public_roundtable_statement_async(
+                stage,
+                [dict(statement) for statement in transcript],
+                accusation_statement_ids=list(accusation_ids),
+            )
+        except Exception:
+            return None
+        finally:
+            for key in (
+                "active_roundtable_stage",
+                "public_roundtable_transcript",
+                "required_response_statement_ids",
+                "roundtable_statement_result",
+                "public_record_summary",
+                "phrases_to_avoid",
+                PUBLIC_INTERNALS_REJECTED,
+            ):
+                context.pop(key, None)
+
+    @staticmethod
+    def _public_text_issues(text: Any) -> List[str]:
+        return find_tool_internals(text)
+
+    @staticmethod
+    def _sanitise_public(text: str) -> str:
+        return sanitise_public_text(text)
 
     def _valid_public_statement_candidate(
         self,
@@ -1811,6 +1935,9 @@ class GameEngineAsync:
             agent.tool_context.pop("public_roundtable_transcript", None)
             agent.tool_context.pop("required_response_statement_ids", None)
             agent.tool_context.pop("roundtable_statement_result", None)
+            agent.tool_context.pop("public_record_summary", None)
+            agent.tool_context.pop("phrases_to_avoid", None)
+            agent.tool_context.pop(PUBLIC_INTERNALS_REJECTED, None)
             agent.tool_context.pop("active_ballot_round", None)
             agent.tool_context.pop("public_ballot_rounds", None)
             agent.tool_context.pop("vote_result", None)
@@ -1819,6 +1946,7 @@ class GameEngineAsync:
                 delattr(agent, "_last_vote_advisory")
         self._pending_ballot_rounds.clear()
         self._latest_vote_explanations.clear()
+        self._public_record_text = None
 
     def schedule_recruitment_directive(
         self,
@@ -3540,6 +3668,7 @@ class GameEngineAsync:
                     raise ValueError("missing or mismatched ballot agent")
                 agent.tool_context.pop("vote_result", None)
                 agent.tool_context.pop("ballot_action_invalid", None)
+                agent.tool_context.pop(PUBLIC_INTERNALS_REJECTED, None)
                 agent.tool_context["active_ballot_round"] = ballot_context
                 target = await agent.cast_vote_async()
                 vote_result = getattr(agent, "_last_vote_advisory", None)
@@ -3557,7 +3686,12 @@ class GameEngineAsync:
                         and reasoning.strip()
                         and len(reasoning.strip()) <= 500
                     ):
-                        return player_id, target, reasoning.strip()[:500]
+                        reasoning = reasoning.strip()
+                        if self._public_text_issues(reasoning):
+                            reasoning = self._sanitise_public(reasoning) or (
+                                fallback_explanation
+                            )
+                        return player_id, target, reasoning[:500]
                     self.logger.info(
                         f"{player_id} did not supply a valid public explanation; "
                         "using a deterministic fallback ballot."
@@ -3577,6 +3711,7 @@ class GameEngineAsync:
                     agent.tool_context.pop("vote_result", None)
                     agent.tool_context.pop("active_ballot_round", None)
                     agent.tool_context.pop("ballot_action_invalid", None)
+                    agent.tool_context.pop(PUBLIC_INTERNALS_REJECTED, None)
                     if hasattr(agent, "_last_vote_advisory"):
                         delattr(agent, "_last_vote_advisory")
             if not per_voter_targets:

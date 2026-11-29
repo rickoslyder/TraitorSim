@@ -1,0 +1,233 @@
+"""Engine-owned structure for public Round Table deliberation.
+
+Everything here is deterministic and reads only public facts:
+
+* ``speaking_order``: a per-day seeded shuffle of the living speakers, so the
+  opener is not always the lowest player ID (the seven-game review found
+  ID-ordered openers were banished far more often than chance).
+* ``public_record_summary``: a compact, role-safe record of earlier days
+  (murders discovered at breakfast, banishments with any publicly revealed
+  role, pardons, and who voted for whom). It is built only from
+  ``GameState.public_day_record`` and published ballot rounds, never from
+  roles, private knowledge, directives or murder decisions.
+* ``overused_phrases``: openers and 4-grams already repeated today, so a
+  speaker can be asked not to reuse them.
+* ``find_tool_internals`` / ``sanitise_public_text``: public words must not
+  quote tool internals (suspicion scores, statement IDs). The
+  engine asks once more with feedback, then strips what remains.
+"""
+
+from __future__ import annotations
+
+import random
+import re
+from collections import Counter
+from typing import Any, Dict, Iterable, List, Mapping, Sequence
+
+# Speech tics that recurred in every reviewed game (docs/playtests/
+# 2026-11-haiku55-review.md). Always offered as phrases to avoid.
+KNOWN_OVERUSED_PHRASES = (
+    "Fair challenge",
+    "I'll own it",
+    "and you still haven't",
+)
+
+# Votes shown per earlier day are capped so the summary stays compact late in
+# a season; murders, banishments and pardons are always listed in full.
+SUMMARY_VOTE_DAYS = 4
+
+
+def speaking_order(player_ids: Iterable[str], seed: int, day: int) -> List[str]:
+    """Deterministic per-day speaking order for ``player_ids``.
+
+    The input is sorted first, so the result depends only on the set of IDs,
+    the game seed and the day.
+    """
+    ordered = sorted(player_ids)
+    random.Random(f"traitorsim-speaking-order:{seed}:{day}").shuffle(ordered)
+    return ordered
+
+
+def _ballot_lines(rounds: Sequence[Mapping[str, Any]], names: Mapping[str, str]) -> List[str]:
+    lines = []
+    for record in rounds:
+        by_target: Dict[str, List[str]] = {}
+        for ballot in record.get("ballots", []):
+            voter = names.get(ballot.get("voter_id"), ballot.get("voter_id"))
+            target = names.get(ballot.get("target_id"), ballot.get("target_id"))
+            by_target.setdefault(str(target), []).append(str(voter))
+        if not by_target:
+            continue
+        parts = [
+            f"{target} <- {', '.join(sorted(voters))} ({len(voters)})"
+            for target, voters in sorted(
+                by_target.items(), key=lambda item: (-len(item[1]), item[0])
+            )
+        ]
+        label = "Runoff votes" if record.get("round_type") == "runoff" else "Votes"
+        lines.append(f"  {label}: " + "; ".join(parts))
+    return lines
+
+
+def public_record_summary(game_state: Any) -> str:
+    """Role-safe summary of everything already public before this speech.
+
+    Sources: ``public_day_record`` (breakfast murder reveals, Round Table
+    results with the role only when it was publicly revealed, pardons) and
+    the published ordinary/runoff ballot rounds of earlier days. Today's
+    breakfast reveal is included; today's ballots have not happened yet.
+    """
+    today = game_state.day
+    names = {player.id: player.name for player in getattr(game_state, "players", [])}
+    events = [
+        entry
+        for entry in getattr(game_state, "public_day_record", [])
+        if isinstance(entry.get("day"), int) and entry["day"] <= today
+    ]
+    rounds = [
+        record
+        for record in getattr(game_state, "ballot_round_history", [])
+        if isinstance(record.get("day"), int)
+        and record["day"] < today
+        and record.get("round_type") in ("ordinary", "runoff")
+    ]
+    days = sorted({e["day"] for e in events} | {r["day"] for r in rounds})
+    if not days:
+        return "Nothing has happened at a Round Table or breakfast yet."
+    vote_days = set(days[-SUMMARY_VOTE_DAYS:])
+    lines: List[str] = []
+    for day in days:
+        for entry in (e for e in events if e["day"] == day):
+            kind = entry.get("kind")
+            name = entry.get("player_name", "")
+            if kind == "murder_revealed":
+                lines.append(f"Day {day} breakfast: {name} had been murdered.")
+            elif kind == "no_murder":
+                lines.append(f"Day {day} breakfast: nobody was murdered overnight.")
+            elif kind == "pardon":
+                lines.append(
+                    f"Day {day} Round Table: the vote fell on {name}, who was pardoned "
+                    "and stayed (no role revealed)."
+                )
+            elif kind == "banishment":
+                role = entry.get("revealed_role")
+                outcome = (
+                    f"revealed as {str(role).upper()}" if role else "role not revealed"
+                )
+                lines.append(f"Day {day} Round Table: {name} was banished, {outcome}.")
+        if day in vote_days:
+            lines.extend(
+                _ballot_lines([r for r in rounds if r["day"] == day], names)
+            )
+    return "\n".join(lines)
+
+
+_WORD = re.compile(r"[a-z']+")
+
+
+def _words(text: str) -> List[str]:
+    return _WORD.findall(text.lower().replace("’", "'"))
+
+
+def overused_phrases(texts: Iterable[str], *, limit: int = 6) -> List[str]:
+    """Openers (first two words) and 4-grams used in two or more of ``texts``."""
+    openers: Counter = Counter()
+    grams: Counter = Counter()
+    for text in texts:
+        words = _words(text or "")
+        if len(words) >= 2:
+            openers[" ".join(words[:2])] += 1
+        grams.update({" ".join(words[i : i + 4]) for i in range(len(words) - 3)})
+    repeated = [(n, p) for p, n in openers.items() if n >= 2]
+    repeated += [(n, p) for p, n in grams.items() if n >= 2]
+    repeated.sort(key=lambda item: (-item[0], -len(item[1]), item[1]))
+    seen: List[str] = []
+    for _count, phrase in repeated:
+        if not any(phrase in kept or kept in phrase for kept in seen):
+            seen.append(phrase)
+        if len(seen) >= limit:
+            break
+    return seen
+
+
+def phrases_to_avoid(texts: Iterable[str]) -> List[str]:
+    """Today's repeats first, then the known house tics, without duplicates."""
+    phrases = overused_phrases(texts)
+    lowered = [p.lower() for p in phrases]
+    for tic in KNOWN_OVERUSED_PHRASES:
+        if tic.lower() not in lowered:
+            phrases.append(tic)
+    return phrases
+
+
+# --- tool internals in public words --------------------------------------
+
+_STATEMENT_ID = re.compile(
+    r"\b(?:roundtable-day-\d+-)?statement[-_ ](?:id[-_ ]?)?#?\d+\b", re.IGNORECASE
+)
+_LINE_REF = re.compile(
+    r"\b(line|statement|comment|point|remark|message|accusation|defen[cs]e)\s+"
+    r"(?:at|number|no\.?|#)\s*#?\d+\b",
+    re.IGNORECASE,
+)
+# Zero-padded sequence numbers as the tools print them ("your line at 003").
+_PADDED_REF = re.compile(r"(?:\bat\s+)?\b0\d{2}\b")
+# A bare score such as 0.55, .7 or 1.0 (not money such as £2.50 or 10.5).
+_DECIMAL_SCORE = re.compile(
+    r"(?:\s*\b(?:at|of|to|around|about|is)\s+|\s*[=:]\s*)?\(?"
+    r"(?<![\w£$€.,])(?:0?\.\d{1,3}|1\.0{1,3})(?![\d.%])\)?"
+)
+_SCORE_WORDS = re.compile(
+    r"\b(suspicion|trust)\s+(?:score|level|rating|value)s?\b", re.IGNORECASE
+)
+_SCORE_PERCENT = re.compile(
+    r"\b(suspicion|trust|suspect)\b[^.!?]{0,40}?\b\d{1,3}\s?%", re.IGNORECASE
+)
+
+
+def find_tool_internals(text: str) -> List[str]:
+    """Labels for tool internals quoted in public ``text``.
+
+    Only tool internals are policed. What a player chooses to say about their
+    own motives (even something self-incriminating) is play, not a leak, and
+    is left alone; Traitors are warned off it in private guidance instead.
+    """
+    if not isinstance(text, str):
+        return []
+    issues = []
+    if _STATEMENT_ID.search(text) or _LINE_REF.search(text) or _PADDED_REF.search(text):
+        issues.append("statement_id")
+    if (
+        _DECIMAL_SCORE.search(text)
+        or _SCORE_WORDS.search(text)
+        or _SCORE_PERCENT.search(text)
+    ):
+        issues.append("suspicion_score")
+    return issues
+
+
+def sanitise_public_text(text: str) -> str:
+    """Strip tool internals from public words; keep everything else.
+
+    Statement references become "earlier"; numeric scores are removed.
+    """
+    if not isinstance(text, str):
+        return text
+    out = _STATEMENT_ID.sub("an earlier statement", text)
+    out = _LINE_REF.sub(lambda m: f"earlier {m.group(1)}", out)
+    out = _PADDED_REF.sub("", out)
+    out = _SCORE_PERCENT.sub(lambda m: m.group(1), out)
+    out = _SCORE_WORDS.sub(lambda m: m.group(1), out)
+    out = _DECIMAL_SCORE.sub("", out)
+    out = re.sub(r"\(\s*\)", "", out)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    out = re.sub(r"\s+([,.;:!?])", r"\1", out)
+    return out.strip()
+
+
+PUBLIC_SPEECH_RULES = (
+    "Speak as a person at the table. Never quote numbers from your tools "
+    "(suspicion scores such as 0.55), statement IDs or sequence numbers "
+    "(such as 003). Refer to people by name and to earlier remarks by who "
+    "said them and what they said."
+)

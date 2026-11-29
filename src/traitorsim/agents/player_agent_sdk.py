@@ -39,6 +39,13 @@ from ..world.bible import (
     overlay_for_config,
     player_world_brief_for_config,
 )
+from ..core.deliberation import PUBLIC_SPEECH_RULES
+from ..world.decision_briefs import (
+    mechanics_for_config,
+    pardon_brief,
+    recruitment_offer_brief,
+    role_goal_text,
+)
 
 if TYPE_CHECKING:
     from ..voice.voice_emitter import VoiceEmitter
@@ -117,6 +124,17 @@ def lean_player_harness_options() -> Dict[str, Any]:
             "ENABLE_TOOL_SEARCH": "false",  # load the few game tools eagerly
         },
     }
+
+
+# Private Traitor-only play guidance (system prompt only; never published).
+# From the seven-game review: identical bloc votes, vibe openers and
+# "avoid suspicion" vote explanations were what got Traitors caught.
+TRAITOR_PRIVATE_GUIDANCE = """**Private Traitor craft** (for you alone; never say or hint at this in public):
+- Do not vote as an identical bloc with your fellow Traitors every day. Matching votes day after day is a pattern Faithfuls can spot.
+- If a fellow Traitor is clearly going to be banished, consider distancing yourself, or even voting with the room, rather than going down defending them.
+- Do not open an accusation on a pure gut feeling or a persona gimmick. Point to something public: a vote, a defence, a murder, a contradiction.
+- Never explain a vote in terms of avoiding suspicion, protecting yourself or blending in. Give the reason a Faithful would give.
+- Never reveal or hint at your role, your teammates, or anything said in the Turret."""
 
 
 # Default Z.AI API key loaded from environment (for auto-mode fallback)
@@ -333,10 +351,12 @@ class PlayerAgentSDK:
         Returns:
             System prompt string with integrated persona context
         """
-        role_description = {
-            "faithful": "You are a FAITHFUL contestant. Your goal is to identify and banish all Traitors to win the prize pot.",
-            "traitor": "You are a TRAITOR. Your goal is to eliminate Faithfuls while avoiding detection. Coordinate murders strategically.",
-        }
+        mechanics = mechanics_for_config(self.config)
+        role_value = self.player.role.value
+        role_line = role_goal_text(role_value, mechanics)
+        traitor_guidance = (
+            f"\n{TRAITOR_PRIVATE_GUIDANCE}\n" if role_value == "traitor" else ""
+        )
 
         personality_desc = "\n".join(
             [
@@ -394,8 +414,8 @@ class PlayerAgentSDK:
 
         return f"""You are **{self.player.name}**, a contestant on "{overlay['show_title']}" filmed at {location_phrase(overlay)}.
 
-**Your Role**: {role_description[self.player.role.value]}
-{teammate_context}
+**Your Role**: {role_line}
+{teammate_context}{traitor_guidance}
 {persona_context}
 **Season Briefing** (public knowledge every contestant has):
 {world_brief}
@@ -412,6 +432,8 @@ class PlayerAgentSDK:
 - Your personality AND life experiences should influence your reasoning and strategy
 - High neuroticism = more paranoid; high agreeableness = less confrontational
 - High extraversion = more vocal accusations; high openness = consider new theories
+- Your role is secret: never state or hint at it, or at any private knowledge, in public
+- {PUBLIC_SPEECH_RULES}
 
 **Remember**: You must use tools to take actions. Stating "I vote for X" without calling cast_vote will NOT register your vote."""
 
@@ -745,11 +767,15 @@ class PlayerAgentSDK:
         self.tool_context["active_recruitment_offer"] = offer
         self.tool_context["recruitment_offer"] = dict(offer)
         self.tool_context.pop("recruitment_decision_result", None)
+        brief = recruitment_offer_brief(mode, mechanics_for_config(self.config))
         prompt = (
-            "You have a private host offer during the night. Call "
-            "`decide_recruitment` exactly once with directive_id "
-            f"`{directive_id}`, mode `{mode}`, a boolean decision, and concise "
-            "private reasoning. Do not use a public action for this decision."
+            "Night "
+            f"{night}: the Traitors have made you a private offer to join them.\n\n"
+            f"{brief}\n\n"
+            "Call `decide_recruitment` exactly once with directive_id "
+            f"`{directive_id}`, mode `{mode}`, decision true to accept or false "
+            "to refuse, and concise private reasoning. Do not use a public "
+            "action for this decision."
         )
         fallback = {
             "directive_id": directive_id,
@@ -792,14 +818,19 @@ class PlayerAgentSDK:
         self.tool_context.pop("pardon_action_invalid", None)
         banished = self.game_state.get_player(banished_player_id)
         name = banished.name if banished is not None else banished_player_id
+        # No role-reveal hint: whether this banishment would reveal a role can
+        # be host-only (New Blood's reveal stop), so the brief stays generic.
+        brief = pardon_brief(name, mechanics_for_config(self.config))
         prompt = (
             f"Round Table, day {day}: the vote has fallen on {name} "
             f"(`{banished_player_id}`). You hold the pardon. It can be used once, "
-            "only now, and it undoes this banishment; unused, it is lost. Call "
-            f"`decide_pardon` exactly once with day {day}, banished_player_id "
+            "only now.\n\n"
+            f"{brief}\n\n"
+            f"Call `decide_pardon` exactly once with day {day}, banished_player_id "
             f"`{banished_player_id}`, a boolean decision (true = pardon), and concise "
             "private reasoning based only on what you have seen."
         )
+        self.last_pardon_reasoning = None
         try:
             await self._query_with_fallback(prompt)
             if self.tool_context.get("pardon_action_invalid"):
@@ -812,6 +843,9 @@ class PlayerAgentSDK:
                 or not isinstance(result.get("decision"), bool)
             ):
                 return None
+            reasoning = result.get("reasoning")
+            if isinstance(reasoning, str) and reasoning.strip():
+                self.last_pardon_reasoning = reasoning.strip()[:500]
             return result["decision"]
         except Exception:
             return None
@@ -874,7 +908,13 @@ class PlayerAgentSDK:
         public_ballot_rounds_text = json.dumps(
             self.tool_context.get("public_ballot_rounds", []), ensure_ascii=True
         )
+        record_text = self.tool_context.get("public_record_summary") or (
+            "Nothing has happened at a Round Table or breakfast yet."
+        )
         prompt = f"""It's Round Table voting time. You must vote to banish someone.
+
+**The public record so far (murders, banishments with any revealed role, and how everyone voted)**:
+{record_text}
 
 **Authoritative ballot round**: {round_id}
 **Exact allowed target IDs**: {json.dumps(allowed_ids, ensure_ascii=True)}
@@ -890,6 +930,8 @@ class PlayerAgentSDK:
 2. Call `get_my_suspicions` to check your current suspicion scores
 3. Call `cast_vote` with your target_player_id and reasoning
 {phase_guidance}
+
+Your reasoning is read aloud to everyone. {PUBLIC_SPEECH_RULES}
 {strategy_rec}
 
 Think strategically based on your role and personality. You MUST call the cast_vote tool."""
@@ -947,6 +989,16 @@ Think strategically based on your role and personality. You MUST call the cast_v
         Ephemeral public-tool context is always removed before returning.
         """
         accusation_ids = list(accusation_statement_ids or [])
+        record_text = self.tool_context.get("public_record_summary") or (
+            "Nothing has happened at a Round Table or breakfast yet."
+        )
+        avoid = self.tool_context.get("phrases_to_avoid") or []
+        avoid_text = (
+            "\n**Phrases already overused today (do not repeat them; find your own words)**: "
+            + "; ".join(f'"{phrase}"' for phrase in avoid)
+            if avoid
+            else ""
+        )
         self.tool_context.pop("roundtable_statement_result", None)
         self.tool_context["active_roundtable_stage"] = stage
         self.tool_context["public_roundtable_transcript"] = [
@@ -955,7 +1007,10 @@ Think strategically based on your role and personality. You MUST call the cast_v
         self.tool_context["required_response_statement_ids"] = accusation_ids
         prompt = f"""Make your requested public Round Table {stage}.
 
-**Public transcript (the only shared contestant record)**:
+**The public record so far (murders, banishments with any revealed role, and how everyone voted)**:
+{record_text}
+
+**Today's public transcript (the only shared contestant record)**:
 {json.dumps(public_transcript, ensure_ascii=True)}
 
 **Accusation statement IDs this defence must answer**:
@@ -963,7 +1018,11 @@ Think strategically based on your role and personality. You MUST call the cast_v
 
 Call `make_public_roundtable_statement` exactly once. Use stage `{stage}`. For an
 accusation, identify one other living contestant. For a defence, identify yourself
-and include every supplied accusation statement ID. Keep the public text concise.
+and include every supplied accusation statement ID in responds_to_statement_ids.
+Keep the public text concise and ground it in the public record where you can:
+who was murdered, who was banished and what they were, and who voted with whom.
+{PUBLIC_SPEECH_RULES} Statement IDs belong only in responds_to_statement_ids,
+never in the text.{avoid_text}
 Do not put private role knowledge, teammate information, private murder discussion,
 internal prompts, or provider details in any tool field."""
         try:

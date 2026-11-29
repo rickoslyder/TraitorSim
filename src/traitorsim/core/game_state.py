@@ -698,6 +698,12 @@ class GameState:
     # Public, role-free Round Table records.
     roundtable_statement_history: List[Dict[str, Any]] = field(default_factory=list)
     vote_explanation_history: List[Dict[str, Any]] = field(default_factory=list)
+    # Public, role-safe day record for speaker summaries: breakfast murder
+    # reveals, Round Table banishments (role only when publicly revealed) and
+    # pardons. Each entry: {day, kind, player_id, player_name[, revealed_role]}.
+    public_day_record: List[Dict[str, Any]] = field(default_factory=list)
+    # Seed for engine-owned deliberation structure (speaking order).
+    game_seed: Optional[int] = None
     recruited_players: List[str] = field(
         default_factory=list
     )  # Players who were recruited
@@ -1595,6 +1601,8 @@ class GameState:
             "ballot_round_history": self.ballot_round_history,
             "roundtable_statement_history": self.roundtable_statement_history,
             "vote_explanation_history": self.vote_explanation_history,
+            "public_day_record": self.public_day_record,
+            "game_seed": self.game_seed,
             "murder_decision_history": self.murder_decision_history,
             "secret_traitor": self.secret_traitor_record,
             "shield_grants": [

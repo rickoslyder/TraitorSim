@@ -79,6 +79,10 @@ def make_engine(state, agents):
         )
     )
     engine.game_state = state
+    # Seed 4 happens to give day 3 the speaking order p01, p02, p03, so these
+    # transcript-shape tests keep readable expectations. The seeded order
+    # itself is covered in tests/test_f1_play_quality.py.
+    state.game_seed = 4
     engine.player_agents = {agent.player.id: agent for agent in agents}
     return engine
 

@@ -474,6 +474,23 @@ def generate_mechanics_facts(
     return facts, untemplated
 
 
+def param_texts(mechanics: Mapping[str, Any], path: str) -> List[str]:
+    """Rendered sentences for one executed parameter, at any visibility.
+
+    For decision prompts that explain a mechanic to the one player it applies
+    to (e.g. a recruitment target or the pardon holder).
+    """
+    facts, _ = generate_mechanics_facts(mechanics)
+    return [fact.text for fact in facts if fact.path == path]
+
+
+def recruitment_mode_text(mode: str) -> Optional[str]:
+    """The shipped sentence for one ``recruitment.modes`` vocabulary entry."""
+    entry = _LIST["recruitment.modes"].get(mode)
+    entries = _entries(entry)
+    return entries[0][1] if entries else None
+
+
 def _render_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"

@@ -219,6 +219,10 @@ class GameConfig:
     # SAFETY LIMITS
     # ===========================================
     max_days: int = 20  # Typical season is 10-12 days
+    # Seed for engine-owned deliberation structure (per-day speaking order).
+    # None: drawn once from the process RNG at engine start and kept on
+    # GameState.game_seed, so a game is reproducible from its recorded seed.
+    game_seed: Optional[int] = None
 
     # Legacy and synthetic direct constructors intentionally leave this unset;
     # the engine then runs the default ``uk_s3`` ruleset.

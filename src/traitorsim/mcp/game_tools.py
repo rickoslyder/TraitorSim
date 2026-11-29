@@ -5,8 +5,9 @@ replacing fragile regex-based extraction with reliable tool calls.
 """
 
 import json
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 
+from ..core.deliberation import find_tool_internals
 from ..core.enums import GamePhase
 from ..core.game_state import (
     FinaleActionAuthority,
@@ -431,6 +432,35 @@ def decide_pardon(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, An
     return {"content": [{"type": "text", "text": "Private pardon decision recorded."}]}
 
 
+# Context flag: the caller's public text was already rejected once for
+# quoting tool internals. The engine clears it with each request.
+PUBLIC_INTERNALS_REJECTED = "public_internals_rejected"
+
+
+def _reject_tool_internals_once(
+    text: str, context: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
+    """Return one tool error for public text that quotes tool internals.
+
+    The first offending submission is refused with an explanation so the model
+    rewrites it; a second is accepted and the engine strips what remains.
+    """
+    issues = find_tool_internals(text)
+    if not issues or context.get(PUBLIC_INTERNALS_REJECTED):
+        return None
+    context[PUBLIC_INTERNALS_REJECTED] = True
+    labels = {
+        "statement_id": "statement IDs or sequence numbers (e.g. 003)",
+        "suspicion_score": "suspicion or trust scores (e.g. 0.55)",
+    }
+    return _tool_error(
+        "Public words must not quote tool internals: "
+        + ", ".join(labels.get(i, i) for i in issues)
+        + ". Call the tool again with the same choice, speaking as a person: "
+        "refer to earlier remarks by who said what."
+    )
+
+
 def make_public_roundtable_statement(
     args: Dict[str, Any], context: Dict[str, Any]
 ) -> Dict[str, Any]:
@@ -520,6 +550,10 @@ def make_public_roundtable_statement(
             return _tool_error(
                 "Defence must reference all active accusations against the speaker"
             )
+
+    rejected = _reject_tool_internals_once(text, context)
+    if rejected is not None:
+        return rejected
 
     context["roundtable_statement_result"] = {
         "subject_player_id": subject_id,
@@ -731,6 +765,10 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
             ],
             "isError": True,
         }
+
+    rejected = _reject_tool_internals_once(reasoning, context)
+    if rejected is not None:
+        return rejected
 
     # Store vote in context (will be collected by game engine)
     context["vote_result"] = {
