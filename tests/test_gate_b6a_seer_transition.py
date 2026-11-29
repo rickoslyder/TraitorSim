@@ -86,6 +86,9 @@ def make_engine(state, *, enable_seer=True):
             total_players=5,
             num_traitors=1,
             enable_seer=enable_seer,
+            # Gate B6a pins explicit-only Seer authority; the D1 Seer policy
+            # (tests/test_director_boundary_policies_d1.py) is switched off.
+            director_seer_policy=False,
             enable_event_log=False,
             voice_mode="disabled",
         )

@@ -25,6 +25,7 @@ EVENTS_FILENAME = "events.jsonl"
 SNAPSHOT_FILENAME = "world_snapshot.json"
 CANONICAL_FILENAME = "canonical_replay.v2.jsonl"
 HOST_SNAPSHOT_FILENAME = "host_world_snapshot.v2.json"
+HOST_AUDIT_FILENAME = "host_audit.json"  # see events/host_audit.py
 
 
 def default_sessions_dir() -> Path:
@@ -102,6 +103,7 @@ class EventBus:
         self.snapshot_path = self.session_dir / SNAPSHOT_FILENAME
         self.canonical_path = self.session_dir / CANONICAL_FILENAME
         self.host_snapshot_path = self.session_dir / HOST_SNAPSHOT_FILENAME
+        self.host_audit_path = self.session_dir / HOST_AUDIT_FILENAME
         self._records = load_canonical(self.canonical_path, self.session_id)
         if self.events_path.exists():
             try:
@@ -283,6 +285,13 @@ class EventBus:
     def write_host_snapshot(self, game_state: Any) -> None:
         snapshot = build_host_snapshot(game_state, self.session_id)
         _atomic_private_write(self.host_snapshot_path, canonical_json(snapshot) + b"\n")
+
+    def write_host_audit(self, game_state: Any, ruleset_identity: Any = None) -> None:
+        """Host-only director-boundary audit (0600); never a public artifact."""
+        from .host_audit import build_host_audit, encode_host_audit
+
+        audit = build_host_audit(game_state, self.session_id, ruleset_identity)
+        _atomic_private_write(self.host_audit_path, encode_host_audit(audit))
 
     @staticmethod
     def read_events(session_dir: Union[str, Path]) -> List[GameEvent]:

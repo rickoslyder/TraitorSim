@@ -499,6 +499,9 @@ _UK_S3_CLAIMS = (
     ("missions.shared_prize_building", True, _BBC_HOW, "official", None),
     ("missions.role_conditioned_sabotage", False, _BBC_HOW, "inferred", None),
     ("twists.enabled", [], _FANDOM_S3, "inferred", None),
+    # D1 detail claims (carry no value): host-only director boundary policies.
+    ("seer.source:director_policy", None, _WIKI_UK, "inferred", "D1 engine policy: unless --seer-mission-day is set, the host schedules the one Seer mission on the first mission day with at most finale.entry_count + 1 alive (the show's episode-11 mission, one round before the final Round Table; the roster trigger is inferred). Candidate: highest individual mission score, then player ID. If it cannot vest, the fire opens by roster. GameConfig.director_seer_policy=False disables it"),
+    ("early_traitor_depletion.sole_traitor:director_policy", None, _WIKI_UK, "fan-wiki", "D1 engine policy: after a revealed Traitor banishment that leaves exactly one Traitor (never in the finale), the host schedules the sole-Traitor ultimatum that night; the Traitor nominates the target. The general seduction stays explicit-only. GameConfig.director_sole_traitor_ultimatum_policy=False disables it"),
 )
 
 _UK_S3_OMITTED = (
@@ -512,6 +515,8 @@ _UK_S3_OMITTED = (
 def _claim(row: tuple) -> Dict[str, Any]:
     name, value, url, confidence, note = row
     claim: Dict[str, Any] = {"claim": name, "value": value, "source_url": url, "confidence": confidence}
+    if ":" in name:
+        claim.pop("value")  # detail claims carry no value
     if note:
         claim["note"] = note
     return claim

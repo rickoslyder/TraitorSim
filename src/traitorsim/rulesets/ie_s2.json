@@ -465,6 +465,12 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
       "confidence": "fan-wiki",
       "note": "missions bank stated euro amounts; some bank less than available"
+    },
+    {
+      "claim": "recruitment.modes:early_recruit_policy",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_Ireland_series_2",
+      "confidence": "inferred",
+      "note": "D1 engine policy: unless a night-one directive exists, the host schedules early_recruit_chooses_murder on night one (sourced: Edelle, night one) and the original Traitors nominate the target through the conclave tool (most nominations, then social influence, then player ID; how they chose is not stated). Once per game; GameConfig.director_early_recruit_policy=False disables it"
     }
   ],
   "omitted": [

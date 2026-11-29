@@ -61,6 +61,17 @@ class GameConfig:
     # docs/rulesets.md "Director recruitment policy"). False restores the
     # explicit-scheduling-only behaviour.
     director_recruitment_policy: bool = True
+    # D1 host-only director boundary policies (docs/rulesets.md "Director
+    # boundary policies (D1)"). Each fires at most once per game, only when
+    # the active profile enables the mechanic and nothing explicit already
+    # scheduled it; False restores the explicit-call-only behaviour.
+    director_sole_traitor_ultimatum_policy: bool = True  # uk_s3 ultimatum
+    director_early_recruit_policy: bool = True  # ie_s2 night-one recruit
+    director_duel_policy: bool = True  # uk_celebrity_s2 night-one duel
+    director_accomplice_trial_policy: bool = True  # us_s5 night-3 trial
+    director_pardon_policy: bool = True  # us_s5 day-8 pardon mission
+    director_secret_traitor_power_end_policy: bool = True  # uk_s4 day 4
+    director_seer_policy: bool = True  # uk_s3 Seer before the final four
 
     # ===========================================
     # SHIELD MECHANICS

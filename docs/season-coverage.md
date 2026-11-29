@@ -81,6 +81,50 @@ When the last Traitor goes before the fire, the game continues with no murder
 (`early_traitor_depletion.all_traitors_gone: continue_without_murder`, the
 existing rule). See `docs/rulesets.md`, "Director recruitment policy (R3)".
 
+## Director boundaries in real runs (D1)
+
+Before D1 only two director boundaries ran in a real
+`python -m traitorsim --ruleset X` game: the R3 recruitment policy and the
+Secret Traitor draw. Every other `schedule_*`/`grant_*` call had zero
+non-test callers. D1 adds a bounded host-only default policy for each one a
+profile enables (how: `docs/rulesets.md`, "Director boundary policies
+(D1)"). Explicit calls still win; each policy has its own `GameConfig`
+switch; decisions go to the host-only `data/sessions/<id>/host_audit.json`.
+
+Cell = enabled by profile? / fires in a real run after D1 (before D1) /
+policy source for timing (holder or target rule). `-` = the profile does not
+enable it. Sources: sourced = a season YAML or press recap names when;
+inferred = engine choice, recorded as an `inferred` detail claim.
+
+| Boundary | uk_s3 | uk_s4 | uk_celebrity_s2 | ie_s2 | us_s5_new_blood |
+| --- | --- | --- | --- | --- | --- |
+| Seer mission `schedule_seer_directive` | yes / yes (no) / inferred: first mission with <= 5 alive, stands in for the episode-11 mission (holder: top mission score, sourced) | - | - | - | - |
+| Secret Traitor naming `designate_secret_traitor` | - | yes / yes, recorded draw (yes) / inferred draw | - | - | - |
+| Secret Traitor power end `schedule_secret_traitor_power_end` | - | yes / yes (no) / sourced: day 4 (Fiona became a normal Traitor in episode 4) | - | - | - |
+| Standard offer (`schedule_recruitment_directive`, `standard`) | yes / no, by design (no) / - (v1 contract forbids automatic offers; S3 had none) | yes / yes (yes, R3) / inferred (R3) | yes / yes (yes, R3) / inferred (R3) | yes / yes (yes, R3) / inferred (R3) | yes / yes (yes, R3) / inferred (R3) |
+| Sole-Traitor ultimatum | yes / yes (no) / sourced: when one Traitor remains, except the finale (Traitor nominates) | yes / yes (yes, R3) / inferred (R3) | yes / yes (yes, R3) / inferred (R3) | yes / yes (yes, R3) / inferred (R3) | yes / yes (yes, R3) / inferred (R3) |
+| Night-one early recruit | - | - | - | yes / yes (no) / sourced: night one (target: Traitor nominations, inferred) | - |
+| Night-one duel | - | - | yes / yes (no) / sourced: opening night (pleaders: Traitor nominations, inferred) | - | - |
+| Accomplice trial | - | - | - | - | yes / yes (no) / sourced: night 3, episode 3 (Accomplices: original Traitors' nominations, inferred) |
+| Pardon `grant_pardon` | - | - | - | - | yes / yes (no) / sourced: day 8, episode 8 (holder: top mission score, sourced) |
+| Traitor banishment bonus | - | - | - | - | yes / yes (yes, automatic) / sourced (not a director call) |
+| Reveal cut-off | yes / yes (yes, automatic) / sourced | yes / yes (yes) / broadcast | yes / yes (yes) / sourced | yes / yes (yes) / sourced | yes / yes (yes) / sourced |
+
+Not wired, on purpose: uk_s3's general seduction after a Traitor
+banishment (the frozen v1 contract says `automatic_after_traitor_banishment:
+false`; S3's two recruits were both ultimatums). Each D1 policy fires
+exactly once in a full scripted engine game per profile in
+`tests/test_director_boundary_policies_d1.py`; the tests do not spawn real
+LLM players (AGENTS.md forbids running `python -m traitorsim` directly here).
+
+The uk_s3 day-14 crash (`data/games/game_20261127_094632.log`) had the same
+root cause: uk_s3 enters the fire only through the Seer sequence, and with
+no Seer directive the ordinary Round Tables banished the house from 22 to
+one player. The lone speaker had nobody to accuse, so
+`_fallback_public_statement` called `min()` on an empty list. Fixed three
+ways: the Seer policy above, fire entry by roster once the Seer can no
+longer open it, and a fallback that skips the statement instead of raising.
+
 P3b added one vocabulary value, `recruitment.modes: early_recruit_chooses_murder`,
 for IE S2's night-one recruit (supported since P4b). Everything else IE S2
 and New Blood need was already registered.

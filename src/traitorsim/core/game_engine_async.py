@@ -172,9 +172,21 @@ class GameEngineAsync:
             capture_event(self, event)
             self.event_bus.write_snapshot(self._world_projection())
             self.event_bus.write_host_snapshot(self.game_state)
+            self._write_host_audit()
         except Exception as e:
             capture_failed(self)
             self.logger.warning(f"Event log emission failed ({event_type}): {e}")
+
+    def _write_host_audit(self) -> None:
+        """Refresh the host-only ``host_audit.json``; never changes outcomes."""
+        if not self.event_bus:
+            return
+        try:
+            self.event_bus.write_host_audit(
+                self.game_state, self._active_ruleset().identity
+            )
+        except Exception as exc:
+            self.logger.warning(f"Host audit write failed: {exc}")
 
     @staticmethod
     def _resolve_config_ruleset(config: GameConfig) -> ActiveRuleset:
@@ -268,6 +280,7 @@ class GameEngineAsync:
         self.game_state.recruitment_history = []
         self.game_state.last_traitor_banishment_day = None
         self.game_state.director_recruitment_policy_history = []
+        self.game_state.director_policy_history = []
         self.game_state.shield_grants = []
         self.game_state.no_murder_final_transition = NoMurderFinalTransition()
         self.game_state.finale = FinaleState()
@@ -481,6 +494,8 @@ class GameEngineAsync:
         # UK S4: one starting Traitor is the Secret Traitor (director-named, or
         # a recorded draw) before any announcement or night.
         self._ensure_secret_traitor()
+        # D1: unless the director scheduled it, her power ends on day 4.
+        self._apply_director_secret_traitor_power_end_policy()
 
         # Game start announcement
         all_names = [p.name for p in self.game_state.players]
@@ -815,6 +830,7 @@ class GameEngineAsync:
                 capture_event(self, event)
             self.event_bus.write_snapshot(self._world_projection())
             self.event_bus.write_host_snapshot(self.game_state)
+            self._write_host_audit()
             return True
         except Exception as exc:
             self.logger.warning(f"Event log emission failed ({event_type}): {exc}")
@@ -827,6 +843,8 @@ class GameEngineAsync:
             or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
         ):
             raise RuntimeError("Missions are unavailable during the final firepit")
+        # D1: the Seer directive must exist before today's mission starts.
+        self._apply_director_seer_policy()
         self.game_state.phase = GamePhase.MISSION
         self._emit_event(EventType.PHASE_CHANGED, {"phase": GamePhase.MISSION.value})
         self.logger.info("\n--- Mission Phase ---")
@@ -880,6 +898,10 @@ class GameEngineAsync:
         self.game_state.prize_pot += earnings
         if directive is not None and candidate_selection is not None:
             self._commit_seer_candidate(directive, candidate_selection)
+        # D1: New Blood's pardon goes to today's top mission performer.
+        self._apply_director_pardon_policy(
+            getattr(result, "performance_scores", None), mission_participant_ids
+        )
 
         # GM announces results
         success_rate = sum(result.performance_scores.values()) / len(
@@ -1252,6 +1274,31 @@ class GameEngineAsync:
             narrative=f"A Traitor was banished: {applied:,.0f} added to the pot.",
         )
 
+    def _seer_entry_exhausted(self) -> bool:
+        """Seer-gated profile with no live Seer directive left to open the fire.
+
+        Root cause of the uk_s3 day-14 crash: with no Seer directive (real
+        runs had none) the Seer sequence never opens the fire, so ordinary
+        Round Tables banished the house down to one player. Once the D1 Seer
+        policy has evaluated and no Seer directive is still pending for today
+        or later, the fire opens by roster like the other profiles. With the
+        policy switched off (explicit-only) the frozen Seer-only entry stays.
+        """
+        state = self.game_state
+        if not self._active_ruleset().seer_enabled or not self._director_policy_evaluated(
+            "seer"
+        ):
+            return False
+        for directive in state.seer_directives:
+            if directive.status is SeerDirectiveStatus.SCHEDULED and directive.day >= state.day:
+                return False
+            if (
+                directive.status is SeerDirectiveStatus.CANDIDATE_SELECTED
+                and directive.day == state.day
+            ):
+                return False
+        return True
+
     def _enter_finale_at_entry_count(self, *, reason: str) -> bool:
         """Enter the fire when the living roster reaches ``finale.entry_count``.
 
@@ -1261,13 +1308,16 @@ class GameEngineAsync:
         """
         active = self._active_ruleset()
         if (
-            not active.finale_entry_by_roster
+            not (active.finale_entry_by_roster or self._seer_entry_exhausted())
             or self.game_state.no_murder_final_transition.active
             or self.game_state.finale.status is not FinaleStatus.NOT_STARTED
         ):
             return False
         target = active.finale_contract["target_roster"]
-        if len(self.game_state.alive_players) > target:
+        alive = len(self.game_state.alive_players)
+        if alive > target or alive < active.finale_contract["minimum_roster"]:
+            # Below the minimum the fire cannot open (it would raise); the
+            # game runs to max_days unresolved instead of crashing.
             return False
         self.game_state.no_murder_final_transition.target_roster = target
         self.game_state.activate_no_murder_final_transition(reason=reason)
@@ -1575,11 +1625,11 @@ class GameEngineAsync:
         transcript: List[Dict[str, Any]] = []
 
         for speaker in alive_players:
-            transcript.append(
-                await self._request_public_statement(
-                    speaker, "accusation", transcript, []
-                )
+            statement = await self._request_public_statement(
+                speaker, "accusation", transcript, []
             )
+            if statement is not None:
+                transcript.append(statement)
 
         accused_ids = sorted(
             {
@@ -1598,11 +1648,11 @@ class GameEngineAsync:
                 if statement["stage"] == "accusation"
                 and statement["subject_id"] == accused_id
             ]
-            transcript.append(
-                await self._request_public_statement(
-                    speaker, "defence", transcript, accusation_ids
-                )
+            statement = await self._request_public_statement(
+                speaker, "defence", transcript, accusation_ids
             )
+            if statement is not None:
+                transcript.append(statement)
 
         self.game_state.roundtable_statement_history.extend(transcript)
         return transcript
@@ -1613,8 +1663,12 @@ class GameEngineAsync:
         stage: str,
         transcript: List[Dict[str, Any]],
         accusation_ids: List[str],
-    ) -> Dict[str, Any]:
-        """Request, validate, or deterministically replace one public statement."""
+    ) -> Optional[Dict[str, Any]]:
+        """Request, validate, or deterministically replace one public statement.
+
+        Returns None (no statement) only when no valid subject exists, e.g. a
+        lone living speaker has nobody to accuse.
+        """
         agent = self.player_agents.get(speaker.id)
         candidate: Any = None
         if agent is not None:
@@ -1641,6 +1695,11 @@ class GameEngineAsync:
             speaker, stage, candidate, accusation_ids
         ):
             candidate = self._fallback_public_statement(speaker, stage, accusation_ids)
+        if candidate is None:
+            self.logger.info(
+                f"  {speaker.name} has no valid subject; no {stage} statement."
+            )
+            return None
 
         subject = self.game_state.get_player(candidate["subject_player_id"])
         sequence_index = len(transcript) + 1
@@ -1707,8 +1766,12 @@ class GameEngineAsync:
 
     def _fallback_public_statement(
         self, speaker: Player, stage: str, accusation_ids: List[str]
-    ) -> Dict[str, Any]:
-        """Build deterministic role-neutral public text from simulation concern."""
+    ) -> Optional[Dict[str, Any]]:
+        """Build deterministic role-neutral public text from simulation concern.
+
+        Never raises: with no other living player there is no legal subject
+        for an accusation, so it returns None and the statement is skipped.
+        """
         if stage == "defence":
             return {
                 "subject_player_id": speaker.id,
@@ -1720,6 +1783,8 @@ class GameEngineAsync:
             for player in self.game_state.alive_players
             if player.id != speaker.id
         ]
+        if not candidates:
+            return None
         subject = min(
             candidates,
             key=lambda candidate: (
@@ -1792,11 +1857,18 @@ class GameEngineAsync:
         )
 
     def _director_recruitment_policy_enabled(self) -> bool:
-        """Policy switch: config on, recruitment on, director-triggered profile."""
-        return (
-            bool(getattr(self.config, "director_recruitment_policy", True))
-            and bool(self.config.enable_recruitment)
-            and self._active_ruleset().director_recruitment_policy_applies
+        """Policy switch: config on, recruitment on, director-triggered profile.
+
+        D1: uk_s3 (whose contract forbids the general R3 offer) runs the same
+        path for the sole-Traitor ultimatum only, under its own switch.
+        """
+        if not self.config.enable_recruitment:
+            return False
+        active = self._active_ruleset()
+        if active.director_recruitment_policy_applies:
+            return bool(getattr(self.config, "director_recruitment_policy", True))
+        return active.sole_traitor_ultimatum_policy_applies and bool(
+            getattr(self.config, "director_sole_traitor_ultimatum_policy", True)
         )
 
     async def _apply_director_recruitment_policy_async(self) -> None:
@@ -1820,9 +1892,18 @@ class GameEngineAsync:
         state = self.game_state
         if state.last_traitor_banishment_day != state.day:
             return
+        ultimatum_only = not self._active_ruleset().director_recruitment_policy_applies
+        if ultimatum_only and len(state.alive_traitors) != 1:
+            # uk_s3: only "one Traitor remains" triggers an offer (sourced);
+            # the general after-banishment seduction stays explicit-only.
+            return
         night = state.day
         record: Dict[str, Any] = {
             "night": night,
+            "policy": (
+                "sole_traitor_ultimatum" if ultimatum_only else "recruitment_after_banishment"
+            ),
+            "source": "sourced" if ultimatum_only else "inferred",
             "trigger": "traitor_banished_at_round_table",
             "mode": None,
             "status": "skipped",
@@ -1878,6 +1959,34 @@ class GameEngineAsync:
         concealed = set(state.concealed_traitor_ids)
         nominators = [p for p in traitors if p.id in concealed] or traitors
         record["nominator_ids"] = [p.id for p in nominators]
+        target_id, nominations, method = await self._collect_recruitment_nominations_async(
+            nominators, eligible
+        )
+        record["nominations"] = nominations
+        record["resolution_method"] = method
+        record["target_player_id"] = target_id
+        try:
+            directive = self.schedule_recruitment_directive(
+                night=night, mode=mode, target_player_id=target_id
+            )
+        except ValueError as error:
+            return skip(f"rejected_by_scheduler: {error}")
+        record["status"] = "scheduled"
+        record["directive_id"] = directive.directive_id
+        state.director_recruitment_policy_history.append(record)
+
+    async def _collect_recruitment_nominations_async(
+        self, nominators: List[Player], eligible: List[str]
+    ) -> Tuple[str, List[Dict[str, Any]], str]:
+        """Each nominator names one recruitment target through the conclave tool.
+
+        Shared by R3 and the D1 recruitment policies. The agent's prompt says
+        the conclave is a recruitment (``conclave_purpose``), and every key is
+        erased afterwards. Most nominations wins; a tie or no valid nomination
+        falls back to social influence, then player ID (the murder conclave
+        rule). ``eligible`` must be non-empty.
+        """
+        nominations: List[Dict[str, Any]] = []
         for traitor in nominators:
             nomination = {"proposer_id": traitor.id, "target_id": None, "status": "missing"}
             agent = self.player_agents.get(traitor.id)
@@ -1889,7 +1998,7 @@ class GameEngineAsync:
                     allowed_target_ids=list(eligible),
                     prior_proposals=[
                         {"proposer_id": n["proposer_id"], "target_id": n["target_id"]}
-                        for n in record["nominations"]
+                        for n in nominations
                     ],
                 )
                 nomination["target_id"] = target_id
@@ -1903,35 +2012,338 @@ class GameEngineAsync:
                     agent.tool_context.pop("prior_murder_proposals", None)
                     agent.tool_context.pop("murder_choice", None)
                     agent.tool_context.pop("conclave_purpose", None)
-            record["nominations"].append(nomination)
-        counts = Counter(
-            n["target_id"] for n in record["nominations"] if n["status"] == "valid"
-        )
+            nominations.append(nomination)
+        counts = Counter(n["target_id"] for n in nominations if n["status"] == "valid")
         leaders = (
             sorted(pid for pid, c in counts.items() if c == max(counts.values()))
             if counts
             else []
         )
         if len(leaders) == 1:
-            target_id = leaders[0]
-            record["resolution_method"] = "nomination_count"
-        else:
-            target_id = self._highest_threat_target(leaders or eligible)
-            record["resolution_method"] = (
-                "nomination_count_then_social_influence_then_player_id"
-                if leaders
-                else "all_invalid_fallback_social_influence_then_player_id"
-            )
-        record["target_player_id"] = target_id
+            return leaders[0], nominations, "nomination_count"
+        target_id = self._highest_threat_target(leaders or list(eligible))
+        method = (
+            "nomination_count_then_social_influence_then_player_id"
+            if leaders
+            else "all_invalid_fallback_social_influence_then_player_id"
+        )
+        return target_id, nominations, method
+
+    # --- D1 director boundary policies (host-only, bounded, once per game) ---
+    #
+    # Each policy stands in for a director call that real runs never made.
+    # It fires at most once per game, only when the active profile enables the
+    # mechanic, its GameConfig switch is on, and no explicit call already
+    # scheduled it (explicit scheduling always wins). Every evaluation is
+    # recorded host-only in ``GameState.director_policy_history``; nothing new
+    # is published. See docs/rulesets.md "Director boundary policies (D1)".
+
+    # Sources (episode -> engine day/night: one episode per day, inferred).
+    SEER_POLICY_SOURCE = (
+        "uk-s03.yaml (fan-wiki): Seer from the biggest personal bank at the "
+        "episode-11 mission, meeting after that banishment, before the final "
+        "Round Table"
+    )
+    PARDON_POLICY_DAY = 8
+    PARDON_POLICY_SOURCE = (
+        "Gold Derby / NBC Insider, New Blood episode 8 (press): the player with "
+        "the most gold in the day's mission won the Power of the Pardon"
+    )
+    SECRET_TRAITOR_POWER_END_DAY = 4
+    SECRET_TRAITOR_POWER_END_SOURCE = (
+        "Wikipedia UK series 4 (fan-wiki): Fiona was hidden until episode 4, "
+        "when she became a normal Traitor"
+    )
+    ACCOMPLICE_TRIAL_NIGHT = 3
+    ACCOMPLICE_TRIAL_SOURCE = (
+        "us-s05-new-blood.yaml (fan-wiki): Katie joined and Xavier was "
+        "murdered via the Accomplice trial in episode 3"
+    )
+    EARLY_RECRUIT_SOURCE = (
+        "ie-s02.yaml (fan-wiki): night one, Edelle recruited and picks the murder"
+    )
+    DUEL_SOURCE = (
+        "uk-celebrity-s02.yaml (fan-wiki): opening night, the two Traitors "
+        "pick two Faithfuls to plead"
+    )
+
+    def _director_policy_switch(self, name: str) -> bool:
+        return bool(getattr(self.config, name, True))
+
+    def _director_policy_evaluated(self, policy: str) -> bool:
+        """True once the policy fired or was finally skipped.
+
+        A night already holding another directive is not final: the policy
+        retries on a later night (at most one evaluation per day).
+        """
+        day = self.game_state.day
+        return any(
+            r.get("policy") == policy
+            and (r.get("reason") != "night_already_scheduled" or r.get("day") == day)
+            for r in self.game_state.director_policy_history
+        )
+
+    def _new_director_policy_record(
+        self, policy: str, *, source: str, provenance: str, **fields: Any
+    ) -> Dict[str, Any]:
+        record: Dict[str, Any] = {
+            "policy": policy,
+            "day": self.game_state.day,
+            "source": source,
+            "provenance": provenance,
+            "status": "skipped",
+            "reason": None,
+        }
+        record.update(fields)
+        self.game_state.director_policy_history.append(record)
+        return record
+
+    def _in_final_sequence(self) -> bool:
+        state = self.game_state
+        return (
+            state.no_murder_final_transition.active
+            or state.finale.status is not FinaleStatus.NOT_STARTED
+        )
+
+    def _apply_director_seer_policy(self) -> None:
+        """uk_s3: schedule the one Seer mission for the last pre-fire day.
+
+        Without a Seer directive a Seer-gated profile never reaches the fire
+        (the day-14 lone-survivor crash). Fires on the first mission where the
+        living roster is at most ``finale.entry_count + 1``, so that day's
+        banishment brings the house to the final four and the Seer meeting
+        happens before the final Round Table. The candidate is the existing
+        mechanic: highest individual mission score, then player ID.
+        """
+        active = self._active_ruleset()
+        if (
+            not active.seer_enabled
+            or not self.config.enable_seer
+            or not self._director_policy_switch("director_seer_policy")
+            or self._director_policy_evaluated("seer")
+        ):
+            return
+        state = self.game_state
+        contract = active.finale_contract
+        alive = len(state.alive_players)
+        if alive > contract["target_roster"] + 1:
+            return
+        record = self._new_director_policy_record(
+            "seer",
+            # The show's episode-11 mission maps to "the house is one above the
+            # final four" here: the trigger itself is an engine inference.
+            source="inferred",
+            provenance=self.SEER_POLICY_SOURCE,
+            selection_source="sourced",
+            selection_rule="highest_individual_mission_score_then_player_id",
+            living_roster=alive,
+            directive_id=None,
+        )
+        if state.seer_directives:
+            record["reason"] = "already_scheduled"
+            return
+        if self._in_final_sequence():
+            record["reason"] = "finale"
+            return
+        if alive - 1 < contract["minimum_roster"]:
+            record["reason"] = "roster_below_minimum"
+            return
         try:
-            directive = self.schedule_recruitment_directive(
-                night=night, mode=mode, target_player_id=target_id
-            )
+            directive = self.schedule_seer_directive(day=state.day)
         except ValueError as error:
-            return skip(f"rejected_by_scheduler: {error}")
+            record["reason"] = f"rejected_by_scheduler: {error}"
+            return
         record["status"] = "scheduled"
         record["directive_id"] = directive.directive_id
-        state.director_recruitment_policy_history.append(record)
+
+    def _apply_director_pardon_policy(
+        self, performance_scores: object, participant_ids: List[str]
+    ) -> None:
+        """New Blood: the day's top mission performer wins the pardon (day 8)."""
+        if (
+            not self._active_ruleset().pardon_enabled
+            or not self._director_policy_switch("director_pardon_policy")
+            or self.game_state.day < self.PARDON_POLICY_DAY
+            or self._director_policy_evaluated("pardon")
+        ):
+            return
+        state = self.game_state
+        record = self._new_director_policy_record(
+            "pardon",
+            source="sourced",
+            provenance=self.PARDON_POLICY_SOURCE,
+            selection_source="sourced",
+            selection_rule="highest_individual_mission_score_then_player_id",
+            holder_id=None,
+        )
+        if state.pardon_record is not None:
+            record["reason"] = "already_granted"
+            return
+        if self._in_final_sequence():
+            record["reason"] = "finale"
+            return
+        alive = {p.id for p in state.alive_players}
+        scores = {
+            pid: score
+            for pid, score in (
+                performance_scores.items() if isinstance(performance_scores, dict) else ()
+            )
+            if pid in alive and pid in participant_ids
+        }
+        if not scores:
+            record["reason"] = "no_mission_scores"
+            return
+        holder_id = min(scores, key=lambda pid: (-scores[pid], pid))
+        try:
+            self.grant_pardon(holder_id=holder_id, day=state.day)
+        except ValueError as error:
+            record["reason"] = f"rejected_by_scheduler: {error}"
+            return
+        record["status"] = "granted"
+        record["holder_id"] = holder_id
+
+    def _apply_director_secret_traitor_power_end_policy(self) -> None:
+        """UK S4: the regulars' secret mission ends her power on day 4."""
+        if (
+            not self._active_ruleset().secret_traitor_enabled
+            or not self._director_policy_switch(
+                "director_secret_traitor_power_end_policy"
+            )
+            or self._director_policy_evaluated("secret_traitor_power_end")
+        ):
+            return
+        state = self.game_state
+        record = self._new_director_policy_record(
+            "secret_traitor_power_end",
+            source="sourced",
+            provenance=self.SECRET_TRAITOR_POWER_END_SOURCE,
+            selection_source=None,
+            selection_rule=None,
+            power_end_day=None,
+        )
+        if state.secret_traitor_power_end_day is not None:
+            record["reason"] = "already_scheduled"
+            return
+        day = max(self.SECRET_TRAITOR_POWER_END_DAY, state.day)
+        try:
+            self.schedule_secret_traitor_power_end(day=day)
+        except ValueError as error:
+            record["reason"] = f"rejected_by_scheduler: {error}"
+            return
+        record["status"] = "scheduled"
+        record["power_end_day"] = day
+
+    async def _apply_director_night_policies_async(self) -> None:
+        """D1 recruitment policies with sourced nights; run before R3."""
+        if not self.config.enable_recruitment or self._in_final_sequence():
+            return
+        await self._apply_director_night_one_recruit_policy_async()
+        await self._apply_director_accomplice_trial_policy_async()
+
+    async def _apply_director_night_one_recruit_policy_async(self) -> None:
+        """IE S2 night-one recruit or UK Celebrity S2 night-one duel."""
+        state = self.game_state
+        if state.day != 1:
+            return
+        active = self._active_ruleset()
+        if active.early_recruit_enabled:
+            policy, switch = "early_recruit", "director_early_recruit_policy"
+            mode, provenance = RecruitmentMode.EARLY_RECRUIT_CHOOSES_MURDER, self.EARLY_RECRUIT_SOURCE
+        elif active.duel_enabled:
+            policy, switch = "duel", "director_duel_policy"
+            mode, provenance = RecruitmentMode.DUEL, self.DUEL_SOURCE
+        else:
+            return
+        if not self._director_policy_switch(switch) or self._director_policy_evaluated(policy):
+            return
+        await self._schedule_policy_recruitment_async(
+            policy, mode, provenance, nominators=sorted(state.alive_traitors, key=lambda p: p.id)
+        )
+
+    async def _apply_director_accomplice_trial_policy_async(self) -> None:
+        """New Blood: the original Traitors run the Accomplice trial on night 3."""
+        state = self.game_state
+        if (
+            not self._active_ruleset().accomplice_trial_enabled
+            or state.day < self.ACCOMPLICE_TRIAL_NIGHT
+            or not self._director_policy_switch("director_accomplice_trial_policy")
+            or self._director_policy_evaluated("accomplice_trial")
+        ):
+            return
+        traitors = sorted(state.alive_traitors, key=lambda p: p.id)
+        originals = [p for p in traitors if not p.was_recruited] or traitors
+        await self._schedule_policy_recruitment_async(
+            "accomplice_trial",
+            RecruitmentMode.ACCOMPLICE_TRIAL,
+            self.ACCOMPLICE_TRIAL_SOURCE,
+            nominators=originals,
+        )
+
+    async def _schedule_policy_recruitment_async(
+        self,
+        policy: str,
+        mode: RecruitmentMode,
+        provenance: str,
+        *,
+        nominators: List[Player],
+    ) -> None:
+        """Traitors nominate the target(s); then the directive goes through the
+        ordinary scheduler. Pair modes take two nomination rounds (the second
+        excludes the first pick). Explicit directives win: a directive already
+        on tonight, or any directive of the same mode, skips the policy."""
+        state = self.game_state
+        record = self._new_director_policy_record(
+            policy,
+            source="sourced",
+            provenance=provenance,
+            # Every source names the Traitors as the choosers (duel pleaders,
+            # Accomplices, Edelle); nominations reuse the conclave tool.
+            selection_source="sourced",
+            selection_rule="traitor_nominations_then_social_influence_then_player_id",
+            night=state.day,
+            mode=mode.value,
+            nominator_ids=[p.id for p in nominators],
+            nominations=[],
+            target_player_ids=[],
+            directive_id=None,
+        )
+        if any(d.night == state.day for d in state.recruitment_directives):
+            record["reason"] = "night_already_scheduled"
+            return
+        if any(d.mode is mode for d in state.recruitment_directives):
+            record["reason"] = "mode_already_scheduled"
+            return
+        if not nominators:
+            record["reason"] = "no_living_traitor"
+            return
+        pair = mode in (RecruitmentMode.DUEL, RecruitmentMode.ACCOMPLICE_TRIAL)
+        eligible = sorted(p.id for p in state.alive_faithful)
+        if len(eligible) < (2 if pair else 1):
+            record["reason"] = "no_eligible_target"
+            return
+        targets: List[str] = []
+        for _ in range(2 if pair else 1):
+            remaining = [pid for pid in eligible if pid not in targets]
+            target_id, nominations, method = await self._collect_recruitment_nominations_async(
+                nominators, remaining
+            )
+            targets.append(target_id)
+            record["nominations"].append(
+                {"round": len(targets), "nominations": nominations, "resolution_method": method}
+            )
+        record["target_player_ids"] = list(targets)
+        try:
+            directive = self.schedule_recruitment_directive(
+                night=state.day,
+                mode=mode,
+                target_player_id=targets[0],
+                second_target_player_id=targets[1] if pair else None,
+            )
+        except ValueError as error:
+            record["reason"] = f"rejected_by_scheduler: {error}"
+            return
+        record["status"] = "scheduled"
+        record["directive_id"] = directive.directive_id
 
     def _clear_recruitment_contexts(self) -> None:
         """Erase every private offer/result key from every contestant agent."""
@@ -2275,6 +2687,9 @@ class GameEngineAsync:
         self.logger.info("\n--- Turret Phase ---")
 
         try:
+            # Sourced-timing D1 policies first; R3 then sees their directive
+            # and never doubles a night.
+            await self._apply_director_night_policies_async()
             await self._apply_director_recruitment_policy_async()
             await self._resolve_night_async()
         finally:

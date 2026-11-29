@@ -433,6 +433,12 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
       "confidence": "fan-wiki",
       "note": "group missions add fixed amounts; episode 1 banked £15,000 of £15,000"
+    },
+    {
+      "claim": "recruitment.modes:duel_policy",
+      "source_url": "https://en.wikipedia.org/wiki/The_Celebrity_Traitors_series_2",
+      "confidence": "inferred",
+      "note": "D1 engine policy: unless a night-one directive exists, the host schedules the duel on night one (sourced: opening night) and the living Traitors pick the two pleaders by two conclave nomination rounds (most nominations, then social influence, then player ID; how they chose is not stated). Once per game; GameConfig.director_duel_policy=False disables it"
     }
   ],
   "omitted": [

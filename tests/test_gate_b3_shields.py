@@ -63,6 +63,8 @@ def make_engine(state, target="faithful_a", *, shields=True):
             num_traitors=1,
             enable_shields=shields,
             enable_death_list=False,
+            # Not a Seer test: keep the D1 Seer policy out of mission scoring.
+            director_seer_policy=False,
             enable_event_log=False,
             voice_mode="disabled",
         )

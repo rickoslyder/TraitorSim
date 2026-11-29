@@ -711,6 +711,10 @@ class GameState:
     director_recruitment_policy_history: List[Dict[str, Any]] = field(
         default_factory=list
     )
+    # Host-only: one record per D1 director boundary policy evaluation
+    # (seer, pardon, secret_traitor_power_end, early_recruit, duel,
+    # accomplice_trial, sole_traitor_ultimatum is in the R3 list above).
+    director_policy_history: List[Dict[str, Any]] = field(default_factory=list)
     seer_directives: List[SeerDirective] = field(default_factory=list)
     seer_history: List[SeerHistoryRecord] = field(default_factory=list)
     seer_private_knowledge: Dict[str, List[Dict[str, Any]]] = field(
@@ -1578,6 +1582,7 @@ class GameState:
             "director_recruitment_policy_history": (
                 self.director_recruitment_policy_history
             ),
+            "director_policy_history": self.director_policy_history,
             "seer_directives": [
                 directive.to_dict() for directive in self.seer_directives
             ],

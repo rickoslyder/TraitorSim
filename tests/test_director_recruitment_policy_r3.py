@@ -65,6 +65,11 @@ async def _day(engine, monkeypatch, banish_id):
 
 
 def _policy_engine(ruleset_id, *, traitors, count=10, day=3, scripts=None, **config):
+    # D1's sourced-night policies (New Blood's night-3 Accomplice trial, the
+    # night-one recruit/duel) are covered in test_director_boundary_policies_d1.
+    config.setdefault("director_accomplice_trial_policy", False)
+    config.setdefault("director_early_recruit_policy", False)
+    config.setdefault("director_duel_policy", False)
     engine = _engine(
         _state(count=count, traitors=traitors, day=day),
         ruleset_id=ruleset_id,
@@ -400,8 +405,13 @@ async def test_full_scripted_ie_s2_game_recruits_after_traitor_banishments(
         raise AssertionError("no provider/agent backend may be created")
 
     monkeypatch.setattr(engine_module, "create_player_backend", forbidden)
+    # D1 night-one recruit policy off: this script counts R3 offers only.
     config = GameConfig.from_ruleset(
-        "ie_s2", voice_mode="disabled", max_days=25, enable_shields=False
+        "ie_s2",
+        voice_mode="disabled",
+        max_days=25,
+        enable_shields=False,
+        director_early_recruit_policy=False,
     )
     bus = EventBus(session_id="r3_full", base_dir=tmp_path / "bus")
     engine = GameEngineAsync(config, event_bus=bus)

@@ -394,6 +394,12 @@
       "source_url": "https://thetraitors.fandom.com/wiki/The_Traitors_(UK)/Series_4",
       "confidence": "inferred",
       "note": "A Shield on the pick blocks that murder with no substitute (shield.failed_murder is itself unknown here)."
+    },
+    {
+      "claim": "twists.enabled:secret_traitor_power_end_policy",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors_(British_TV_series)_series_4",
+      "confidence": "inferred",
+      "note": "D1 engine policy: unless the director calls schedule_secret_traitor_power_end, her power ends on day 4 (Wikipedia: Fiona was hidden until episode 4, when she became a normal Traitor; one episode per engine day is inferred). Recorded host-only in director_policy_history; GameConfig.director_secret_traitor_power_end_policy=False disables it"
     }
   ],
   "omitted": [

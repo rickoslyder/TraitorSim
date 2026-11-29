@@ -505,6 +505,18 @@
       "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
       "confidence": "fan-wiki",
       "note": "missions bank stated amounts; incomplete missions bank less"
+    },
+    {
+      "claim": "recruitment.modes:accomplice_trial_policy",
+      "source_url": "https://en.wikipedia.org/wiki/The_Traitors:_New_Blood",
+      "confidence": "inferred",
+      "note": "D1 engine policy: unless an accomplice_trial directive exists, the host schedules it on night 3 (episode 3, Katie and Xavier; one episode per engine day is inferred), retrying the next night if that night already has a directive. The living original Traitors pick both Accomplices by two conclave nomination rounds (who named them is not stated). Once per game; GameConfig.director_accomplice_trial_policy=False disables it"
+    },
+    {
+      "claim": "banishment.override:pardon_policy",
+      "source_url": "https://www.goldderby.com/reality-tv/2026/the-traitors-new-blood-episode-8-recap-victor-power-of-the-pardon/",
+      "confidence": "inferred",
+      "note": "D1 engine policy: unless grant_pardon was called, the host grants the pardon on day 8 (episode 8) to that day's highest individual mission score, then player ID (press recap: the player who claimed the most gold in the day's mission won the Power of the Pardon). Usable at that day's Round Table only. Once per game; GameConfig.director_pardon_policy=False disables it"
     }
   ],
   "omitted": [

@@ -144,6 +144,112 @@ sole-Traitor ultimatum follows the second-to-last Traitor's exit (New Blood).
   modes, unlisted modes, cap, finale, silent reveal, switch, leak check, full
   scripted ie_s2 game).
 
+## Director boundary policies (D1)
+
+Why: every director boundary (`grant_pardon`, `schedule_seer_directive`,
+`schedule_secret_traitor_power_end`, the night-one duel / early recruit and
+the Accomplice trial via `schedule_recruitment_directive`) had zero non-test
+callers, so a real `python -m traitorsim --ruleset X` game never ran them
+(live New Blood game: no pardon; live uk_s3 game: no Seer, so the fire never
+opened and the house was banished to one player, crashing on day 14). D1
+follows R3: each boundary a profile enables gets a deterministic host-only
+default policy.
+
+Common rules (`GameEngineAsync._apply_director_*`):
+
+- Applies only when the active profile enables the mechanic. One
+  `GameConfig` switch per policy (default `True`; `False` restores
+  explicit-call-only): `director_seer_policy`, `director_pardon_policy`,
+  `director_secret_traitor_power_end_policy`, `director_early_recruit_policy`,
+  `director_duel_policy`, `director_accomplice_trial_policy`,
+  `director_sole_traitor_ultimatum_policy`.
+- At most once per game. Explicit calls always win: an existing directive,
+  pardon or power-end day makes the policy record a skip (`already_scheduled`,
+  `already_granted`, `night_already_scheduled`, `mode_already_scheduled`) and
+  never schedule a second one. Recruitment policies run before R3 in the
+  Turret, so R3 sees their directive and does not double the night.
+- Never during the final transition or the fire.
+- Winners and targets come from existing mechanics: the mission's
+  individual performance scores (highest, then player ID), or the Traitors'
+  conclave tool (`choose_murder_victim_async` with `conclave_purpose =
+  recruitment`; most nominations, then social influence, then player ID).
+- Every evaluation is one host-only record in
+  `GameState.director_policy_history` (`policy`, `day`, `source`
+  `sourced`/`inferred` for the timing, `provenance` text, `selection_source`,
+  `selection_rule`, `status`, `reason`, and the policy's targets). Nothing new
+  is published; the only public traces are the existing events
+  (`RECRUITMENT` public-safe, `BANISHMENT_PARDONED` with no role,
+  `SEER_PRIVATE_INTERACTION_COMPLETE`, breakfast victims).
+- Each profile carries an `inferred` detail claim for its policy, so each is
+  a fidelity gap: `seer.source:director_policy` (uk_s3),
+  `twists.enabled:secret_traitor_power_end_policy` (uk_s4),
+  `recruitment.modes:duel_policy` (uk_celebrity_s2),
+  `recruitment.modes:early_recruit_policy` (ie_s2),
+  `recruitment.modes:accomplice_trial_policy` and
+  `banishment.override:pardon_policy` (us_s5_new_blood). The uk_s3 ultimatum
+  claim `early_traitor_depletion.sole_traitor:director_policy` is fan-wiki.
+
+Policies (engine day = episode; "one episode per day" is itself inferred):
+
+- Seer (uk_s3, `seer.enabled`). Before the first mission at which the living
+  roster is at most `finale.entry_count + 1` (five), unless
+  `--seer-mission-day` already scheduled one, the policy schedules the Seer
+  directive for that day's mission. Source: uk-s03.yaml, biggest personal
+  bank at the episode-11 mission, meeting after that banishment, before the
+  final Round Table; the roster trigger is `inferred`. The candidate is the
+  existing rule (highest individual score, then player ID) and vests if they
+  survive the banishment; the Seer sequence then opens the fire.
+- Fire by roster after the Seer policy (uk_s3, crash root cause). Once the
+  Seer policy has evaluated and no Seer directive is still pending for today
+  or later (no vest, Seer banished, no banishment that day), the fire opens
+  when the roster reaches `finale.entry_count`, as in the other profiles.
+  With `director_seer_policy=False` the frozen Seer-only entry is unchanged.
+- Sole-Traitor ultimatum (uk_s3). The R3 path, ultimatum only: after a
+  revealed Traitor banishment that leaves exactly one Traitor, the Traitor
+  nominates and the ultimatum runs that night. Source: uk-s03.yaml "ultimatum
+  when one Traitor remains, except the last episode" (fan-wiki; S3 had two).
+  The general after-banishment seduction stays explicit-only, as the v1
+  contract's `automatic_after_traitor_banishment: false` requires.
+- Secret Traitor power end (uk_s4). At bootstrap, unless scheduled, her
+  power ends on day 4. Source: Wikipedia UK series 4, "hidden ... until
+  episode 4, when she became a normal Traitor". Naming her already had a
+  recorded-draw default (`_ensure_secret_traitor`).
+- Night-one recruit (ie_s2) and duel (uk_celebrity_s2). At the night-one
+  Turret, unless a night-one directive exists, the Traitors nominate the
+  target (two rounds for the duel's two pleaders) and the directive goes
+  through `schedule_recruitment_directive`. Sources: ie-s02.yaml (Edelle,
+  night one), uk-celebrity-s02.yaml (opening night duel).
+- Accomplice trial (us_s5_new_blood). Night 3 (episode 3, Katie and
+  Xavier), retried the next night if night 3 already holds a directive. The
+  living original Traitors pick both Accomplices by two nomination rounds.
+- Pardon (us_s5_new_blood). Day 8, after the mission: the highest individual
+  mission score (then player ID) gets `grant_pardon(day=8)`, usable at that
+  day's Round Table only. Source: Gold Derby / NBC Insider episode-8 recaps,
+  "as the claimant of the most gold in the day's mission, Shane is awarded
+  the Power of the Pardon".
+
+Late-game crash fix: `_fallback_public_statement` returns `None` (statement
+skipped, logged) instead of calling `min()` on an empty list when the speaker
+has nobody to accuse, and `_enter_finale_at_entry_count` never opens a fire
+below `finale.terminal_at`. A run whose house is banished below the minimum
+ends `UNRESOLVED` at `max_days` rather than raising.
+
+Host-only audit export: `data/sessions/<id>/host_audit.json` (mode 0600,
+atomic, refreshed with every event like `host_world_snapshot.v2.json`;
+`src/traitorsim/events/host_audit.py`). It holds the true-role roster,
+`director_policy_history`, `director_recruitment_policy_history`, recruitment
+directives/history/recruits, `pardon_record`, Seer directives/history/private
+knowledge, the Secret Traitor record and power-end day, murder decisions,
+prize adjustments, the final transition and the award. No public artifact
+(`events.jsonl`, `world_snapshot.json`, canonical public payloads,
+projections) reads it, and no API route serves it.
+
+Tests: `tests/test_director_boundary_policies_d1.py` (one full scripted
+engine game per profile in which each policy fires exactly once, explicit
+calls win, every switch, crash regression with 1-3 living players for every
+profile, the live uk_s3 crash scenario, audit file presence/mode and
+no-leak checks on every public artifact).
+
 ## Engine selection (one frozen ruleset per game)
 
 - `GameConfig.ruleset_id` selects the profile. `None` (legacy direct

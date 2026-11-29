@@ -685,6 +685,22 @@ class ActiveRuleset:
         )
 
     @property
+    def sole_traitor_ultimatum_policy_applies(self) -> bool:
+        """Whether the D1 sole-Traitor ultimatum policy may run.
+
+        For a ``director_triggered`` profile that lists the ultimatum but
+        forbids the general R3 policy (uk_s3: the series' recruits were both
+        sole-Traitor ultimatums). Only the ultimatum is policy-scheduled.
+        """
+        recruitment = self.mechanics["recruitment"]
+        return (
+            recruitment.get("enabled") is True
+            and recruitment.get("trigger") == "director_triggered"
+            and "sole_traitor_ultimatum" in recruitment["modes"]
+            and not self.director_recruitment_policy_applies
+        )
+
+    @property
     def initial_traitors(self) -> int:
         return int(self.mechanics["roster"]["initial_traitors"])
 
