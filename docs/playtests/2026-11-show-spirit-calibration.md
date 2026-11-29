@@ -67,15 +67,15 @@ Ask a later observation pass to look for these, which a generic "what happened" 
 
 ## Subtitles
 
-On disk, no video pull. OpenSubtitles via the Stremio addon's public episode endpoint (`opensubtitles-v3.strem.io`), English only, one file per episode. SubDL and SubSource sit behind Cloudflare; the Stremio mirror returned the files directly.
+On disk, no video pull. 204 of 268 English-language episodes, one English SRT each, in `/home/hermes/evidence/traitorsim/calibration-2026-11/subs/`. Main source: OpenSubtitles via the Stremio addon. Gaps filled from SubtitleCat original uploads, English-checked so translations are rejected. Fan uploads, not broadcaster exports.
 
-56 episodes, about 66,000 cues, 6MB:
+- Complete: UK S2–S4, US S1–S5, Celebrity S1–S2, Canada S1–S3, Australia S1–S2, NZ S1–S2
+- Partial: UK S1 11/12, Ireland S1 4/12, Canada S4 2/10
+- None online yet: UK S5, US S6, Ireland S2, Australia S3, NZ S3
 
-- UK S2, S3, S4: 12/12 each
-- US S1: 10/11 (no English file for the finale)
-- Celebrity S2: 10/12 (no English file for e11–e12; the season may be 10)
+Checks: no duplicate files. Every file's recurring names were matched against its own season's cast. One wrong file (Australia S1 e11 labelled as US S1 e11) was caught and removed. Six Canada files use rolling word-by-word captions and need collapsing before any line count. Four files are thin (under 700 cues).
 
-Files: `/home/hermes/evidence/traitorsim/calibration-2026-11/subs/`. Fan uploads, not a BBC/Peacock export. Not aligned to our vote grids yet. First pass on UK S4 e01: median spoken line 84 characters, 90th percentile 125, longest 214. That is the short-speech claim, one episode only. A "I'm voting for" count is not useful — the phrase barely appears (6–33 hits a season) because the table names people without that wording.
+Not yet aligned to the vote grids. First pass on UK S4 e01: median spoken line 84 characters, 90th percentile 125, longest 214. A count of "I'm voting for" is not useful; the phrase barely appears.
 
 ## What not to do with this
 
