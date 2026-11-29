@@ -67,9 +67,15 @@ Ask a later observation pass to look for these, which a generic "what happened" 
 
 ## Subtitles
 
-Not on disk at season scale. `show-canon-v2` has 9 episodes chosen for production-grammar coverage (one mid-game or finale each), plus UK S4 e01 and e12 embedded English subs. Aegis debrid dir `traitors-canon-v3` has those same two UK S4 files. Debrid library search did not find the UK or US seasons we simulate sitting ready (Spanish packs and a failed Ireland pack are there; US S02E11 is the one English episode already in the corpus).
+On disk, no video pull. OpenSubtitles via the Stremio addon's public episode endpoint (`opensubtitles-v3.strem.io`), English only, one file per episode. SubDL and SubSource sit behind Cloudflare; the Stremio mirror returned the files directly.
 
-Aegis `/` is 95% full, 28G free. A full-season pull would land video there before any subtitle extract. Not started.
+56 episodes, about 66,000 cues, 6MB:
+
+- UK S2, S3, S4: 12/12 each
+- US S1: 10/11 (no English file for the finale)
+- Celebrity S2: 10/12 (no English file for e11–e12; the season may be 10)
+
+Files: `/home/hermes/evidence/traitorsim/calibration-2026-11/subs/`. Fan uploads, not a BBC/Peacock export. Not aligned to our vote grids yet. First pass on UK S4 e01: median spoken line 84 characters, 90th percentile 125, longest 214. That is the short-speech claim, one episode only. A "I'm voting for" count is not useful — the phrase barely appears (6–33 hits a season) because the table names people without that wording.
 
 ## What not to do with this
 
