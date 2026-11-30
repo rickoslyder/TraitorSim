@@ -7,7 +7,12 @@ replacing fragile regex-based extraction with reliable tool calls.
 import json
 from typing import Any, Dict, Optional
 
-from ..core.deliberation import find_tool_internals
+from ..core.deliberation import (
+    BALLOT_WORD_LIMIT,
+    find_tool_internals,
+    turn_word_limit,
+    word_count,
+)
 from ..core.enums import GamePhase
 from ..core.game_state import (
     FinaleActionAuthority,
@@ -437,6 +442,25 @@ def decide_pardon(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, An
 PUBLIC_INTERNALS_REJECTED = "public_internals_rejected"
 
 
+# Set when public text has already been refused once for its length.
+PUBLIC_LENGTH_REJECTED = "public_length_rejected"
+
+
+def _reject_over_length_once(
+    text: str, limit: int, context: Dict[str, Any], what: str
+) -> Optional[Dict[str, Any]]:
+    """Refuse public text over ``limit`` words once; accept the retry as is."""
+    words = word_count(text)
+    if words <= limit or context.get(PUBLIC_LENGTH_REJECTED):
+        return None
+    context[PUBLIC_LENGTH_REJECTED] = True
+    return _tool_error(
+        f"That {what} is {words} words; at the table it would be about "
+        f"{limit} at most. Call the tool again with the same choice, said "
+        "the way a contestant would say it out loud, shorter."
+    )
+
+
 def _reject_tool_internals_once(
     text: str, context: Dict[str, Any]
 ) -> Optional[Dict[str, Any]]:
@@ -554,6 +578,13 @@ def make_public_roundtable_statement(
     rejected = _reject_tool_internals_once(text, context)
     if rejected is not None:
         return rejected
+    budget = context.get("statement_word_budget")
+    if isinstance(budget, int) and budget > 0:
+        rejected = _reject_over_length_once(
+            text, turn_word_limit(budget), context, active_stage
+        )
+        if rejected is not None:
+            return rejected
 
     context["roundtable_statement_result"] = {
         "subject_player_id": subject_id,
@@ -678,7 +709,7 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     Args:
         args: {
             "target_player_id": str - ID of player to vote for (e.g., 'player_03')
-            "reasoning": str - Brief explanation of your vote (1-2 sentences)
+            "reasoning": str - What you say aloud with your vote: name, one reason (1-2 short sentences)
         }
         context: Game context containing player_id, game_state
 
@@ -767,6 +798,11 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     rejected = _reject_tool_internals_once(reasoning, context)
+    if rejected is not None:
+        return rejected
+    rejected = _reject_over_length_once(
+        reasoning, BALLOT_WORD_LIMIT, context, "vote explanation"
+    )
     if rejected is not None:
         return rejected
 
@@ -1175,7 +1211,7 @@ TOOL_DEFINITIONS = {
                 },
                 "reasoning": {
                     "type": "string",
-                    "description": "Brief explanation of your vote (1-2 sentences)",
+                    "description": "What you say aloud with your vote: the name and one reason, 1-2 short sentences",
                 },
             },
             "required": ["target_player_id", "reasoning"],

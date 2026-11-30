@@ -93,3 +93,21 @@ Target for the sim: ballot explanations of one or two short sentences, around 20
 ## What not to do with this
 
 Do not tune the sim to reproduce these seasons' winners, vote targets, or recruit names. Do not treat the 4% / 93% Reddit claims as measured until the role-gated grids are checked against a broadcast. Do not add "I hope I'm wrong" as a stock line. The useful targets are: a herd that is often wrong but not blind, a late switch onto a doomed Traitor, early throwaway votes, recruits who usually die, a runner-up who comes back the next night, and speech that is short, emotional, and forgetful rather than templated and omniscient.
+
+## First slice: speech length and vote independence
+
+Implemented after the comparison above (changes 1, 2 and 4 of the proposal):
+
+- **Vote explanations.** The ballot prompt asks for the show's shape: name, an optional softener, one reason, one or two short sentences, about 30 words at most. An explanation over 45 words is refused once with feedback; the retry is accepted as is. `BALLOT_SPEECH_STYLE`, `BALLOT_WORD_LIMIT` in `core/deliberation.py`.
+- **Turn lengths.** Each Round Table turn draws a length (short 20 / medium 45 / long 80 words) from a seeded draw weighted by the speaker's extraversion. Accusations are mostly short. A defence against three or more accusations is always long, against two medium. A turn more than half again over its budget is refused once. `turn_length`, `TURN_BUDGETS`. The 500-character hard cap is unchanged.
+- **Vote independence.** The ballot prompt tells players to vote their own read: their own suspect, someone who came for them, or holding out when the table swings. `BALLOT_INDEPENDENCE`.
+
+Gate: `scripts/show_calibration_gate.py <game dirs>` scores games against the show. The five F1 games fail all five gates:
+
+- vote explanation median 63 words (gate 15–35, show 22)
+- turn median 67 words (gate ≤45, show 30)
+- turn p90/median 1.27 (gate ≥2.5)
+- near-unanimous rounds 22% (gate ≤10%, show 2%)
+- distinct names per vote, median 2 (gate ≥3, show 3)
+
+Not yet measured on new games: these changes need a rerun to check.

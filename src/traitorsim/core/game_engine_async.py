@@ -42,13 +42,15 @@ from ..core.game_state import (
 )
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
-from ..mcp.game_tools import PUBLIC_INTERNALS_REJECTED
+from ..mcp.game_tools import PUBLIC_INTERNALS_REJECTED, PUBLIC_LENGTH_REJECTED
 from ..core.deliberation import (
     find_tool_internals,
     phrases_to_avoid,
     public_record_summary,
     sanitise_public_text,
     speaking_order,
+    TURN_BUDGETS,
+    turn_length,
 )
 from ..core.rulesets import ActiveRuleset, RulesetError, resolve_ruleset
 from ..world.bible import gm_world_kwargs, load_overlay
@@ -1833,6 +1835,18 @@ class GameEngineAsync:
         context["phrases_to_avoid"] = phrases_to_avoid(
             statement["text"] for statement in transcript
         )
+        context.pop(PUBLIC_LENGTH_REJECTED, None)
+        speaker = getattr(agent, "player", None)
+        length = turn_length(
+            getattr(speaker, "personality", None),
+            stage,
+            len(accusation_ids),
+            self._deliberation_seed(),
+            self.game_state.day,
+            getattr(speaker, "id", ""),
+        )
+        context["statement_length"] = length
+        context["statement_word_budget"] = TURN_BUDGETS[length]
         try:
             return await agent.make_public_roundtable_statement_async(
                 stage,
@@ -1849,7 +1863,10 @@ class GameEngineAsync:
                 "roundtable_statement_result",
                 "public_record_summary",
                 "phrases_to_avoid",
+                "statement_length",
+                "statement_word_budget",
                 PUBLIC_INTERNALS_REJECTED,
+                PUBLIC_LENGTH_REJECTED,
             ):
                 context.pop(key, None)
 
@@ -1938,6 +1955,9 @@ class GameEngineAsync:
             agent.tool_context.pop("public_record_summary", None)
             agent.tool_context.pop("phrases_to_avoid", None)
             agent.tool_context.pop(PUBLIC_INTERNALS_REJECTED, None)
+            agent.tool_context.pop(PUBLIC_LENGTH_REJECTED, None)
+            agent.tool_context.pop("statement_length", None)
+            agent.tool_context.pop("statement_word_budget", None)
             agent.tool_context.pop("active_ballot_round", None)
             agent.tool_context.pop("public_ballot_rounds", None)
             agent.tool_context.pop("vote_result", None)
@@ -3669,6 +3689,7 @@ class GameEngineAsync:
                 agent.tool_context.pop("vote_result", None)
                 agent.tool_context.pop("ballot_action_invalid", None)
                 agent.tool_context.pop(PUBLIC_INTERNALS_REJECTED, None)
+                agent.tool_context.pop(PUBLIC_LENGTH_REJECTED, None)
                 agent.tool_context["active_ballot_round"] = ballot_context
                 target = await agent.cast_vote_async()
                 vote_result = getattr(agent, "_last_vote_advisory", None)
@@ -3712,6 +3733,7 @@ class GameEngineAsync:
                     agent.tool_context.pop("active_ballot_round", None)
                     agent.tool_context.pop("ballot_action_invalid", None)
                     agent.tool_context.pop(PUBLIC_INTERNALS_REJECTED, None)
+                    agent.tool_context.pop(PUBLIC_LENGTH_REJECTED, None)
                     if hasattr(agent, "_last_vote_advisory"):
                         delattr(agent, "_last_vote_advisory")
             if not per_voter_targets:

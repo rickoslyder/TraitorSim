@@ -231,3 +231,95 @@ PUBLIC_SPEECH_RULES = (
     "(such as 003). Refer to people by name and to earlier remarks by who "
     "said them and what they said."
 )
+
+
+# --- show-calibrated speech length -----------------------------------------
+#
+# Calibrated against 255 aired episodes' subtitles aligned to TraitorBase
+# vote grids (docs/playtests/2026-11-show-spirit-calibration.md). On the
+# show a vote explanation is about 22 words (10th-90th percentile 16-40):
+# a name, a softener, one reason. Round Table turns are mostly short (median
+# about 30 words) with a long tail of defences. The F1 games ran 63-word
+# ballots and uniformly medium 66-word turns. Budgets are soft: an over-long
+# submission is refused once with feedback, and a second is accepted as is.
+
+BALLOT_WORD_BUDGET = 30
+# Refused once above this many words.
+BALLOT_WORD_LIMIT = 45
+
+BALLOT_SPEECH_STYLE = (
+    "Say it the way contestants do on the show: the person's name, maybe a "
+    "short apology or softener, then one reason, in one or two short "
+    f"sentences (about {BALLOT_WORD_BUDGET} words at most). Honest doubt is "
+    "fine (\"it's a gut feeling\", \"I've got nothing concrete\"). Do not "
+    "summarise the whole debate."
+)
+
+BALLOT_INDEPENDENCE = (
+    "Vote your own read, not the room's. On the show, votes usually split "
+    "across three or more names: people vote for whoever they personally "
+    "doubt, for someone who came for them, or stick with their own suspect "
+    "when the table swings elsewhere. Only join the popular name if you "
+    "genuinely share the suspicion."
+)
+
+TURN_BUDGETS = {"short": 20, "medium": 45, "long": 80}
+
+TURN_STYLE = {
+    "short": (
+        "one line, as people speak at the table: a pointed question, a jab, "
+        "or backing someone else's point"
+    ),
+    "medium": "two or three sentences making one point",
+    "long": (
+        "take the floor properly: this is a full speech, but keep it spoken, "
+        "not a written argument"
+    ),
+}
+
+
+def turn_length(
+    personality: Mapping[str, Any] | None,
+    stage: str,
+    accusation_count: int,
+    seed: int,
+    day: int,
+    speaker_id: str,
+) -> str:
+    """Deterministic length bucket (short / medium / long) for one turn.
+
+    Accusations are mostly short; extraverts draw medium and long turns more
+    often, quiet players almost never. A defence scales with the pressure:
+    three or more accusers earn a long defence, two a medium one, a single
+    accusation a short or medium reply.
+    """
+    try:
+        extraversion = float((personality or {}).get("extraversion", 0.5))
+    except (TypeError, ValueError):
+        extraversion = 0.5
+    extraversion = min(1.0, max(0.0, extraversion))
+    if stage == "defence":
+        if accusation_count >= 3:
+            return "long"
+        if accusation_count == 2:
+            return "medium"
+    rng = random.Random(f"traitorsim-turn-length:{seed}:{day}:{stage}:{speaker_id}")
+    roll = rng.random()
+    if stage == "defence":
+        return "medium" if roll < 0.3 + 0.5 * extraversion else "short"
+    p_long = 0.02 + 0.16 * extraversion
+    p_medium = 0.12 + 0.30 * extraversion
+    if roll < p_long:
+        return "long"
+    if roll < p_long + p_medium:
+        return "medium"
+    return "short"
+
+
+def word_count(text: Any) -> int:
+    return len(re.findall(r"[A-Za-z0-9'’-]+", text)) if isinstance(text, str) else 0
+
+
+def turn_word_limit(budget: int) -> int:
+    """Words above which a turn is refused once: half again over budget."""
+    return int(budget * 1.5) + 5

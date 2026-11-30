@@ -39,7 +39,13 @@ from ..world.bible import (
     overlay_for_config,
     player_world_brief_for_config,
 )
-from ..core.deliberation import PUBLIC_SPEECH_RULES
+from ..core.deliberation import (
+    BALLOT_INDEPENDENCE,
+    BALLOT_SPEECH_STYLE,
+    PUBLIC_SPEECH_RULES,
+    TURN_BUDGETS,
+    TURN_STYLE,
+)
 from ..world.decision_briefs import (
     mechanics_for_config,
     pardon_brief,
@@ -931,7 +937,8 @@ class PlayerAgentSDK:
 3. Call `cast_vote` with your target_player_id and reasoning
 {phase_guidance}
 
-Your reasoning is read aloud to everyone. {PUBLIC_SPEECH_RULES}
+Your reasoning is read aloud to everyone. {BALLOT_SPEECH_STYLE} {PUBLIC_SPEECH_RULES}
+{BALLOT_INDEPENDENCE}
 {strategy_rec}
 
 Think strategically based on your role and personality. You MUST call the cast_vote tool."""
@@ -999,6 +1006,14 @@ Think strategically based on your role and personality. You MUST call the cast_v
             if avoid
             else ""
         )
+        length = self.tool_context.get("statement_length")
+        if length in TURN_BUDGETS:
+            length_text = (
+                f"This turn is {length}: {TURN_STYLE[length]}. "
+                f"About {TURN_BUDGETS[length]} words at most."
+            )
+        else:
+            length_text = "Keep the public text concise."
         self.tool_context.pop("roundtable_statement_result", None)
         self.tool_context["active_roundtable_stage"] = stage
         self.tool_context["public_roundtable_transcript"] = [
@@ -1019,7 +1034,7 @@ Think strategically based on your role and personality. You MUST call the cast_v
 Call `make_public_roundtable_statement` exactly once. Use stage `{stage}`. For an
 accusation, identify one other living contestant. For a defence, identify yourself
 and include every supplied accusation statement ID in responds_to_statement_ids.
-Keep the public text concise and ground it in the public record where you can:
+{length_text} Ground it in the public record where you can:
 who was murdered, who was banished and what they were, and who voted with whom.
 {PUBLIC_SPEECH_RULES} Statement IDs belong only in responds_to_statement_ids,
 never in the text.{avoid_text}
