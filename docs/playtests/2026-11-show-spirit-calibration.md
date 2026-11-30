@@ -67,11 +67,14 @@ Ask a later observation pass to look for these, which a generic "what happened" 
 
 ## Subtitles
 
-On disk, no video pull. 204 of 268 English-language episodes, one English SRT each, in `/home/hermes/evidence/traitorsim/calibration-2026-11/subs/`. Main source: OpenSubtitles via the Stremio addon. Gaps filled from SubtitleCat original uploads, English-checked so translations are rejected. Fan uploads, not broadcaster exports.
+On disk, no video pull. 205 of 255 aired English-language episodes, one English SRT each, in `/home/hermes/evidence/traitorsim/calibration-2026-11/subs/`. Main source: OpenSubtitles via the Stremio addon. Gaps filled from SubtitleCat original uploads, English-checked so translations are rejected. Fan uploads, not broadcaster exports.
 
 - Complete: UK S2–S4, US S1–S5, Celebrity S1–S2, Canada S1–S3, Australia S1–S2, NZ S1–S2
-- Partial: UK S1 11/12, Ireland S1 4/12, Canada S4 2/10
-- None online yet: UK S5, US S6, Ireland S2, Australia S3, NZ S3
+- Partial: UK S1 11/12, Ireland S1 4/12, Ireland S2 1/12, Canada S4 2/10
+- None yet: Australia S3, NZ S3
+- Not aired, excluded: UK S5, US S6 (Cinemeta lists dated placeholders only)
+
+Debrid gap-fill: ffmpeg reads the stream and copies only the subtitle track; no video stored. Probe each release first; some have no subtitle track.
 
 Checks: no duplicate files. Every file's recurring names were matched against its own season's cast. One wrong file (Australia S1 e11 labelled as US S1 e11) was caught and removed. Six Canada files use rolling word-by-word captions and need collapsing before any line count. Four files are thin (under 700 cues).
 
