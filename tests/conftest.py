@@ -2,6 +2,13 @@
 
 import pytest
 from src.traitorsim.core.config import GameConfig
+
+
+@pytest.fixture(autouse=True)
+def _no_live_gm_agy(monkeypatch):
+    """Keep GM narration off the real ``agy`` CLI unless a test opts in."""
+    monkeypatch.setenv("TRAITORSIM_GM_BACKEND", "api")
+    monkeypatch.delenv("TRAITORSIM_GM_AGY_BIN", raising=False)
 from src.traitorsim.core.game_state import GameState, Player, Role, TrustMatrix
 
 

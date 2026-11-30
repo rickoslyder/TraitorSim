@@ -26,6 +26,7 @@ from google import genai
 from ..core.config import CHARITY_FINALE_INSTRUCTION, DEFAULT_GEMINI_MODEL
 from ..core.game_state import GameState
 from ..world.brand_leaks import check_text
+from .gm_agy_transport import AgyNarrator, agy_model_for, resolve_agy_binary
 
 # Type checking import to avoid circular dependency
 if TYPE_CHECKING:
@@ -148,6 +149,20 @@ def _record_gm_usage(model: str, usage: Any) -> None:
         pass
 
 
+def _record_gm_usage_row(row: Dict[str, Any]) -> None:
+    """Append one pre-built usage row to TRAITORSIM_GM_USAGE_LOG; never raises."""
+    path = os.getenv("TRAITORSIM_GM_USAGE_LOG")
+    if not path:
+        return
+    try:
+        import json
+
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"ts": time.time(), **row}) + "\n")
+    except Exception:
+        pass
+
+
 class GameMasterInteractions:
     """Gemini Game Master with Interactions API for server-side state.
 
@@ -203,6 +218,36 @@ class GameMasterInteractions:
             self.client = None
             self.current_interaction_id = None
             self.world_bible_file = None
+
+        # Preferred narration path: the Antigravity CLI on the signed-in
+        # Google AI plan. The API key above is the fallback, the built-in
+        # templates the last resort.
+        self.agy: Optional[AgyNarrator] = None
+        agy_binary = resolve_agy_binary()
+        if agy_binary:
+            self.agy = AgyNarrator(
+                agy_binary,
+                agy_model_for(model_name, os.getenv("TRAITORSIM_GEMINI_THINKING_LEVEL")),
+                self._get_system_instruction,
+                world_bible_text=self._bible_text_for_agy(world_bible_text, world_bible_path),
+                usage_recorder=_record_gm_usage_row,
+            )
+            print(f"GM narration: agy ({self.agy.model}), API key fallback: {bool(self.client)}")
+
+    @staticmethod
+    def _bible_text_for_agy(text: Optional[str], path: str) -> Optional[str]:
+        if text is not None:
+            return text
+        try:
+            with open(path, encoding="utf-8") as fh:
+                return fh.read()
+        except OSError:
+            return None
+
+    @property
+    def has_llm(self) -> bool:
+        """True when some model can narrate (agy or API key)."""
+        return bool(self.client) or bool(self.agy and self.agy.available)
 
     def _upload_world_bible_text(self, text: str) -> Any:
         """Upload a composed per-game World Bible through the same retry path."""
@@ -385,6 +430,12 @@ Generate only the narration requested. Do not add meta-commentary or explanation
         Returns:
             Model's response text
         """
+        if self.agy is not None and self.agy.available:
+            text = await self.agy.send(prompt)
+            if text:
+                check_text(text, "gm narration")
+                return text
+            print(f"GM narration: agy call failed ({self.agy.failures} in a row), trying fallback")
         if not self.client:
             return ""
 
@@ -446,7 +497,7 @@ Generate only the narration requested. Do not add meta-commentary or explanation
         Returns:
             Opening narration
         """
-        if not self.client:
+        if not self.has_llm:
             return self._fallback_game_start(players)
 
         prompt = f"""Generate the opening announcement for "The Traitors" game.
@@ -482,7 +533,7 @@ Create a dramatic opening narration (2-3 sentences) welcoming contestants and hi
         Returns:
             Breakfast narration revealing the murder
         """
-        if not self.client:
+        if not self.has_llm:
             return self._fallback_murder(victim_name, day)
 
         prompt = f"""Generate the Breakfast phase announcement for Day {day}.
@@ -517,7 +568,7 @@ Create a dramatic reveal (2-3 sentences) announcing this death to the remaining 
         Returns:
             Mission phase narration
         """
-        if not self.client:
+        if not self.has_llm:
             return self._fallback_mission(mission_type, difficulty)
 
         difficulty_desc = (
@@ -562,7 +613,7 @@ Create a dramatic mission briefing (2-3 sentences) building tension around this 
         Returns:
             Mission result narration
         """
-        if not self.client:
+        if not self.has_llm:
             return self._fallback_mission_result(success_rate, earnings)
 
         result = "succeeded" if success_rate >= 0.5 else "failed"
@@ -605,7 +656,7 @@ Create a dramatic announcement (2-3 sentences) revealing these results."""
         Returns:
             Round Table narration with vote reveal
         """
-        if not self.client:
+        if not self.has_llm:
             return self._fallback_banishment(banished_name, role)
 
         # Get vote count - votes dict is keyed by player_id, not name
@@ -646,7 +697,7 @@ Create a dramatic announcement (2-3 sentences) revealing the banishment and thei
         Returns:
             Finale narration
         """
-        if not self.client:
+        if not self.has_llm:
             return self._fallback_finale(winner, survivors, beneficiary=beneficiary)
 
         prompt = f"""Generate the finale announcement for "The Traitors".
