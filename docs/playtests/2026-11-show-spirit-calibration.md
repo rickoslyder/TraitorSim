@@ -16,7 +16,7 @@ Parsed from TraitorBase season pages, ordinary ballots only, rounds with at leas
 
 Together: 62 rounds, 688 ballots, leading name takes 65%. Unanimous votes are mostly the finale. A genuinely split table (leader under half) is 10 of 62.
 
-TraitorBase's own 11-season count, different filter (clear plurality only): 63% of 1,386 ballots went with the room. UK S2 67%, S3 55%, S4 58%, Celebrity S2 72%, US S1 64%. Same shape as the parse above.
+TraitorBase's own 11-season count, different filter (clear plurality only): 63% of 1,386 ballots went with the room. UK S2 67%, S3 55%, S4 58%, Celebrity S2 72%, "US S1" (actually US S5, see below) 64%. Same shape as the parse above.
 
 The room is right well under half the time. TraitorBase's Turing-points page, UK series, 66 round tables: the player the real votes removed was a Traitor about 35% of the time. A random pick would be about 24%. Their clue-score method would have been about 46%, and they say that gap could still be luck.
 
@@ -73,7 +73,22 @@ Sources: OpenSubtitles via the Stremio addon (156); SubtitleCat original uploads
 
 Checks: no exact or near-duplicate files. Every file's recurring names matched its own season's cast. Two wrong-country files were caught and removed during collection (an AU S1 e11 offered as US, an AU S1 e12 offered as UK). Six Canada S1/S4 files use rolling word-by-word captions and need collapsing before any line count. Four files are thin (under 700 cues).
 
-Not yet aligned to the vote grids. First pass on UK S4 e01: median spoken line 84 characters, 90th percentile 125, longest 214. A count of "I'm voting for" is not useful; the phrase barely appears.
+## Speech length against the vote grids
+
+Each TraitorBase ballot round was matched to its episode's subtitles. The vote reveal is the stretch from the host's "time for talk is over" / "write down the name" to "you have received the most votes". A round counts as aligned only if at least 60% of its ballot targets are named in that stretch. 45 of 66 rounds pass. The other 21 are finales, double banishments and episodes where the host lines were cut or worded differently. Per-round results: `/home/hermes/evidence/traitorsim/calibration-2026-11/subs-vote-alignment.json`.
+
+TraitorBase's `us/season-1` grid is the US S5 cast (Madeline, Arisa, Sherry, Tomica, Victor), not US S1. It matched 13 of 34 voter and target names in the US S5 subtitles and at most 3 in US S1–S4. The "US S1" figures earlier in this doc are US S5.
+
+Compared with the five F1 games (`events.jsonl`, 792 round-table statements, 614 ballot explanations):
+
+- Ballot explanation: the show's players say about 22 words per vote, median (10th–90th percentile 16–40, host lines and tallies removed). The sim's public explanations run 63 words median, 91 at the 90th percentile. About three times too long. Show votes are mostly a name, an apology, and one reason ("Hugo, I'm sorry. Given your speech this morning...").
+- Round-table talk turns: the show's merged subtitle turns run 30 words median, 142 at the 90th percentile, with a long tail (the longest is a 986-word defence run). The sim's statements run 66 median, 84 at the 90th, and never exceed 101. The sim is uniformly medium. The show is mostly short, with a few very long defences.
+- Total talk per round table: aired debate is about 1,400 words over 7.5 minutes (17 rounds where the host's opening line was found). The sim speaks about 1,200 words per day across 18 statements. Similar volume, but the show's is edited footage, so the real table talks longer.
+- Reveal pace: about 3.3 minutes of aired reveal per round, ~178 words a minute in debate.
+
+Caveats: subtitle turns are merged by timing gaps, so two quick speakers can merge into one turn. Aired footage is cut. Word counts include filler ("erm", "like").
+
+Target for the sim: ballot explanations of one or two short sentences, around 20–30 words. Most round-table turns short, with room for an occasional long defence rather than a fixed medium length.
 
 ## What not to do with this
 
