@@ -67,16 +67,11 @@ Ask a later observation pass to look for these, which a generic "what happened" 
 
 ## Subtitles
 
-On disk, no video pull. 205 of 255 aired English-language episodes, one English SRT each, in `/home/hermes/evidence/traitorsim/calibration-2026-11/subs/`. Main source: OpenSubtitles via the Stremio addon. Gaps filled from SubtitleCat original uploads, English-checked so translations are rejected. Fan uploads, not broadcaster exports.
+Complete: 255 of 255 aired English-language episodes, one English SRT each, in `/home/hermes/evidence/traitorsim/calibration-2026-11/subs/` (UK S1–S4, US S1–S5, Celebrity S1–S2, Ireland S1–S2, Canada S1–S4, Australia S1–S3, NZ S1–S3). UK S5 and US S6 have not aired. Per-file source, release and track are in `subs-manifest.json`.
 
-- Complete: UK S2–S4, US S1–S5, Celebrity S1–S2, Canada S1–S3, Australia S1–S2, NZ S1–S2
-- Partial: UK S1 11/12, Ireland S1 4/12, Ireland S2 1/12, Canada S4 2/10
-- None yet: Australia S3, NZ S3
-- Not aired, excluded: UK S5, US S6 (Cinemeta lists dated placeholders only)
+Sources: OpenSubtitles via the Stremio addon (156); SubtitleCat original uploads, English-checked (48); English subtitle tracks demuxed from debrid streams with ffmpeg (51), with no video stored. Fan uploads and release-embedded tracks, not broadcaster exports.
 
-Debrid gap-fill: ffmpeg reads the stream and copies only the subtitle track; no video stored. Probe each release first; some have no subtitle track.
-
-Checks: no duplicate files. Every file's recurring names were matched against its own season's cast. One wrong file (Australia S1 e11 labelled as US S1 e11) was caught and removed. Six Canada files use rolling word-by-word captions and need collapsing before any line count. Four files are thin (under 700 cues).
+Checks: no exact or near-duplicate files. Every file's recurring names matched its own season's cast. Two wrong-country files were caught and removed during collection (an AU S1 e11 offered as US, an AU S1 e12 offered as UK). Six Canada S1/S4 files use rolling word-by-word captions and need collapsing before any line count. Four files are thin (under 700 cues).
 
 Not yet aligned to the vote grids. First pass on UK S4 e01: median spoken line 84 characters, 90th percentile 125, longest 214. A count of "I'm voting for" is not useful; the phrase barely appears.
 
