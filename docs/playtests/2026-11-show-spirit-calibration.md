@@ -110,4 +110,17 @@ Gate: `scripts/show_calibration_gate.py <game dirs>` scores games against the sh
 - near-unanimous rounds 22% (gate ≤10%, show 2%)
 - distinct names per vote, median 2 (gate ≥3, show 3)
 
-Not yet measured on new games: these changes need a rerun to check.
+### Rerun results (2026-11-30, Haiku 5.5 players, same five rulesets)
+
+- **cal1** (one at a time, template host lines): sessions `game_20261130_{191918,200203,204448,212112,220459}`.
+- **cal2** (five side by side, host narration via `agy` on the Google AI plan, API key fallback): sessions `game_20261130_{221822,221827,221833,221839}`. Two games started in the same second and share `221833` (two `session_started` events); the gate counts both. Fixed afterwards: generated session ids now get a `_N` suffix on collision.
+
+All five gates pass on both batches:
+
+- vote explanation median: F1 63, cal1 33, cal2 33 words (show 22)
+- turn median: F1 67, cal1 27, cal2 26 words (show 30)
+- turn p90/median: F1 1.27, cal1 2.52, cal2 2.54
+- near-unanimous rounds: F1 22%, cal1 3.6%, cal2 8.7% (show 2.2%)
+- distinct names per vote, median: F1 2, cal1 3, cal2 3 (show 3)
+
+Still off the show: explanations sit near the top of the band (33 vs 22 words), and the longest turn is ~95 words where show defences run to several hundred. Wall time: cal2 ran five games in ~42 minutes against ~4 hours serial for F1. cal2 narration: 196 of 205 host calls on the plan, 9 single-call fallbacks to the API key.

@@ -93,12 +93,29 @@ class EventBus:
         session_id: Optional[str] = None,
         base_dir: Optional[Union[str, Path]] = None,
     ):
-        self.session_id = session_id or generate_session_id()
         self.base_dir = Path(base_dir) if base_dir else default_sessions_dir()
-        self.session_dir = self.base_dir / self.session_id
-        if self.session_dir.is_symlink():
-            raise OSError("unsafe session directory")
-        self.session_dir.mkdir(parents=True, exist_ok=True)
+        if session_id:
+            self.session_id = session_id
+            self.session_dir = self.base_dir / self.session_id
+            if self.session_dir.is_symlink():
+                raise OSError("unsafe session directory")
+            self.session_dir.mkdir(parents=True, exist_ok=True)
+        else:
+            # Generated ids have one-second resolution; games started in the
+            # same second must not share (and interleave) one directory.
+            self.base_dir.mkdir(parents=True, exist_ok=True)
+            base_id = generate_session_id()
+            for attempt in range(1000):
+                candidate = base_id if attempt == 0 else f"{base_id}_{attempt}"
+                try:
+                    (self.base_dir / candidate).mkdir()
+                except FileExistsError:
+                    continue
+                self.session_id = candidate
+                self.session_dir = self.base_dir / candidate
+                break
+            else:
+                raise OSError("could not allocate a session directory")
         self.events_path = self.session_dir / EVENTS_FILENAME
         self.snapshot_path = self.session_dir / SNAPSHOT_FILENAME
         self.canonical_path = self.session_dir / CANONICAL_FILENAME

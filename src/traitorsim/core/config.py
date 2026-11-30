@@ -4,7 +4,8 @@ Based on comprehensive research of The Traitors Wiki (Dec 2025).
 Supports UK, US, Australia, Canada, and other international rule variants.
 """
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Sequence, Tuple
 
@@ -148,7 +149,9 @@ class GameConfig:
     # ===========================================
     # AI CONFIGURATION
     # ===========================================
-    gemini_model: str = DEFAULT_GEMINI_MODEL
+    gemini_model: str = field(
+        default_factory=lambda: os.getenv("TRAITORSIM_GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+    )
     claude_model: str = "claude-sonnet-4-5-20250929"
 
     # ===========================================
