@@ -116,6 +116,16 @@ EVENT_TOP_LEVEL = {
     "finalist_banished": frozenset({"player_id", "player_name", "role_revealed"}),
     "finale_ended": frozenset({"terminal_condition", "winner"}),
     "finale_unresolved": frozenset({"winner", "reason"}),
+    "mission_completed": frozenset(
+        {
+            "mission_name",
+            "succeeded",
+            "earnings",
+            "prize_pot",
+            "participant_ids",
+            "public_shield_holder_ids",
+        }
+    ),
     "roundtable_statement": frozenset(
         {
             "statement_id",
@@ -776,6 +786,29 @@ def _validate_public_payload(
             or not isinstance(value["public_vote_explanations"], list)
         ):
             raise ReplayValidationError("Malformed vote completion")
+    elif event_type == "mission_completed":
+        if set(value) != EVENT_TOP_LEVEL["mission_completed"]:
+            raise ReplayValidationError("Malformed mission completion")
+        _valid_name(value["mission_name"], "mission name")
+        if not isinstance(value["succeeded"], bool):
+            raise ReplayValidationError("Malformed mission completion")
+        for key in ("earnings", "prize_pot"):
+            amount = value[key]
+            if (
+                isinstance(amount, bool)
+                or not isinstance(amount, (int, float))
+                or not math.isfinite(amount)
+                or amount < 0
+            ):
+                raise ReplayValidationError("Malformed mission amount")
+        for key in ("participant_ids", "public_shield_holder_ids"):
+            ids = value[key]
+            if not isinstance(ids, list) or len(ids) != len(set(map(str, ids))):
+                raise ReplayValidationError("Malformed mission player list")
+            for player_id in ids:
+                known_id(player_id)
+        if not set(value["public_shield_holder_ids"]) <= set(value["participant_ids"]):
+            raise ReplayValidationError("Shield holder outside mission participants")
     elif event_type == "roundtable_statement":
         required = {
             "statement_id",

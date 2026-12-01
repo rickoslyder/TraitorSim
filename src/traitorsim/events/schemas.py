@@ -32,6 +32,7 @@ class EventType(str, Enum):
     FINALE_ENDED = "finale_ended"
     FINALE_UNRESOLVED = "finale_unresolved"
     ROUNDTABLE_STATEMENT = "roundtable_statement"
+    MISSION_COMPLETED = "mission_completed"
 
 
 class ProjectionPhase(str, Enum):

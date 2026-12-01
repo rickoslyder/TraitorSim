@@ -912,7 +912,7 @@ class GameEngineAsync:
         shield_requests = self._normalize_mission_shield_requests(result)
         shield_maximum = self._active_ruleset().shield_max_holders
         self._validate_mission_shield_requests(shield_requests, shield_maximum)
-        self.game_state.apply_shield_grants(
+        applied_grants = self.game_state.apply_shield_grants(
             shield_requests,
             awarded_day=self.game_state.day,
             maximum_holders=shield_maximum,
@@ -921,6 +921,29 @@ class GameEngineAsync:
 
         # Update prize pot
         self.game_state.prize_pot += earnings
+        scores_for_event = getattr(result, "performance_scores", None) or {}
+        succeeded_for_event = bool(scores_for_event) and (
+            sum(scores_for_event.values()) / len(scores_for_event) >= 0.5
+        )
+        # Public record only: private Shield holders are never named here.
+        self._emit_event(
+            EventType.MISSION_COMPLETED,
+            {
+                "mission_name": mission_name,
+                "succeeded": succeeded_for_event,
+                "earnings": float(earnings),
+                "prize_pot": float(self.game_state.prize_pot),
+                "participant_ids": list(mission_participant_ids),
+                "public_shield_holder_ids": sorted(
+                    {
+                        grant.holder_id
+                        for grant in (applied_grants or [])
+                        if grant.visibility is ShieldVisibility.PUBLIC
+                        and grant.holder_id in mission_participant_ids
+                    }
+                ),
+            },
+        )
         if directive is not None and candidate_selection is not None:
             self._commit_seer_candidate(directive, candidate_selection)
         # D1: New Blood's pardon goes to today's top mission performer.
