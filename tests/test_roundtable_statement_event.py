@@ -172,7 +172,7 @@ def test_roundtable_statement_payload_is_schema_closed(tmp_path):
         _record({**good, "stage": "private_deliberation"})
 
     with pytest.raises(ReplayValidationError):
-        _record({**good, "text": "x" * 501})
+        _record({**good, "text": "x" * 1201})
 
     with pytest.raises(ReplayValidationError):
         _record({**good, "text": " leading whitespace"})

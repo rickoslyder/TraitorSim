@@ -25,6 +25,8 @@ from ..events.replay import (
 )
 
 MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH = PUBLIC_STATEMENT_TEXT_MAX_LENGTH
+# Ballot reasons are one or two spoken sentences; they keep the old cap.
+MAX_VOTE_REASONING_LENGTH = 500
 MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH = 500
 
 
@@ -733,9 +735,9 @@ def cast_vote(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(reasoning, str) or not reasoning.strip():
         return _tool_error("Vote reasoning must be non-empty public text")
     reasoning = reasoning.strip()
-    if len(reasoning) > MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH:
+    if len(reasoning) > MAX_VOTE_REASONING_LENGTH:
         return _tool_error(
-            f"Vote reasoning must be at most {MAX_PUBLIC_ROUNDTABLE_TEXT_LENGTH} characters"
+            f"Vote reasoning must be at most {MAX_VOTE_REASONING_LENGTH} characters"
         )
 
     if not player_id or not game_state:

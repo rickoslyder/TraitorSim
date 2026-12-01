@@ -78,7 +78,7 @@ def _bounded(value, depth=0):
         for v in value:
             _bounded(v, depth + 1)
     elif type(value) is str:
-        require(len(value) <= 500)
+        require(len(value) <= 1200)
     else:
         require(value is None or type(value) in (bool, int, float))
 

@@ -302,7 +302,8 @@ async def test_deliberation_uses_the_seeded_order_reproducibly() -> None:
         agents = [_SpyAgent(p) for p in state.players]
         engine = _engine_with(state, agents, seed=11)
         transcript = await engine._run_public_deliberation_async()
-        orders.append([s["speaker_id"] for s in transcript if s["stage"] == "accusation"])
+        # The opening pass; follow-up exchanges add later accusations.
+        orders.append([s["speaker_id"] for s in transcript if s["stage"] == "accusation"][:8])
     expected = speaking_order([f"p{i:02d}" for i in range(8)], 11, 3)
     assert orders[0] == orders[1] == expected
     assert expected != sorted(expected)

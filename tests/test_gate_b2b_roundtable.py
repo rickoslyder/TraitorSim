@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.traitorsim.agents.player_agent_sdk import PlayerAgentSDK
+from src.traitorsim.core.deliberation import MAX_EXCHANGES
 from src.traitorsim.core.config import GameConfig
 from src.traitorsim.core.enums import GamePhase, Role
 from src.traitorsim.core.game_engine_async import GameEngineAsync
@@ -120,9 +121,15 @@ async def test_public_accusation_then_distinct_defence_passes_are_stable_and_sha
         "accusation",
     ]
     assert [item["speaker_id"] for item in transcript[:3]] == ["p01", "p02", "p03"]
-    assert [item["speaker_id"] for item in transcript[3:]] == ["p02", "p03"]
+    assert [item["speaker_id"] for item in transcript[3:5]] == ["p02", "p03"]
+    # Then seeded back-and-forth exchanges: accuser presses, accused answers.
+    exchanges = transcript[5:]
+    assert len(exchanges) % 2 == 0 and len(exchanges) <= 2 * MAX_EXCHANGES
+    for press, reply in zip(exchanges[::2], exchanges[1::2]):
+        assert press["stage"] == "accusation" and reply["stage"] == "defence"
+        assert reply["speaker_id"] == press["subject_id"]
+        assert reply["responds_to_statement_ids"] == [press["statement_id"]]
     assert agents["dead"].statement_calls == []
-    assert len(agents["p02"].statement_calls) == len(agents["p03"].statement_calls) == 2
     assert agents["p01"].statement_calls[0]["transcript"] == []
     assert len(agents["p02"].statement_calls[0]["transcript"]) == 1
     assert len(agents["p03"].statement_calls[0]["transcript"]) == 2
@@ -135,8 +142,8 @@ async def test_public_accusation_then_distinct_defence_passes_are_stable_and_sha
     assert agents["p02"].statement_calls[1]["transcript"] == transcript[:3]
     assert agents["p03"].statement_calls[1]["transcript"] == transcript[:4]
 
-    assert [item["sequence_index"] for item in transcript] == [1, 2, 3, 4, 5]
-    assert [item["statement_id"] for item in transcript] == [
+    assert [item["sequence_index"] for item in transcript] == list(range(1, len(transcript) + 1))
+    assert [item["statement_id"] for item in transcript[:5]] == [
         "roundtable-day-3-statement-001",
         "roundtable-day-3-statement-002",
         "roundtable-day-3-statement-003",
@@ -179,7 +186,7 @@ async def test_ballots_wait_for_deliberation_and_receive_complete_transcript_and
 
     async def no_votes(_allowed_targets=None, **_kwargs):
         order.append("ballots")
-        assert len(state.roundtable_statement_history) == 5
+        assert len(state.roundtable_statement_history) >= 5
         for agent in agents:
             assert (
                 agent.tool_context["public_roundtable_transcript"]
@@ -290,7 +297,7 @@ def test_public_statement_tool_fails_closed_and_validates_stage_subject_text_and
     )
     assert_tool_error(
         make_public_roundtable_statement(
-            {**valid_accusation, "text": "x" * 501}, context
+            {**valid_accusation, "text": "x" * 1201}, context
         )
     )
     assert_tool_error(

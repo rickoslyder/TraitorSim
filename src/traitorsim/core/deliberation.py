@@ -109,6 +109,12 @@ def public_record_summary(game_state: Any) -> str:
                     f"Day {day} Round Table: the vote fell on {name}, who was pardoned "
                     "and stayed (no role revealed)."
                 )
+            elif kind == "mission":
+                outcome = "succeeded" if entry.get("succeeded") else "failed"
+                line = f"Day {day} mission: {outcome}, ${entry.get('earnings', 0):,.0f} added to the pot."
+                if name:
+                    line += f" {name} struggled most."
+                lines.append(line)
             elif kind == "banishment":
                 role = entry.get("revealed_role")
                 outcome = (
@@ -243,9 +249,9 @@ PUBLIC_SPEECH_RULES = (
 # ballots and uniformly medium 66-word turns. Budgets are soft: an over-long
 # submission is refused once with feedback, and a second is accepted as is.
 
-BALLOT_WORD_BUDGET = 30
+BALLOT_WORD_BUDGET = 25
 # Refused once above this many words.
-BALLOT_WORD_LIMIT = 45
+BALLOT_WORD_LIMIT = 40
 
 BALLOT_SPEECH_STYLE = (
     "Say it the way contestants do on the show: the person's name, maybe a "
@@ -263,7 +269,7 @@ BALLOT_INDEPENDENCE = (
     "genuinely share the suspicion."
 )
 
-TURN_BUDGETS = {"short": 20, "medium": 45, "long": 80}
+TURN_BUDGETS = {"short": 20, "medium": 45, "long": 80, "speech": 160}
 
 TURN_STYLE = {
     "short": (
@@ -275,7 +281,64 @@ TURN_STYLE = {
         "take the floor properly: this is a full speech, but keep it spoken, "
         "not a written argument"
     ),
+    "speech": (
+        "the room has turned on you, so fight for your life: a long, emotional, "
+        "spoken defence. Answer each accuser by name, go back over the days, "
+        "turn it on someone else if you believe it"
+    ),
 }
+
+# Rapid back-and-forth after the defences: an accuser and the accused trade
+# short lines. Bounded so a Round Table stays a scene, not a debate.
+MAX_EXCHANGES = 3
+
+TABLE_TEXTURE = (
+    "Real Round Tables are messy. Faithfuls do not know who the Traitors are: "
+    "gut reads, hunches, grudges from breakfast or the mission, and plain "
+    "mistakes are all normal. Someone who has said very little can be called "
+    "out for being quiet."
+)
+
+
+def accusation_tally(transcript: Iterable[Mapping[str, Any]]) -> str:
+    """Public running tally of who has been named so far this Round Table."""
+    named: Dict[str, List[str]] = {}
+    for statement in transcript:
+        if statement.get("stage") != "accusation":
+            continue
+        named.setdefault(statement.get("subject_name", "?"), []).append(
+            statement.get("speaker_name", "?")
+        )
+    if not named:
+        return "Nobody has been named yet."
+    ranked = sorted(named.items(), key=lambda item: (-len(item[1]), item[0]))
+    return "; ".join(
+        f"{name} named by {len(by)} ({', '.join(by)})" for name, by in ranked
+    )
+
+
+def exchange_pairs(
+    transcript: List[Mapping[str, Any]], seed: int, day: int
+) -> List[tuple]:
+    """Seeded (accuser_id, accused_id, accusation_statement_id) pairs.
+
+    Only accused players who defended themselves are eligible; the most
+    accused go first, and each accused gets at most one exchange.
+    """
+    defended = {
+        s.get("speaker_id") for s in transcript if s.get("stage") == "defence"
+    }
+    by_accused: Dict[str, List[Mapping[str, Any]]] = {}
+    for statement in transcript:
+        if statement.get("stage") == "accusation" and statement.get("subject_id") in defended:
+            by_accused.setdefault(statement["subject_id"], []).append(statement)
+    rng = random.Random(f"traitorsim-exchanges:{seed}:{day}")
+    ranked = sorted(by_accused, key=lambda pid: (-len(by_accused[pid]), pid))
+    pairs = []
+    for accused_id in ranked[:MAX_EXCHANGES]:
+        accusation = rng.choice(by_accused[accused_id])
+        pairs.append((accusation["speaker_id"], accused_id, accusation["statement_id"]))
+    return pairs
 
 
 def turn_length(
@@ -286,11 +349,11 @@ def turn_length(
     day: int,
     speaker_id: str,
 ) -> str:
-    """Deterministic length bucket (short / medium / long) for one turn.
+    """Deterministic length bucket (short / medium / long / speech) for one turn.
 
     Accusations are mostly short; extraverts draw medium and long turns more
     often, quiet players almost never. A defence scales with the pressure:
-    three or more accusers earn a long defence, two a medium one, a single
+    three or more accusers earn a full speech, two a long defence, a single
     accusation a short or medium reply.
     """
     try:
@@ -300,9 +363,9 @@ def turn_length(
     extraversion = min(1.0, max(0.0, extraversion))
     if stage == "defence":
         if accusation_count >= 3:
-            return "long"
+            return "speech"
         if accusation_count == 2:
-            return "medium"
+            return "long"
     rng = random.Random(f"traitorsim-turn-length:{seed}:{day}:{stage}:{speaker_id}")
     roll = rng.random()
     if stage == "defence":
@@ -323,3 +386,20 @@ def word_count(text: Any) -> int:
 def turn_word_limit(budget: int) -> int:
     """Words above which a turn is refused once: half again over budget."""
     return int(budget * 1.5) + 5
+
+
+def quiet_players(
+    history: Iterable[Mapping[str, Any]], alive: Mapping[str, str], *, limit: int = 2
+) -> List[str]:
+    """Names of the living players who have said least at earlier Round Tables."""
+    if not alive:
+        return []
+    counts = {pid: 0 for pid in alive}
+    for statement in history:
+        pid = statement.get("speaker_id")
+        if pid in counts:
+            counts[pid] += word_count(statement.get("text"))
+    if not any(counts.values()):
+        return []
+    ranked = sorted(counts, key=lambda pid: (counts[pid], pid))
+    return [alive[pid] for pid in ranked[:limit]]

@@ -68,9 +68,9 @@ def test_turn_length_is_deterministic():
 
 def test_defence_length_scales_with_accusers():
     quiet = {"extraversion": 0.0}
-    assert turn_length(quiet, "defence", 3, 1, 1, "p01") == "long"
-    assert turn_length(quiet, "defence", 4, 1, 1, "p01") == "long"
-    assert turn_length(quiet, "defence", 2, 1, 1, "p01") == "medium"
+    assert turn_length(quiet, "defence", 3, 1, 1, "p01") == "speech"
+    assert turn_length(quiet, "defence", 4, 1, 1, "p01") == "speech"
+    assert turn_length(quiet, "defence", 2, 1, 1, "p01") == "long"
     assert turn_length(quiet, "defence", 1, 1, 1, "p01") in {"short", "medium"}
 
 
@@ -224,7 +224,7 @@ async def test_engine_sets_a_budget_per_turn_and_clears_it():
         assert call["length"] in TURN_BUDGETS
         assert call["budget"] == TURN_BUDGETS[call["length"]]
         if call["stage"] == "defence" and call["n_accusations"] >= 3:
-            assert call["length"] == "long"
+            assert call["length"] == "speech"
     for agent in agents:
         assert "statement_length" not in agent.tool_context
         assert "statement_word_budget" not in agent.tool_context

@@ -50,6 +50,9 @@ from ..core.deliberation import (
     sanitise_public_text,
     speaking_order,
     TURN_BUDGETS,
+    accusation_tally,
+    exchange_pairs,
+    quiet_players,
     turn_length,
 )
 from ..core.rulesets import ActiveRuleset, RulesetError, resolve_ruleset
@@ -929,6 +932,18 @@ class GameEngineAsync:
         success_rate = sum(result.performance_scores.values()) / len(
             result.performance_scores
         )
+        scores = getattr(result, "performance_scores", None) or {}
+        weakest = (
+            self.game_state.get_player(min(scores, key=lambda pid: (scores[pid], pid)))
+            if len(scores) >= 3 and len(set(scores.values())) > 1
+            else None
+        )
+        self._record_public_day_fact(
+            "mission",
+            weakest,
+            succeeded=success_rate >= 0.5,
+            earnings=float(result.earnings or 0),
+        )
         result_narrative = await self.gm.announce_mission_result_async(
             success_rate, result.earnings, self.game_state.day
         )
@@ -1664,7 +1679,12 @@ class GameEngineAsync:
         return True
 
     def _record_public_day_fact(
-        self, kind: str, player: Optional[Player], *, revealed_role: Optional[str] = None
+        self,
+        kind: str,
+        player: Optional[Player],
+        *,
+        revealed_role: Optional[str] = None,
+        **public_fields: Any,
     ) -> None:
         """Append one public fact to the role-safe day record (never a hidden role)."""
         entry: Dict[str, Any] = {"day": self.game_state.day, "kind": kind}
@@ -1673,6 +1693,7 @@ class GameEngineAsync:
             entry["player_name"] = player.name
         if revealed_role is not None:
             entry["revealed_role"] = revealed_role
+        entry.update(public_fields)
         record = getattr(self.game_state, "public_day_record", None)
         if record is None:
             self.game_state.public_day_record = record = []
@@ -1738,6 +1759,35 @@ class GameEngineAsync:
             )
             if statement is not None:
                 transcript.append(statement)
+
+        # Quick back-and-forth: an accuser presses, the accused answers.
+        for accuser_id, accused_id, _ in exchange_pairs(
+            transcript, self._deliberation_seed(), self.game_state.day
+        ):
+            accuser = self.game_state.get_player(accuser_id)
+            accused = self.game_state.get_player(accused_id)
+            if not (accuser and accused and accuser.alive and accused.alive):
+                continue
+            self._in_exchange = True
+            try:
+                self._exchange_target = accused_id
+                press = await self._request_public_statement(
+                    accuser, "accusation", transcript, []
+                )
+                self._exchange_target = None
+                if press is None:
+                    continue
+                transcript.append(press)
+                if press["subject_id"] != accused_id:
+                    continue
+                reply = await self._request_public_statement(
+                    accused, "defence", transcript, [press["statement_id"]]
+                )
+                if reply is not None:
+                    transcript.append(reply)
+            finally:
+                self._in_exchange = False
+                self._exchange_target = None
 
         self.game_state.roundtable_statement_history.extend(transcript)
         return transcript
@@ -1845,8 +1895,23 @@ class GameEngineAsync:
             self.game_state.day,
             getattr(speaker, "id", ""),
         )
+        exchange_target = getattr(self, "_exchange_target", None)
+        in_exchange = bool(getattr(self, "_in_exchange", False))
+        if in_exchange:
+            length = "short"
         context["statement_length"] = length
         context["statement_word_budget"] = TURN_BUDGETS[length]
+        context["statement_moment"] = "exchange" if in_exchange else None
+        context["exchange_target_name"] = (
+            self.game_state.get_player(exchange_target).name
+            if exchange_target and self.game_state.get_player(exchange_target)
+            else None
+        )
+        context["accusation_tally"] = accusation_tally(transcript)
+        context["quiet_players"] = quiet_players(
+            getattr(self.game_state, "roundtable_statement_history", []),
+            {p.id: p.name for p in self.game_state.alive_players},
+        )
         try:
             return await agent.make_public_roundtable_statement_async(
                 stage,
@@ -1865,6 +1930,10 @@ class GameEngineAsync:
                 "phrases_to_avoid",
                 "statement_length",
                 "statement_word_budget",
+                "statement_moment",
+                "exchange_target_name",
+                "accusation_tally",
+                "quiet_players",
                 PUBLIC_INTERNALS_REJECTED,
                 PUBLIC_LENGTH_REJECTED,
             ):
@@ -1926,6 +1995,10 @@ class GameEngineAsync:
         ]
         if not candidates:
             return None
+        target = getattr(self, "_exchange_target", None)
+        pressed = [p for p in candidates if p.id == target]
+        if pressed:
+            candidates = pressed
         subject = min(
             candidates,
             key=lambda candidate: (

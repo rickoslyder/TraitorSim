@@ -289,7 +289,7 @@ def _valid_name(value: Any, label: str = "name") -> str:
     return value
 
 
-PUBLIC_STATEMENT_TEXT_MAX_LENGTH = 500
+PUBLIC_STATEMENT_TEXT_MAX_LENGTH = 1200
 
 
 def is_valid_public_statement_text(

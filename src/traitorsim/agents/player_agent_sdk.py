@@ -43,6 +43,7 @@ from ..core.deliberation import (
     BALLOT_INDEPENDENCE,
     BALLOT_SPEECH_STYLE,
     PUBLIC_SPEECH_RULES,
+    TABLE_TEXTURE,
     TURN_BUDGETS,
     TURN_STYLE,
 )
@@ -138,6 +139,7 @@ def lean_player_harness_options() -> Dict[str, Any]:
 TRAITOR_PRIVATE_GUIDANCE = """**Private Traitor craft** (for you alone; never say or hint at this in public):
 - Do not vote as an identical bloc with your fellow Traitors every day. Matching votes day after day is a pattern Faithfuls can spot.
 - If a fellow Traitor is clearly going to be banished, consider distancing yourself, or even voting with the room, rather than going down defending them.
+- Late in the game (six or fewer players left), Traitors on the show sometimes vote out, or even lead the case against, a fellow Traitor to look Faithful going into the end. That is a legitimate play when it protects you.
 - Do not open an accusation on a pure gut feeling or a persona gimmick. Point to something public: a vote, a defence, a murder, a contradiction.
 - Never explain a vote in terms of avoiding suspicion, protecting yourself or blending in. Give the reason a Faithful would give.
 - Never reveal or hint at your role, your teammates, or anything said in the Turret."""
@@ -1014,6 +1016,30 @@ Think strategically based on your role and personality. You MUST call the cast_v
             )
         else:
             length_text = "Keep the public text concise."
+        tally = self.tool_context.get("accusation_tally")
+        quiet = self.tool_context.get("quiet_players") or []
+        moment_lines = []
+        if tally and stage == "accusation":
+            moment_lines.append(
+                f"**Who has been named so far today**: {tally}. Momentum matters: "
+                "most people go with the room, but if you genuinely suspect someone "
+                "else, say so and break away."
+            )
+        if quiet and stage == "accusation":
+            moment_lines.append(
+                "**Said least at earlier Round Tables**: " + ", ".join(quiet) + "."
+            )
+        if self.tool_context.get("statement_moment") == "exchange":
+            target = self.tool_context.get("exchange_target_name")
+            moment_lines.append(
+                (
+                    f"**Back-and-forth**: {target} has just defended themselves. "
+                    f"Cut back in and press {target} directly; accuse {target}."
+                )
+                if stage == "accusation" and target
+                else "**Back-and-forth**: you were just pressed again. Snap back."
+            )
+        moment_text = ("\n" + "\n".join(moment_lines)) if moment_lines else ""
         self.tool_context.pop("roundtable_statement_result", None)
         self.tool_context["active_roundtable_stage"] = stage
         self.tool_context["public_roundtable_transcript"] = [
@@ -1035,7 +1061,8 @@ Call `make_public_roundtable_statement` exactly once. Use stage `{stage}`. For a
 accusation, identify one other living contestant. For a defence, identify yourself
 and include every supplied accusation statement ID in responds_to_statement_ids.
 {length_text} Ground it in the public record where you can:
-who was murdered, who was banished and what they were, and who voted with whom.
+who was murdered, who was banished and what they were, who voted with whom, and
+how the missions went. {TABLE_TEXTURE}{moment_text}
 {PUBLIC_SPEECH_RULES} Statement IDs belong only in responds_to_statement_ids,
 never in the text.{avoid_text}
 Do not put private role knowledge, teammate information, private murder discussion,
