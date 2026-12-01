@@ -82,6 +82,15 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
         return game_tools.decide_pardon(args, context)
 
     @tool(
+        "decide_shield_disclosure",
+        "Decide whether to keep your secret Shield quiet, tell a few players, or announce it",
+        _input_schema("decide_shield_disclosure"),
+    )
+    async def decide_shield_disclosure_sdk(args: Dict[str, Any]) -> Dict[str, Any]:
+        """Record a private Shield disclosure decision (SDK-wrapped)."""
+        return game_tools.decide_shield_disclosure(args, context)
+
+    @tool(
         "make_public_roundtable_statement",
         "Make the requested public Round Table accusation or defence",
         _input_schema("make_public_roundtable_statement"),
@@ -159,6 +168,7 @@ def create_game_tools_for_player(context: Dict[str, Any]) -> List[SdkMcpTool]:
         choose_seer_target_sdk,
         decide_recruitment_sdk,
         decide_pardon_sdk,
+        decide_shield_disclosure_sdk,
         make_public_roundtable_statement_sdk,
         get_game_state_sdk,
         get_my_suspicions_sdk,

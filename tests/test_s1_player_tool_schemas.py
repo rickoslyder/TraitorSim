@@ -58,6 +58,12 @@ EXPECTED_TYPES = {
         "decision": "boolean",
         "reasoning": "string",
     },
+    "decide_shield_disclosure": {
+        "grant_id": "string",
+        "mode": "string",
+        "told_player_ids": "array",
+        "reasoning": "string",
+    },
     "make_public_roundtable_statement": {
         "stage": "string",
         "subject_player_id": "string",

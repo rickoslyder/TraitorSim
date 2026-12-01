@@ -39,6 +39,7 @@ from ..core.game_state import (
     SeerHistoryRecord,
     ShieldGrantRequest,
     ShieldVisibility,
+    apply_shield_disclosure,
 )
 from ..core.config import GameConfig
 from ..core.enums import GamePhase
@@ -919,6 +920,10 @@ class GameEngineAsync:
             enabled=self._shields_enabled(),
         )
 
+        announced_grant_ids = await self._run_shield_disclosures_async(
+            applied_grants or []
+        )
+
         # Update prize pot
         self.game_state.prize_pot += earnings
         scores_for_event = getattr(result, "performance_scores", None) or {}
@@ -939,6 +944,7 @@ class GameEngineAsync:
                         grant.holder_id
                         for grant in (applied_grants or [])
                         if grant.visibility is ShieldVisibility.PUBLIC
+                        and grant.grant_id not in announced_grant_ids
                         and grant.holder_id in mission_participant_ids
                     }
                 ),
@@ -979,6 +985,59 @@ class GameEngineAsync:
             f"${result.earnings:,.0f} added to pot",
         ]
         await self._parallel_reflection_async(events)
+
+    async def _run_shield_disclosures_async(self, grants: List[Any]) -> set:
+        """Let each secret Shield holder keep it quiet, tell a few, or announce.
+
+        Returns the grant IDs that were announced (public from now on, but not
+        part of the mission's own public award record).
+        """
+        announced: set = set()
+        state = self.game_state
+        for grant in grants:
+            if grant.visibility is not ShieldVisibility.PRIVATE:
+                continue
+            state.shield_knowers.setdefault(grant.grant_id, [grant.holder_id])
+            agent = self.player_agents.get(grant.holder_id)
+            decide = getattr(agent, "decide_shield_disclosure_async", None)
+            decision: Any = None
+            if decide is not None:
+                agent.tool_context["active_shield_offer"] = {"grant_id": grant.grant_id}
+                try:
+                    decision = await decide(grant_id=grant.grant_id)
+                except Exception:
+                    decision = None
+                finally:
+                    agent.tool_context.pop("active_shield_offer", None)
+            mode, told = "keep_secret", []
+            if isinstance(decision, dict) and decision.get("grant_id") == grant.grant_id:
+                mode = decision.get("mode", "keep_secret")
+                told = list(decision.get("told_player_ids") or [])
+            try:
+                audit = apply_shield_disclosure(state, grant.grant_id, mode, told)
+            except ValueError:
+                audit = apply_shield_disclosure(state, grant.grant_id, "keep_secret", [])
+            reasoning = decision.get("reasoning") if isinstance(decision, dict) else None
+            audit["reasoning"] = reasoning[:500] if isinstance(reasoning, str) else None
+            state.shield_disclosure_history.append({"day": state.day, **audit})
+            holder = state.get_player(grant.holder_id)
+            if audit["mode"] == "announce":
+                announced.add(grant.grant_id)
+                self._record_public_day_fact("shield_announced", holder)
+            for told_id in audit["told_ids"]:
+                told_agent = self.player_agents.get(told_id)
+                remember = getattr(
+                    getattr(told_agent, "memory_manager", None), "add_memory", None
+                )
+                if callable(remember) and holder is not None:
+                    try:
+                        remember(
+                            f"Day {state.day}: {holder.name} privately told you they "
+                            "won a Shield at the mission (protected from murder tonight)."
+                        )
+                    except Exception:
+                        pass
+        return announced
 
     def _normalize_mission_shield_requests(
         self, result: Any

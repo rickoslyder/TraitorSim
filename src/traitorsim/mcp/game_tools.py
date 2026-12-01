@@ -448,6 +448,87 @@ PUBLIC_INTERNALS_REJECTED = "public_internals_rejected"
 PUBLIC_LENGTH_REJECTED = "public_length_rejected"
 
 
+MAX_SHIELD_TELL = 3
+
+
+def decide_shield_disclosure(
+    args: Dict[str, Any], context: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Record the holder's single answer on what to do with a private Shield.
+
+    The engine places the offer in ``active_shield_offer`` and applies the
+    answer; any invalid or repeated call poisons it so the Shield stays secret.
+    """
+
+    def reject(message: str) -> Dict[str, Any]:
+        if isinstance(context, dict) and isinstance(
+            context.get("active_shield_offer"), dict
+        ):
+            context.pop("shield_disclosure_result", None)
+            context["shield_disclosure_invalid"] = True
+        return _tool_error(message)
+
+    if not isinstance(args, dict) or not isinstance(context, dict):
+        return _tool_error("Malformed Shield disclosure")
+    offer = context.get("active_shield_offer")
+    player = context.get("player")
+    player_id = context.get("player_id")
+    state = context.get("game_state")
+    if not isinstance(offer, dict) or player is None or state is None:
+        return _tool_error("No active Shield decision")
+    if "shield_disclosure_result" in context or context.get(
+        "shield_disclosure_invalid"
+    ):
+        return reject("Shield decision has already been submitted")
+    grant = next(
+        (
+            g
+            for g in getattr(state, "shield_grants", [])
+            if g.grant_id == offer.get("grant_id")
+        ),
+        None,
+    )
+    if (
+        grant is None
+        or grant.holder_id != player_id
+        or getattr(grant.status, "value", None) != "pending"
+        or getattr(grant.visibility, "value", None) != "private"
+        or player.id != player_id
+        or not player.alive
+    ):
+        return reject("Only the holder of a secret Shield may decide")
+    if args.get("grant_id") != offer.get("grant_id"):
+        return reject("Shield does not match the active decision")
+    mode = args.get("mode")
+    if mode not in {"keep_secret", "tell", "announce"}:
+        return reject("mode must be keep_secret, tell or announce")
+    told = args.get("told_player_ids", [])
+    if not isinstance(told, list) or not all(isinstance(t, str) for t in told):
+        return reject("told_player_ids must be a list of player IDs")
+    if mode == "tell":
+        if not told or len(told) > MAX_SHIELD_TELL or len(set(told)) != len(told):
+            return reject(f"Tell between 1 and {MAX_SHIELD_TELL} different players")
+        for target in told:
+            other = state.get_player(target)
+            if other is None or not other.alive or target == player_id:
+                return reject("You can only tell other living players")
+    elif told:
+        return reject("told_player_ids is only used with mode tell")
+    reasoning = args.get("reasoning")
+    if not isinstance(reasoning, str) or not reasoning.strip():
+        return reject("Shield reasoning must be non-empty")
+    reasoning = reasoning.strip()
+    if len(reasoning) > MAX_PRIVATE_RECRUITMENT_REASONING_LENGTH:
+        return reject("Shield reasoning must be at most 500 characters")
+    context["shield_disclosure_result"] = {
+        "grant_id": offer["grant_id"],
+        "mode": mode,
+        "told_player_ids": list(told) if mode == "tell" else [],
+        "reasoning": reasoning,
+    }
+    return {"content": [{"type": "text", "text": "Shield decision recorded."}]}
+
+
 def _reject_over_length_once(
     text: str, limit: int, context: Dict[str, Any], what: str
 ) -> Optional[Dict[str, Any]]:
@@ -1163,6 +1244,20 @@ TOOL_DEFINITIONS = {
                 "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},
             },
             "required": ["day", "banished_player_id", "decision", "reasoning"],
+        },
+    },
+    "decide_shield_disclosure": {
+        "function": decide_shield_disclosure,
+        "description": "Decide whether to keep your secret Shield quiet, tell a few players, or announce it",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "grant_id": {"type": "string"},
+                "mode": {"type": "string", "enum": ["keep_secret", "tell", "announce"]},
+                "told_player_ids": {"type": "array", "items": {"type": "string"}},
+                "reasoning": {"type": "string", "minLength": 1, "maxLength": 500},
+            },
+            "required": ["grant_id", "mode", "reasoning"],
         },
     },
     "make_public_roundtable_statement": {

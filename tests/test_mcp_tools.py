@@ -314,7 +314,7 @@ def test_tool_server_initialization():
     """Test GameToolServer initialization."""
     server = GameToolServer()
 
-    assert len(server.get_tool_names()) == 12
+    assert len(server.get_tool_names()) == 13
     assert "choose_seer_target" in server.get_tool_names()
     assert "decide_recruitment" in server.get_tool_names()
     assert "decide_pardon" in server.get_tool_names()
@@ -328,7 +328,7 @@ def test_tool_server_get_tools_for_sdk():
     server = GameToolServer()
     tools = server.get_tools_for_sdk()
 
-    assert len(tools) == 12
+    assert len(tools) == 13
     for tool in tools:
         assert "name" in tool
         assert "function" in tool

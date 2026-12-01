@@ -148,3 +148,48 @@ def test_mission_completed_schema_is_closed(mutate):
     mutate(payload)
     with pytest.raises(ReplayValidationError):
         _validate_public_payload(payload, knowledge, "mission_completed", 2, "mission")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode,told", [("announce", []), ("tell", ["p01"]), ("bogus", [])])
+async def test_mission_runs_holder_disclosure(tmp_path, monkeypatch, mode, told):
+    import src.traitorsim.core.game_engine_async as mod
+
+    state = _state()
+    engine, fake = _engine(tmp_path, state, [_grant("p03", ShieldVisibility.PRIVATE)])
+    monkeypatch.setattr(mod, "MISSION_TYPES", [fake])
+    monkeypatch.setattr(mod, "MISSION_NAMES", {fake: "Fake Heist"})
+    monkeypatch.setattr(engine, "_apply_director_seer_policy", lambda: None)
+    offers = []
+
+    class Holder:
+        tool_context = {}
+
+        async def decide_shield_disclosure_async(self, *, grant_id):
+            offers.append(dict(self.tool_context["active_shield_offer"]))
+            return {"grant_id": grant_id, "mode": mode, "told_player_ids": told, "reasoning": "r"}
+
+    engine.player_agents = {"p03": Holder()}
+    await engine._run_mission_phase_async()
+
+    [grant] = state.shield_grants
+    assert offers == [{"grant_id": grant.grant_id}]
+    assert "active_shield_offer" not in engine.player_agents["p03"].tool_context
+    seen_by_traitor = state.private_knowledge_for("p01").get("shield_grants", [])
+    seen_by_other = state.private_knowledge_for("p02").get("shield_grants", [])
+    [audit] = state.shield_disclosure_history
+    if mode == "announce":
+        assert grant.visibility is ShieldVisibility.PUBLIC
+        assert seen_by_other
+        assert any(
+            e.get("kind") == "shield_announced" and e.get("player_id") == "p03"
+            for e in state.public_day_record
+        )
+    elif mode == "tell":
+        assert grant.visibility is ShieldVisibility.PRIVATE
+        assert seen_by_traitor and not seen_by_other
+    else:  # invalid answer falls back to keeping it secret
+        assert audit["mode"] == "keep_secret"
+        assert not seen_by_traitor and not seen_by_other
+    record = [r for r in engine.event_bus.read_canonical() if r["type"] == "mission_completed"][0]
+    assert record["public_payload"]["public_shield_holder_ids"] == []

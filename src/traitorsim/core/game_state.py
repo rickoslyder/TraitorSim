@@ -745,6 +745,11 @@ class GameState:
     # Complete per-grant history. Compatibility fields are synchronized mirrors
     # only and never confer protection.
     shield_grants: List[ShieldGrant] = field(default_factory=list)
+    # Host-only: private Shield grant_id -> sorted player IDs who know of it
+    # (holder plus anyone the holder told). Announced Shields become public.
+    shield_knowers: Dict[str, List[str]] = field(default_factory=dict)
+    # Host-only audit of each holder's keep/tell/announce decision.
+    shield_disclosure_history: List[Dict[str, Any]] = field(default_factory=list)
 
     # Current phase data
     last_murder_victim: Optional[str] = None
@@ -1323,7 +1328,10 @@ class GameState:
             for grant in sorted(self.shield_grants, key=self._shield_sort_key)
             if grant.status is ShieldGrantStatus.PENDING
             and grant.visibility is ShieldVisibility.PRIVATE
-            and grant.holder_id == viewer.id
+            and (
+                grant.holder_id == viewer.id
+                or viewer.id in self.shield_knowers.get(grant.grant_id, ())
+            )
         ]
         if visible_shields:
             knowledge["shield_grants"] = visible_shields
@@ -1609,6 +1617,8 @@ class GameState:
                 grant.to_dict()
                 for grant in sorted(self.shield_grants, key=self._shield_sort_key)
             ],
+            "shield_knowers": self.shield_knowers,
+            "shield_disclosure_history": self.shield_disclosure_history,
             "breakfast_order_history": self.breakfast_order_history,
             "trust_snapshots": self.trust_snapshots,
             "events": self.events,
@@ -1701,3 +1711,49 @@ class GameState:
         self.lifecycle_result = normalized_result
         self.game_end_announcement_completed = game_end_announcement_completed
         self.game_ended_published = game_ended_published
+
+
+def apply_shield_disclosure(
+    state: "GameState", grant_id: str, mode: str, told_ids: List[str]
+) -> Dict[str, Any]:
+    """Apply a holder's disclosure of a pending private Shield.
+
+    ``keep_secret`` changes nothing; ``tell`` adds living players to the
+    grant's knower set; ``announce`` makes the grant public. Returns a
+    host-only audit record.
+    """
+    grant = next((g for g in state.shield_grants if g.grant_id == grant_id), None)
+    if (
+        grant is None
+        or grant.status is not ShieldGrantStatus.PENDING
+        or grant.visibility is not ShieldVisibility.PRIVATE
+    ):
+        raise ValueError("No pending private Shield to disclose")
+    if mode not in {"keep_secret", "tell", "announce"}:
+        raise ValueError("Unknown Shield disclosure mode")
+    knowers = set(state.shield_knowers.get(grant_id, [])) | {grant.holder_id}
+    told: List[str] = []
+    if mode == "tell":
+        for player_id in told_ids:
+            player = state.get_player(player_id)
+            if player is None or not player.alive or player_id == grant.holder_id:
+                raise ValueError("Shield can only be told to other living players")
+            told.append(player_id)
+        knowers |= set(told)
+    if mode == "announce":
+        grant.visibility = ShieldVisibility.PUBLIC
+        holder = state.get_player(grant.holder_id)
+        state.add_event(
+            "SHIELD_ANNOUNCED",
+            "mission",
+            target=grant.holder_id,
+            data={"visibility": "public", "holder_id": grant.holder_id},
+            narrative=f"{holder.name if holder else grant.holder_id} revealed a Shield.",
+        )
+    state.shield_knowers[grant_id] = sorted(knowers)
+    return {
+        "grant_id": grant_id,
+        "holder_id": grant.holder_id,
+        "mode": mode,
+        "told_ids": sorted(told),
+    }

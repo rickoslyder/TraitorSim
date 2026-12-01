@@ -99,6 +99,7 @@ PLAYER_GAME_TOOL_NAMES = (
     "choose_seer_target",
     "decide_recruitment",
     "decide_pardon",
+    "decide_shield_disclosure",
     "submit_finale_decision",
     "cast_finale_banishment_vote",
     "update_suspicion",
@@ -860,6 +861,49 @@ class PlayerAgentSDK:
         finally:
             self.tool_context.pop("pardon_decision_result", None)
             self.tool_context.pop("pardon_action_invalid", None)
+
+    async def decide_shield_disclosure_async(
+        self, *, grant_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """Ask the holder what to do with a secret Shield; None keeps it secret."""
+        offer = self.tool_context.get("active_shield_offer")
+        if offer != {"grant_id": grant_id}:
+            return None
+        self.tool_context.pop("shield_disclosure_result", None)
+        self.tool_context.pop("shield_disclosure_invalid", None)
+        others = ", ".join(
+            f"{p.name} (`{p.id}`)"
+            for p in self.game_state.alive_players
+            if p.id != self.player.id
+        )
+        prompt = (
+            "You won a Shield at today's mission and nobody else saw it go to you. "
+            "It protects you from murder tonight only. Choose what to do with that "
+            "information:\n"
+            "- keep_secret: nobody learns you have it. If the Traitors pick you "
+            "tonight and fail, people may later ask why you hid it.\n"
+            "- tell: privately tell 1-3 players you trust. They will know, and if "
+            "one of them is a Traitor, the Traitors know too.\n"
+            "- announce: everyone knows. The Traitors will not waste a murder on "
+            "you, but people may wonder why you wanted protection.\n"
+            "On the show, players do all three; none is the safe default.\n\n"
+            f"Living players: {others}\n\n"
+            f"Call `decide_shield_disclosure` exactly once with grant_id `{grant_id}`, "
+            "a mode, told_player_ids (only for tell), and short private reasoning."
+        )
+        try:
+            await self._query_with_fallback(prompt)
+            if self.tool_context.get("shield_disclosure_invalid"):
+                return None
+            result = self.tool_context.get("shield_disclosure_result")
+            if not isinstance(result, dict) or result.get("grant_id") != grant_id:
+                return None
+            return dict(result)
+        except Exception:
+            return None
+        finally:
+            self.tool_context.pop("shield_disclosure_result", None)
+            self.tool_context.pop("shield_disclosure_invalid", None)
 
     async def decide_finale_end_banish_async(
         self, finale_round: int, allowed_options: List[str]
