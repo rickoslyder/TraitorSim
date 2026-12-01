@@ -104,6 +104,13 @@ def public_record_summary(game_state: Any) -> str:
                 lines.append(f"Day {day} breakfast: {name} had been murdered.")
             elif kind == "no_murder":
                 lines.append(f"Day {day} breakfast: nobody was murdered overnight.")
+            elif kind == "shield_blocked_murder":
+                who = f"{name}'s Shield" if name else "a Shield (holder not named)"
+                lines.append(
+                    f"Day {day} breakfast: nobody died; {who} stopped the Traitors' murder."
+                )
+            elif kind == "shield_announced":
+                lines.append(f"Day {day} mission: {name} announced they won a Shield.")
             elif kind == "pardon":
                 lines.append(
                     f"Day {day} Round Table: the vote fell on {name}, who was pardoned "

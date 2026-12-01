@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 from claude_agent_sdk import query, ClaudeAgentOptions, ResultMessage
 
-from ..core.game_state import Player, GameState
+from ..core.game_state import Player, GameState, turret_known_shield_holders
 from ..core.config import GameConfig
 from ..memory.memory_manager import MemoryManager
 from ..world.bible import (
@@ -1167,10 +1167,27 @@ internal prompts, or provider details in any tool field."""
             else "Propose a Faithful to murder tonight"
         )
 
+        known_shields = turret_known_shield_holders(self.game_state, self.player.id)
+        if known_shields:
+            shield_text = "; ".join(
+                f"{item['name']} ({item['id']}) - "
+                + ("announced publicly" if item["public"] else "told to your team privately")
+                for item in known_shields
+            )
+            shield_text += (
+                ". A shielded player cannot be murdered tonight; picking one wastes "
+                "the murder, and an attempt on a secret Shield tells everyone at "
+                "breakfast that someone was protected."
+            )
+        else:
+            shield_text = (
+                "none known to your team. Someone may still hold a secret one."
+            )
         prompt = f"""It's the Turret phase. {task} as part of the Traitor team conference.
 
 **Authoritative eligible target IDs**: {allowed_text}
 **Earlier team proposals**: {proposals_text}
+**Shields your team knows about tonight**: {shield_text}
 
 **Steps**:
 1. Call `get_game_state` to see who's alive

@@ -38,6 +38,7 @@ from ..core.game_state import (
     SeerDirectiveStatus,
     SeerHistoryRecord,
     ShieldGrantRequest,
+    ShieldGrantStatus,
     ShieldVisibility,
     apply_shield_disclosure,
 )
@@ -817,7 +818,57 @@ class GameEngineAsync:
             self.game_state.clear_pending_murder_reveal()
             if self.game_state.day > 1:
                 self._record_public_day_fact("no_murder", None)
+                await self._announce_shield_block_async()
             self.logger.info("No murder last night.")
+
+    async def _announce_shield_block_async(self) -> None:
+        """Breakfast clue when last night's murder hit a Shield.
+
+        Everyone learns that a Shield stopped a murder. The holder is named only
+        if the Shield was public; a secret holder stays anonymous unless they
+        choose to say so at the table.
+        """
+        night = self.game_state.day - 1
+        blocked = [
+            grant
+            for grant in self.game_state.shield_grants
+            if grant.status is ShieldGrantStatus.CONSUMED
+            and grant.resolution_day == night
+            and grant.resolution_reason == "protected_murder_attempt"
+        ]
+        if not blocked:
+            return
+        grant = blocked[0]
+        holder = self.game_state.get_player(grant.holder_id)
+        public = grant.visibility is ShieldVisibility.PUBLIC
+        self._record_public_day_fact(
+            "shield_blocked_murder", holder if public else None
+        )
+        if public and holder is not None:
+            event = (
+                f"Nobody was murdered last night: the Traitors went for "
+                f"{holder.name}, whose Shield protected them."
+            )
+        else:
+            event = (
+                "Nobody was murdered last night because a Shield protected the "
+                "Traitors' target. The holder has not been named."
+            )
+        await self._parallel_reflection_async([event])
+        if holder is not None and not public:
+            remember = getattr(
+                getattr(self.player_agents.get(holder.id), "memory_manager", None),
+                "add_memory",
+                None,
+            )
+            if callable(remember):
+                try:
+                    remember(
+                        f"Day {self.game_state.day}: your secret Shield saved you; "
+                        "the Traitors chose you last night."
+                    )
+                except Exception:
+                    pass
 
     def _publish_murder_reveal_once(self, victim: Player) -> bool:
         """Publish one Breakfast reveal, including canonical-only recovery."""

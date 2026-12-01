@@ -1757,3 +1757,32 @@ def apply_shield_disclosure(
         "mode": mode,
         "told_ids": sorted(told),
     }
+
+
+def turret_known_shield_holders(state: "GameState", viewer_id: str) -> List[Dict[str, Any]]:
+    """Pending Shields a Traitor can raise at the turret tonight.
+
+    The viewer's own knowledge plus anything a visible living teammate knows
+    (shared in conversation). Never includes Shields nobody on the team knows.
+    """
+    own = state.private_knowledge_for(viewer_id)
+    viewers = [viewer_id] + [t["id"] for t in own.get("living_traitor_teammates", [])]
+    seen: Dict[str, Dict[str, Any]] = {}
+    for vid in viewers:
+        for grant in state.private_knowledge_for(vid).get("shield_grants", []):
+            if grant.get("status") != "pending":
+                continue
+            holder = state.get_player(grant.get("holder_id"))
+            if holder is None or not holder.alive:
+                continue
+            item = seen.setdefault(
+                holder.id,
+                {
+                    "id": holder.id,
+                    "name": holder.name,
+                    "public": grant.get("visibility") == "public",
+                    "designated_murder_day": grant.get("designated_murder_day"),
+                },
+            )
+            item["public"] = item["public"] or grant.get("visibility") == "public"
+    return sorted(seen.values(), key=lambda item: item["id"])
