@@ -597,3 +597,12 @@ def test_casting_relaxes_unique_names_only_when_the_library_runs_short(caplog) -
     assert len(cast) == 4  # still fills the roster
     assert _name_clash_count(cast) == 3
     assert any("repeats" in r.message for r in caplog.records)
+
+
+def test_public_record_summary_whole_game_track_record() -> None:
+    summary = public_record_summary(_history_state())
+    assert "Voting record vs revealed roles" in summary
+    assert "Name00: voted for revealed Traitors 1, for revealed Faithfuls 0, elsewhere when a Traitor went 0" in summary
+    assert "Name05: voted for revealed Traitors 0, for revealed Faithfuls 0, elsewhere when a Traitor went 1" in summary
+    # Dead players and unrevealed roles never appear in the record.
+    assert "Name02:" not in summary

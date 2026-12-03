@@ -107,7 +107,8 @@ def public_record_summary(game_state: Any) -> str:
             elif kind == "shield_blocked_murder":
                 who = f"{name}'s Shield" if name else "a Shield (holder not named)"
                 lines.append(
-                    f"Day {day} breakfast: nobody died; {who} stopped the Traitors' murder."
+                    f"Day {day} breakfast: nobody died; {who} stopped the Traitors' murder. "
+                    "The Traitors chose that player as last night's target."
                 )
             elif kind == "shield_announced":
                 lines.append(f"Day {day} mission: {name} announced they won a Shield.")
@@ -132,7 +133,69 @@ def public_record_summary(game_state: Any) -> str:
             lines.extend(
                 _ballot_lines([r for r in rounds if r["day"] == day], names)
             )
+    lines.extend(_track_record_lines(game_state, events, rounds, names))
     return "\n".join(lines)
+
+
+def _track_record_lines(
+    game_state: Any,
+    events: Sequence[Mapping[str, Any]],
+    rounds: Sequence[Mapping[str, Any]],
+    names: Mapping[str, str],
+) -> List[str]:
+    """Whole-game voting record against publicly revealed roles.
+
+    On the show the strongest Faithful evidence is who voted for (or away
+    from) a player later revealed as a Traitor. Only banishments with a
+    publicly revealed role count; nothing hidden is used.
+    """
+    revealed = {
+        (e["day"], e.get("player_id")): e.get("revealed_role")
+        for e in events
+        if e.get("kind") == "banishment" and e.get("revealed_role")
+    }
+    if not revealed:
+        return []
+    living = {
+        player.id
+        for player in getattr(game_state, "players", [])
+        if getattr(player, "alive", False)
+    }
+    on_traitor: Dict[str, int] = {}
+    on_faithful: Dict[str, int] = {}
+    away_from_traitor: Dict[str, int] = {}
+    traitor_days = 0
+    for record in rounds:
+        day = record["day"]
+        banished = [pid for (d, pid), _ in revealed.items() if d == day]
+        if not banished:
+            continue
+        role = str(revealed[(day, banished[0])]).lower()
+        traitor_days += role == "traitor"
+        for ballot in record.get("ballots", []):
+            voter, target = ballot.get("voter_id"), ballot.get("target_id")
+            if voter not in living or target is None:
+                continue
+            if target == banished[0]:
+                bucket = on_traitor if role == "traitor" else on_faithful
+                bucket[voter] = bucket.get(voter, 0) + 1
+            elif role == "traitor":
+                away_from_traitor[voter] = away_from_traitor.get(voter, 0) + 1
+    if not (on_traitor or on_faithful or away_from_traitor):
+        return []
+    rows = []
+    for pid in sorted(living, key=lambda p: names.get(p, p)):
+        t, f, a = on_traitor.get(pid, 0), on_faithful.get(pid, 0), away_from_traitor.get(pid, 0)
+        if t or f or a:
+            rows.append(
+                f"  {names.get(pid, pid)}: voted for revealed Traitors {t}, "
+                f"for revealed Faithfuls {f}, elsewhere when a Traitor went {a}"
+            )
+    header = (
+        f"Voting record vs revealed roles (whole game, living players; "
+        f"{traitor_days} Traitor banishment(s) so far):"
+    )
+    return [header, *rows]
 
 
 _WORD = re.compile(r"[a-z']+")
