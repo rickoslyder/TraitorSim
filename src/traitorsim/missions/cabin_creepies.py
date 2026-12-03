@@ -24,7 +24,8 @@ class CabinCreepiesMission(BaseMission):
                 max(0.0, min(1.0, base * random.uniform(0.8, 1.2))), 2
             )
         average = sum(scores.values()) / len(scores) if scores else 0.0
-        earnings = self.config.mission_base_reward * average
+        succeeded, earnings = self._settle(scores)
+        shield_winner = self._shield_winner(scores)
         ordered = sorted(scores, key=lambda player_id: (scores[player_id], player_id))
         scared = self.game_state.get_player(ordered[0]) if ordered else None
         calm = self.game_state.get_player(ordered[-1]) if ordered else None
@@ -36,7 +37,11 @@ class CabinCreepiesMission(BaseMission):
             f"${earnings:,.0f} added to the prize pot."
         )
         return MissionResult(
-            average >= 0.5, earnings, performance_scores=scores, narrative=narrative
+            succeeded,
+            earnings,
+            shield_winner=shield_winner,
+            performance_scores=scores,
+            narrative=narrative,
         )
 
     def get_description(self) -> str:

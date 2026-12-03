@@ -25,7 +25,8 @@ class FuneralMission(BaseMission):
                 max(0.0, min(1.0, base * random.uniform(0.75, 1.25))), 2
             )
         average = sum(scores.values()) / len(scores) if scores else 0.0
-        earnings = self.config.mission_base_reward * average
+        succeeded, earnings = self._settle(scores)
+        shield_winner = self._shield_winner(scores)
         best_id = max(scores, key=scores.get) if scores else None
         best = self.game_state.get_player(best_id) if best_id else None
         narrative = (
@@ -35,7 +36,11 @@ class FuneralMission(BaseMission):
             f"${earnings:,.0f} added to the prize pot."
         )
         return MissionResult(
-            average >= 0.5, earnings, performance_scores=scores, narrative=narrative
+            succeeded,
+            earnings,
+            shield_winner=shield_winner,
+            performance_scores=scores,
+            narrative=narrative,
         )
 
     def get_description(self) -> str:

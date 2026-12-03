@@ -23,7 +23,8 @@ class CrossbowMission(BaseMission):
                 max(0.0, min(1.0, base * random.uniform(0.8, 1.2))), 2
             )
         average = sum(scores.values()) / len(scores) if scores else 0.0
-        earnings = self.config.mission_base_reward * average
+        succeeded, earnings = self._settle(scores)
+        shield_winner = self._shield_winner(scores)
         counts: Dict[str, int] = {}
         for target_id in selections.values():
             counts[target_id] = counts.get(target_id, 0) + 1
@@ -36,7 +37,11 @@ class CrossbowMission(BaseMission):
             f"${earnings:,.0f} added to the prize pot."
         )
         return MissionResult(
-            average >= 0.5, earnings, performance_scores=scores, narrative=narrative
+            succeeded,
+            earnings,
+            shield_winner=shield_winner,
+            performance_scores=scores,
+            narrative=narrative,
         )
 
     def _select_target(self, shooter, alive_players) -> str:

@@ -123,6 +123,12 @@ class GameConfig:
     mission_difficulty: float = (
         0.3  # Lower = easier (0.5 was too hard, caused ~25% success)
     )
+    # Missions v1 calibration (aired survey: 94/97 missions succeed, median
+    # pot share 83%, Shields in ~52% of episodes, usually one).
+    mission_bank_floor: float = 0.5  # share banked = floor + slope * avg score
+    mission_bank_slope: float = 0.8
+    mission_failure_rate: float = 0.03  # whole-mission flop, banks nothing
+    mission_shield_rate: float = 0.52  # chance a mission awards one Shield
     enable_dramatic_entry: bool = True  # Breakfast order tells
 
     # ===========================================

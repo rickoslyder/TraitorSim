@@ -978,8 +978,8 @@ class GameEngineAsync:
         # Update prize pot
         self.game_state.prize_pot += earnings
         scores_for_event = getattr(result, "performance_scores", None) or {}
-        succeeded_for_event = bool(scores_for_event) and (
-            sum(scores_for_event.values()) / len(scores_for_event) >= 0.5
+        succeeded_for_event = bool(scores_for_event) and bool(
+            getattr(result, "success", False)
         )
         # Public record only: private Shield holders are never named here.
         self._emit_event(
@@ -1021,7 +1021,7 @@ class GameEngineAsync:
         self._record_public_day_fact(
             "mission",
             weakest,
-            succeeded=success_rate >= 0.5,
+            succeeded=succeeded_for_event,
             earnings=float(result.earnings or 0),
         )
         result_narrative = await self.gm.announce_mission_result_async(
@@ -1032,7 +1032,7 @@ class GameEngineAsync:
 
         # Agents reflect on mission
         events = [
-            f"Mission {'succeeded' if success_rate >= 0.5 else 'failed'}",
+            f"Mission {'succeeded' if succeeded_for_event else 'failed'}",
             f"${result.earnings:,.0f} added to pot",
         ]
         await self._parallel_reflection_async(events)

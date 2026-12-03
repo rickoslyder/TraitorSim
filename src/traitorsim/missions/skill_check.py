@@ -43,16 +43,9 @@ class SkillCheckMission(BaseMission):
             if performance >= 0.5:
                 total_successes += 1
 
-        # Calculate earnings based on average performance (not just success count)
         avg_performance = sum(performance_scores.values()) / len(alive) if alive else 0
-        earnings = base_reward * avg_performance
-
-        shield_winner = None
-        if self.config.enable_shields and performance_scores:
-            shield_winner = min(
-                performance_scores,
-                key=lambda player_id: (-performance_scores[player_id], player_id),
-            )
+        succeeded, earnings = self._settle(performance_scores)
+        shield_winner = self._shield_winner(performance_scores)
 
         # Generate narrative
         narrative = (
@@ -62,7 +55,7 @@ class SkillCheckMission(BaseMission):
         )
 
         return MissionResult(
-            success=(avg_performance >= 0.5),
+            success=succeeded,
             earnings=earnings,
             shield_winner=shield_winner,
             performance_scores=performance_scores,

@@ -62,6 +62,8 @@ def make_engine(state, target="faithful_a", *, shields=True):
             total_players=len(state.players),
             num_traitors=1,
             enable_shields=shields,
+            mission_shield_rate=1.0,
+            mission_failure_rate=0.0,
             enable_death_list=False,
             # Not a Seer test: keep the D1 Seer policy out of mission scoring.
             director_seer_policy=False,
@@ -81,7 +83,7 @@ def test_skill_check_awards_unique_high_score_role_neutrally(monkeypatch):
     uniform = Mock(side_effect=[1.3, 0.7, 0.8, 0.9])
     monkeypatch.setattr("src.traitorsim.missions.skill_check.random.uniform", uniform)
 
-    result = SkillCheckMission(state, GameConfig(enable_shields=True)).execute()
+    result = SkillCheckMission(state, GameConfig(enable_shields=True, mission_shield_rate=1.0, mission_failure_rate=0.0)).execute()
 
     assert result.shield_winner == "traitor"
     assert result.shield_grants == []
@@ -96,7 +98,7 @@ def test_skill_check_rounded_score_tie_uses_smallest_player_id(monkeypatch):
         Mock(side_effect=[0.7, 1.01, 1.02, 0.8]),
     )
 
-    result = SkillCheckMission(state, GameConfig(enable_shields=True)).execute()
+    result = SkillCheckMission(state, GameConfig(enable_shields=True, mission_shield_rate=1.0, mission_failure_rate=0.0)).execute()
 
     assert result.performance_scores["faithful_a"] == 0.43
     assert result.performance_scores["faithful_b"] == 0.43
@@ -120,7 +122,7 @@ def test_skill_check_empty_roster_is_safe_and_awards_no_shield(monkeypatch):
     uniform = Mock()
     monkeypatch.setattr("src.traitorsim.missions.skill_check.random.uniform", uniform)
 
-    result = SkillCheckMission(state, GameConfig(enable_shields=True)).execute()
+    result = SkillCheckMission(state, GameConfig(enable_shields=True, mission_shield_rate=1.0, mission_failure_rate=0.0)).execute()
 
     assert result.shield_winner is None
     assert result.performance_scores == {}

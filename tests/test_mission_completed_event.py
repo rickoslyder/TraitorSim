@@ -45,6 +45,8 @@ def _engine(tmp_path: Path, state: GameState, grants) -> GameEngineAsync:
             total_players=len(state.players),
             num_traitors=1,
             enable_event_log=True,
+            mission_shield_rate=1.0,
+            mission_failure_rate=0.0,
             voice_mode="disabled",
             gemini_api_key=None,
             anthropic_api_key=None,
@@ -67,6 +69,7 @@ def _engine(tmp_path: Path, state: GameState, grants) -> GameEngineAsync:
 
         def execute(self):
             return SimpleNamespace(
+                success=True,
                 earnings=1500.0,
                 performance_scores={"p01": 0.9, "p02": 0.4, "p03": 0.7, "p04": 0.6},
                 shield_grants=grants,

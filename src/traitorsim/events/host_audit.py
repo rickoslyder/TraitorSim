@@ -80,6 +80,9 @@ def build_host_audit(
         "prize_adjustment_history": get("prize_adjustment_history", []),
         "no_murder_final_transition": get("no_murder_final_transition"),
         "prize_award": get("prize_award"),
+        "shield_grants": get("shield_grants", []),
+        "shield_knowers": get("shield_knowers", {}),
+        "shield_disclosure_history": get("shield_disclosure_history", []),
     }
     return _to_jsonable(audit)
 
