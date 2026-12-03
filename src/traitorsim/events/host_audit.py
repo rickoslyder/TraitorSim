@@ -83,6 +83,7 @@ def build_host_audit(
         "shield_grants": get("shield_grants", []),
         "shield_knowers": get("shield_knowers", {}),
         "shield_disclosure_history": get("shield_disclosure_history", []),
+        "public_day_record": get("public_day_record", []),
     }
     return _to_jsonable(audit)
 
