@@ -27,9 +27,10 @@ SHOW = {
     "turn_words_p90": 142,
     "unanimous_share": 1 / 45,
     "distinct_targets_median": 3,
-    # Vote-grid x Wikipedia roles, UK S2/S3/S4 + UK Celebrity S2 (2026-12-04).
+    # Vote-grid x Wikipedia roles, UK S2/S3/S4 + UK Celebrity S2 (2026-12-04);
+    # non-final Round Tables only: Traitor-on-Traitor 33/117 = 0.28.
     "faithful_accuracy": 0.32,
-    "traitor_on_traitor": 0.25,
+    "traitor_on_traitor": 0.28,
 }
 
 # Outcome is a sanity warning only, never a gate: five aired seasons cannot
