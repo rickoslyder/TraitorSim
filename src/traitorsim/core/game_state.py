@@ -13,12 +13,36 @@ Voice Integration:
 """
 
 from dataclasses import dataclass, field
-from typing import List, Dict, Optional, Any, Callable, Coroutine, TYPE_CHECKING
+from typing import List, Dict, Optional, Any, Callable, Coroutine, Literal, TYPE_CHECKING
 import numpy as np
 from .enums import GamePhase, Role
+from .state_machine import (
+    BanishmentStatus,
+    MurderStatus,
+    evaluate_win_condition,
+    evaluate_win_outcome,
+    transition_phase,
+    WinOutcome,
+)
 
 if TYPE_CHECKING:
     from ..voice.voice_emitter import VoiceEmitter
+
+
+@dataclass(frozen=True)
+class BanishmentOutcome:
+    """Result of executing a Round Table banishment via GameState."""
+
+    status: BanishmentStatus
+    player: Optional["Player"] = None
+
+
+@dataclass(frozen=True)
+class MurderOutcome:
+    """Result of executing a Turret / Ultimatum murder via GameState."""
+
+    status: MurderStatus
+    player: Optional["Player"] = None
 
 
 @dataclass
@@ -49,7 +73,7 @@ class Player:
     # Archetype and persona data (from World Bible system)
     archetype_id: Optional[str] = None  # e.g., "prodigy", "charming_sociopath"
     archetype_name: Optional[str] = None  # e.g., "The Prodigy"
-    demographics: Dict[str, any] = field(default_factory=dict)
+    demographics: Dict[str, Any] = field(default_factory=dict)
     # {"age": 29, "location": "Manchester", "occupation": "NHS nurse", "ethnicity": "British-Pakistani"}
     backstory: Optional[str] = None  # Rich narrative from Deep Research
     strategic_profile: Optional[str] = None  # How they approach the game
@@ -189,16 +213,141 @@ class GameState:
     def check_win_condition(self) -> Optional[Role]:
         """
         Check if game has ended and who won.
-        Returns Role.FAITHFUL, Role.TRAITOR, or None
+        Returns Role.FAITHFUL, Role.TRAITOR, or None.
         """
-        traitor_count = len(self.alive_traitors)
-        faithful_count = len(self.alive_faithful)
+        return evaluate_win_condition(
+            len(self.alive_faithful),
+            len(self.alive_traitors),
+        )
 
-        if traitor_count == 0:
-            return Role.FAITHFUL  # Faithful win
-        elif traitor_count >= faithful_count:
-            return Role.TRAITOR  # Traitors win (majority)
-        return None  # Game continues
+    def evaluate_win_outcome(self) -> WinOutcome:
+        """Return the exhaustive WinOutcome classification for current counts."""
+        return evaluate_win_outcome(
+            len(self.alive_faithful),
+            len(self.alive_traitors),
+        )
+
+    # ------------------------------------------------------------------
+    # Single-owner state transition & player lifecycle mutations
+    # ------------------------------------------------------------------
+
+    def transition_to(self, target: GamePhase) -> GamePhase:
+        """Validate and perform a canonical phase transition.
+
+        This is the single owner for GameState.phase transitions across engines.
+        """
+        self.phase = transition_phase(self.phase, target)
+        return self.phase
+
+    def set_phase_from_snapshot(self, target: GamePhase) -> GamePhase:
+        """Hydrate phase directly when deserializing an external snapshot."""
+        self.phase = target
+        return self.phase
+
+    def banish_player(
+        self,
+        player_id: str,
+        *,
+        record_by: Literal["id", "name"] = "name",
+        shield_blocks_banishment: bool = False,
+    ) -> BanishmentOutcome:
+        """Single-owner banishment transition preserving player conservation."""
+        player = self.get_player(player_id)
+        if player is None:
+            return BanishmentOutcome(status=BanishmentStatus.INVALID_TARGET)
+        if not player.alive:
+            return BanishmentOutcome(status=BanishmentStatus.ALREADY_DEAD, player=player)
+
+        if shield_blocks_banishment and player.has_shield:
+            player.has_shield = False
+            if self.shield_holder in (player.id, player.name):
+                self.shield_holder = None
+            return BanishmentOutcome(
+                status=BanishmentStatus.BLOCKED_BY_SHIELD,
+                player=player,
+            )
+
+        player.alive = False
+        marker = player.id if record_by == "id" else player.name
+        self.banished_players.append(marker)
+        return BanishmentOutcome(status=BanishmentStatus.BANISHED, player=player)
+
+    def murder_player(
+        self,
+        player_id: str,
+        *,
+        record_by: Literal["id", "name"] = "name",
+        allow_traitor: bool = False,
+        consume_shield: bool = True,
+        set_last_victim: bool = True,
+    ) -> MurderOutcome:
+        """Single-owner murder transition preserving player conservation and Shield rules."""
+        player = self.get_player(player_id)
+        if player is None:
+            if set_last_victim:
+                self.last_murder_victim = None
+            return MurderOutcome(status=MurderStatus.INVALID_TARGET)
+        if not player.alive:
+            if set_last_victim:
+                self.last_murder_victim = None
+            return MurderOutcome(status=MurderStatus.ALREADY_DEAD, player=player)
+        if not allow_traitor and player.role == Role.TRAITOR:
+            if set_last_victim:
+                self.last_murder_victim = None
+            return MurderOutcome(status=MurderStatus.TARGET_IS_TRAITOR, player=player)
+
+        if consume_shield and player.has_shield:
+            player.has_shield = False
+            if self.shield_holder in (player.id, player.name):
+                self.shield_holder = None
+            if set_last_victim:
+                self.last_murder_victim = None
+            return MurderOutcome(status=MurderStatus.BLOCKED_BY_SHIELD, player=player)
+
+        player.alive = False
+        marker = player.id if record_by == "id" else player.name
+        self.murdered_players.append(marker)
+        if set_last_victim:
+            self.last_murder_victim = marker
+        return MurderOutcome(status=MurderStatus.MURDERED, player=player)
+
+    def recruit_player(
+        self,
+        player_id: str,
+        *,
+        record_by: Literal["id", "name"] = "name",
+    ) -> Optional[Player]:
+        """Single-owner Traitor recruitment transition."""
+        player = self.get_player(player_id)
+        if player is None or not player.alive or player.role == Role.TRAITOR:
+            return None
+        player.role = Role.TRAITOR
+        player.was_recruited = True
+        marker = player.id if record_by == "id" else player.name
+        self.recruited_players.append(marker)
+        return player
+
+    def clear_daggers(self) -> None:
+        """Consume all Daggers after Round Table voting."""
+        for player in self.players:
+            if player.has_dagger:
+                player.has_dagger = False
+        self.dagger_holder = None
+
+    def check_conservation(self) -> bool:
+        """Verify alive + banished + murdered == total_players and no overlap."""
+        alive_count = len(self.alive_players)
+        banished_count = len(self.banished_players)
+        murdered_count = len(self.murdered_players)
+        if alive_count + banished_count + murdered_count != len(self.players):
+            return False
+        if len(set(self.banished_players)) != banished_count:
+            return False
+        if len(set(self.murdered_players)) != murdered_count:
+            return False
+        if set(self.banished_players).intersection(self.murdered_players):
+            return False
+        return True
 
     def get_player(self, player_id: str) -> Optional[Player]:
         """Get player by ID."""

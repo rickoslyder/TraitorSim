@@ -150,6 +150,8 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
   const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pingTimestampRef = useRef<number>(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const generationRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(true);
 
   // Callbacks
   const onAudioReceivedRef = useRef<((data: ArrayBuffer, speaker: string) => void) | null>(null);
@@ -162,6 +164,8 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
 
   // Cleanup function
   const cleanup = useCallback(() => {
+    generationRef.current += 1;
+
     if (pingIntervalRef.current) {
       clearInterval(pingIntervalRef.current);
       pingIntervalRef.current = null;
@@ -173,13 +177,20 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
     }
 
     if (wsRef.current) {
-      wsRef.current.close();
+      const oldWs = wsRef.current;
       wsRef.current = null;
+      oldWs.onopen = null;
+      oldWs.onmessage = null;
+      oldWs.onerror = null;
+      oldWs.onclose = null;
+      oldWs.close();
     }
   }, []);
 
-  // Handle incoming messages
-  const handleMessage = useCallback((event: MessageEvent) => {
+  // Handle incoming messages (generation-fenced)
+  const handleMessage = useCallback((gen: number, event: MessageEvent) => {
+    if (!mountedRef.current || generationRef.current !== gen) return;
+
     // Binary data = audio
     if (event.data instanceof ArrayBuffer) {
       if (onAudioReceivedRef.current) {
@@ -191,6 +202,7 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
     // Blob = audio (some WebSocket implementations)
     if (event.data instanceof Blob) {
       event.data.arrayBuffer().then((buffer) => {
+        if (!mountedRef.current || generationRef.current !== gen) return;
         if (onAudioReceivedRef.current) {
           onAudioReceivedRef.current(buffer, currentSpeakerNameRef.current);
         }
@@ -253,6 +265,7 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
   // Connect to WebSocket server
   const connect = useCallback((url: string, sessionId?: string) => {
     cleanup();
+    const gen = generationRef.current;
     setStatus('connecting');
     setError(null);
 
@@ -268,6 +281,10 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
       ws.binaryType = 'arraybuffer';
 
       ws.onopen = () => {
+        if (!mountedRef.current || generationRef.current !== gen) {
+          ws.close();
+          return;
+        }
         setStatus('connected');
         setError(null);
 
@@ -280,14 +297,16 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
         }, 5000);
       };
 
-      ws.onmessage = handleMessage;
+      ws.onmessage = (event) => handleMessage(gen, event);
 
       ws.onerror = () => {
+        if (!mountedRef.current || generationRef.current !== gen) return;
         setError('WebSocket connection error');
         setStatus('error');
       };
 
       ws.onclose = (event) => {
+        if (!mountedRef.current || generationRef.current !== gen) return;
         setStatus('disconnected');
         cleanup();
 
@@ -363,7 +382,11 @@ export function useVoiceWebSocket(): UseVoiceWebSocketReturn {
 
   // Cleanup on unmount
   useEffect(() => {
-    return cleanup;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cleanup();
+    };
   }, [cleanup]);
 
   return [

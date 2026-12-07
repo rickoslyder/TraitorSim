@@ -20,8 +20,8 @@ import {
   classifyPlayerType,
   getPlayerTypeColor,
   BehavioralStats,
+  type PlayerType,
 } from '../../utils/behavioralStats';
-import type { PlayerType } from '../../utils/behavioralStats';
 import { usePOVVisibility } from '../../hooks/usePOVVisibility';
 
 interface PlayerCardProps {

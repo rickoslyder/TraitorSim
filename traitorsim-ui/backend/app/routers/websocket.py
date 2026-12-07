@@ -54,7 +54,7 @@ def create_session(game_id: str, player_id: str, display_name: str, is_host: boo
     return token
 
 
-@router.websocket("/ws/game/{game_id}")
+@router.websocket("/game/{game_id}")
 async def game_websocket(
     websocket: WebSocket,
     game_id: str,
@@ -115,35 +115,48 @@ async def game_websocket(
             try:
                 # Receive message from client
                 message = await websocket.receive_json()
-                
+
+                if not isinstance(message, dict):
+                    logger.warning(
+                        f"Ignoring non-object JSON message from {player_id}: {type(message).__name__}"
+                    )
+                    try:
+                        await websocket.send_json({
+                            "type": "error",
+                            "error": "Message must be a JSON object",
+                        })
+                    except Exception:
+                        break
+                    continue
+
                 # Handle the message
                 await hub.handle_player_message(game_id, player_id, message)
-                
-            except WebSocketDisconnect:
+
+            except (WebSocketDisconnect, RuntimeError):
                 logger.info(f"WebSocket disconnected for player {player_id}")
                 break
             except Exception as e:
                 logger.error(f"Error handling message from {player_id}: {e}")
-                # Send error to client
+                # Send error to client; if sending fails the socket is closed/broken so exit loop
                 try:
                     await websocket.send_json({
                         "type": "error",
                         "error": "Failed to process message",
                     })
                 except Exception:
-                    pass
-                
-    except WebSocketDisconnect:
+                    break
+
+    except (WebSocketDisconnect, RuntimeError):
         logger.info(f"WebSocket disconnected for player {player_id}")
     except Exception as e:
         logger.error(f"WebSocket error for player {player_id}: {e}")
     finally:
-        # Clean up connection
-        await hub.disconnect(game_id, player_id)
+        # Clean up connection (generation-fenced so stale sockets cannot clobber reconnects)
+        await hub.disconnect(game_id, player_id, connection=connection)
         logger.info(f"WebSocket connection closed for player {player_id}")
 
 
-@router.get("/ws/stats/{game_id}")
+@router.get("/stats/{game_id}")
 async def get_websocket_stats(game_id: str):
     """Get WebSocket connection statistics for a game.
     

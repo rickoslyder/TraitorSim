@@ -31,7 +31,7 @@ def deserialize_game_state(data: Dict[str, Any]) -> GameState:
     """Deserialize GameState from JSON."""
     game_state = GameState()
     game_state.day = data['day']
-    game_state.phase = GamePhase(data['phase'])
+    game_state.set_phase_from_snapshot(GamePhase(data['phase']))
     game_state.prize_pot = data['prize_pot']
 
     # Deserialize players

@@ -151,8 +151,8 @@ class GameEngineHITL:
         self.human_player: Optional[Any] = None
         self.human_player_id: Optional[str] = None
 
-        # State tracking
-        self.phase = GamePhaseHITL.WAITING
+        # State tracking (owned via _set_hitl_phase)
+        self._hitl_phase = GamePhaseHITL.WAITING
         self.day = 0
         self.is_running = False
         self.is_paused = False
@@ -172,6 +172,28 @@ class GameEngineHITL:
         self._on_game_event: Optional[Callable] = None
 
         logger.info(f"GameEngineHITL initialized with human player: {human_player_name}")
+
+    @property
+    def phase(self) -> str:
+        """Current HITL phase label."""
+        return self._hitl_phase
+
+    def _set_hitl_phase(self, new_phase: str) -> None:
+        """Single owner for HITL phase transitions, keeping GameState in sync."""
+        self._hitl_phase = new_phase
+        if self.game_state is None or GamePhase is Any:
+            return
+        mapping = {
+            GamePhaseHITL.BREAKFAST: GamePhase.BREAKFAST,
+            GamePhaseHITL.MISSION: GamePhase.MISSION,
+            GamePhaseHITL.SOCIAL: GamePhase.SOCIAL,
+            GamePhaseHITL.ROUNDTABLE: GamePhase.ROUNDTABLE,
+            GamePhaseHITL.TURRET: GamePhase.TURRET,
+            GamePhaseHITL.COMPLETE: GamePhase.ENDED,
+        }
+        target = mapping.get(new_phase)
+        if target is not None and self.game_state.phase != target:
+            self.game_state.transition_to(target)
 
     # === Setup ===
 
@@ -369,7 +391,7 @@ class GameEngineHITL:
         logger.info("=== TraitorSim HITL Game Starting ===")
 
         # Wait for human to connect
-        self.phase = GamePhaseHITL.WAITING
+        self._set_hitl_phase(GamePhaseHITL.WAITING)
         await self._wait_for_human()
 
         # Initialize game
@@ -409,7 +431,7 @@ class GameEngineHITL:
 
         finally:
             self.is_running = False
-            self.phase = GamePhaseHITL.COMPLETE
+            self._set_hitl_phase(GamePhaseHITL.COMPLETE)
 
     async def _wait_for_human(self):
         """Wait for human player to connect."""
@@ -442,7 +464,7 @@ class GameEngineHITL:
 
     async def _run_breakfast_phase(self):
         """Run breakfast phase with murder reveal."""
-        self.phase = GamePhaseHITL.BREAKFAST
+        self._set_hitl_phase(GamePhaseHITL.BREAKFAST)
         await self._broadcast_phase_change()
 
         logger.info("\n--- Breakfast Phase ---")
@@ -475,7 +497,7 @@ class GameEngineHITL:
 
     async def _run_mission_phase(self):
         """Run mission phase."""
-        self.phase = GamePhaseHITL.MISSION
+        self._set_hitl_phase(GamePhaseHITL.MISSION)
         await self._broadcast_phase_change()
 
         logger.info("\n--- Mission Phase ---")
@@ -490,7 +512,7 @@ class GameEngineHITL:
 
     async def _run_social_phase(self):
         """Run social phase with human conversation."""
-        self.phase = GamePhaseHITL.SOCIAL
+        self._set_hitl_phase(GamePhaseHITL.SOCIAL)
         await self._broadcast_phase_change()
 
         logger.info("\n--- Social Phase ---")
@@ -513,7 +535,7 @@ class GameEngineHITL:
 
     async def _run_roundtable_phase(self):
         """Run Round Table with voice orchestration."""
-        self.phase = GamePhaseHITL.ROUNDTABLE
+        self._set_hitl_phase(GamePhaseHITL.ROUNDTABLE)
         await self._broadcast_phase_change()
 
         logger.info("\n--- Round Table Phase ---")
@@ -580,7 +602,7 @@ class GameEngineHITL:
 
     async def _run_turret_phase(self):
         """Run Turret phase (traitor murder selection)."""
-        self.phase = GamePhaseHITL.TURRET
+        self._set_hitl_phase(GamePhaseHITL.TURRET)
         await self._broadcast_phase_change()
 
         logger.info("\n--- Turret Phase ---")
@@ -629,10 +651,9 @@ class GameEngineHITL:
             if response:
                 for p in self.game_state.players:
                     if p.name.lower() == response.lower():
-                        p.alive = False
-                        self.game_state.murdered_players.append(p.name)
-                        self.game_state.last_murder_victim = p.name
-                        logger.info(f"Traitors murdered: {p.name}")
+                        outcome = self.game_state.murder_player(p.id, record_by="name")
+                        if outcome.player and outcome.status.value == "murdered":
+                            logger.info(f"Traitors murdered: {outcome.player.name}")
                         break
         else:
             # AI traitors choose
@@ -642,12 +663,9 @@ class GameEngineHITL:
                     try:
                         victim_id = await traitor_agent.choose_murder_victim_async()
                         if victim_id:
-                            victim = self.game_state.get_player(victim_id)
-                            if victim:
-                                victim.alive = False
-                                self.game_state.murdered_players.append(victim.name)
-                                self.game_state.last_murder_victim = victim.name
-                                logger.info(f"Traitors murdered: {victim.name}")
+                            outcome = self.game_state.murder_player(victim_id, record_by="name")
+                            if outcome.player and outcome.status.value == "murdered":
+                                logger.info(f"Traitors murdered: {outcome.player.name}")
                     except Exception as e:
                         logger.error(f"Murder selection failed: {e}")
 
@@ -688,9 +706,11 @@ class GameEngineHITL:
         if not banished_player:
             return
 
-        # Banish
-        banished_player.alive = False
-        self.game_state.banished_players.append(banished_player.name)
+        # Banish via single-owner GameState mutation
+        outcome = self.game_state.banish_player(banished_id, record_by="name")
+        if not outcome.player or outcome.status.value != "banished":
+            return
+        banished_player = outcome.player
 
         # Announcement
         vote_count = vote_counts[banished_id]

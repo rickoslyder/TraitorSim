@@ -4,6 +4,11 @@
  */
 
 
+import {
+  getPhaseMetadata,
+  normalizeLifecyclePhase,
+} from '../../types/canonical';
+
 interface PhaseIndicatorProps {
   day: number;
   phase: string;
@@ -12,16 +17,6 @@ interface PhaseIndicatorProps {
   totalPlayers?: number;
 }
 
-// Phase display configuration
-const PHASE_CONFIG: Record<string, { icon: string; color: string; label: string }> = {
-  breakfast: { icon: '☀️', color: 'text-yellow-400', label: 'Breakfast' },
-  mission: { icon: '🎯', color: 'text-blue-400', label: 'Mission' },
-  social: { icon: '💬', color: 'text-purple-400', label: 'Social' },
-  roundtable: { icon: '🗳️', color: 'text-orange-400', label: 'Round Table' },
-  turret: { icon: '🗡️', color: 'text-red-400', label: 'Night' },
-  complete: { icon: '🏆', color: 'text-green-400', label: 'Game Over' },
-};
-
 export function PhaseIndicator({
   day,
   phase,
@@ -29,12 +24,16 @@ export function PhaseIndicator({
   aliveCount,
   totalPlayers,
 }: PhaseIndicatorProps) {
-  const phaseKey = phase.toLowerCase().replace('state_', '');
-  const config = PHASE_CONFIG[phaseKey] || {
-    icon: '⏳',
-    color: 'text-gray-400',
-    label: phase,
-  };
+  const lifecycle = normalizeLifecyclePhase(phase);
+  const config =
+    lifecycle === 'ended'
+      ? { icon: '🏆', color: 'text-green-400', label: 'Game Over' }
+      : lifecycle === 'initialization'
+      ? { icon: '⏳', color: 'text-gray-400', label: 'Preparing' }
+      : (() => {
+          const meta = getPhaseMetadata(lifecycle);
+          return { icon: meta.icon, color: meta.textColor, label: meta.label };
+        })();
 
   return (
     <div className="flex flex-wrap items-center gap-4 bg-gray-800 rounded-lg p-4">

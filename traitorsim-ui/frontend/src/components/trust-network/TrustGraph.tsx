@@ -10,7 +10,11 @@
  */
 
 import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react';
-import ForceGraph2D, { ForceGraphMethods } from 'react-force-graph-2d';
+import ForceGraph2D, {
+  type ForceGraphMethods,
+  type LinkObject,
+  type NodeObject,
+} from 'react-force-graph-2d';
 import type { Player } from '../../types/player';
 import type { TrustMatrix } from '../../types/trust';
 import { matrixToEdges, getSuspicionColor, interpolateTrust } from '../../types/trust';
@@ -50,7 +54,7 @@ interface GraphLink {
 
 export function TrustGraph({ players, trustMatrix, width, height }: TrustGraphProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const graphRef = useRef<ForceGraphMethods<GraphNode, GraphLink>>();
+  const graphRef = useRef<ForceGraphMethods<NodeObject<GraphNode>, LinkObject<GraphNode, GraphLink>>>();
 
   // Responsive sizing
   const containerSize = useContainerSize(containerRef);
@@ -377,7 +381,7 @@ export function TrustGraph({ players, trustMatrix, width, height }: TrustGraphPr
     >
       {graphWidth > 0 && graphHeight > 0 && (
         <ForceGraph2D
-          ref={graphRef as React.MutableRefObject<ForceGraphMethods<GraphNode, GraphLink> | undefined>}
+          ref={graphRef}
           graphData={graphData}
           width={graphWidth}
           height={graphHeight}

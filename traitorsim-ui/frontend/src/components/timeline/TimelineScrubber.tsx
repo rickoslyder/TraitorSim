@@ -13,20 +13,20 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import type { Phase } from '../../types/game';
 import type { GameEvent, EventType } from '../../types/events';
-import { normalizePhase } from '../../types/game';
+import { CANONICAL_PHASES, PHASE_METADATA, normalizePhase } from '../../types/canonical';
 import { useGameStore } from '../../stores/gameStore';
 
 // ============================================================================
-// Constants (hoisted outside component for performance)
+// Constants (sourced from canonical.ts, hoisted outside component)
 // ============================================================================
 
-const PHASES: { id: Phase; label: string; icon: string; color: string }[] = [
-  { id: 'breakfast', label: 'Breakfast', icon: '🍳', color: 'bg-yellow-500' },
-  { id: 'mission', label: 'Mission', icon: '🎯', color: 'bg-green-500' },
-  { id: 'social', label: 'Social', icon: '💬', color: 'bg-blue-500' },
-  { id: 'roundtable', label: 'Round Table', icon: '🗳️', color: 'bg-purple-500' },
-  { id: 'turret', label: 'Turret', icon: '🗡️', color: 'bg-red-500' },
-];
+const PHASES: { id: Phase; label: string; icon: string; color: string }[] =
+  CANONICAL_PHASES.map((id) => ({
+    id,
+    label: PHASE_METADATA[id].label,
+    icon: PHASE_METADATA[id].icon,
+    color: PHASE_METADATA[id].badgeColor,
+  }));
 
 // Event types that get markers on the timeline
 const MARKER_EVENTS: EventType[] = [

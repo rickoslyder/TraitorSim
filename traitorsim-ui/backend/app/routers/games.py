@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any
 import os
 import logging
+import re
+import tempfile
 
 from ..db import database as db
 from ..cache import cache, invalidate_game
@@ -193,33 +195,38 @@ async def import_game(file: UploadFile = File(...)):
     Upload a JSON game file to import it into the database.
     The file will be temporarily saved and then imported.
     """
-    if not file.filename.endswith('.json'):
+    if not file.filename or not file.filename.endswith('.json'):
         raise HTTPException(status_code=400, detail="File must be a JSON file")
 
-    # Save to temp file
-    temp_path = Path(f"/tmp/{file.filename}")
-    try:
-        content = await file.read()
-        with open(temp_path, "wb") as f:
-            f.write(content)
+    # Sanitize and bound filename stem inside a self-cleaning temp directory
+    # (prevents path traversal, NUL-byte / ENAMETOOLONG crashes, and temp leaks).
+    raw_stem = Path(file.filename).stem
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]", "_", raw_stem)[:100]
+    if safe_stem in ("", ".", "..") or not safe_stem.strip("."):
+        safe_stem = "imported_game"
+    safe_name = f"{safe_stem}.json"
 
-        # Import to database
-        game_id = await db.migrate_json_to_db(temp_path)
+    with tempfile.TemporaryDirectory(prefix="traitorsim_import_") as temp_dir:
+        temp_path = Path(temp_dir) / safe_name
+        try:
+            content = await file.read()
+            temp_path.write_bytes(content)
 
-        # Invalidate list cache
-        cache.invalidate("games:list")
+            # Import to database
+            game_id = await db.migrate_json_to_db(temp_path)
 
-        return ImportResponse(
-            id=game_id,
-            message="Game imported successfully"
-        )
-    except Exception as e:
-        logger.error(f"Failed to import uploaded game: {e}")
-        raise HTTPException(status_code=500, detail=f"Import failed: {str(e)}")
-    finally:
-        # Cleanup temp file
-        if temp_path.exists():
-            temp_path.unlink()
+            # Invalidate list cache
+            cache.invalidate("games:list")
+
+            return ImportResponse(
+                id=game_id,
+                message="Game imported successfully"
+            )
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"Failed to import uploaded game: {e}")
+            raise HTTPException(status_code=500, detail=f"Import failed: {str(e)}")
 
 
 @router.post("/refresh")

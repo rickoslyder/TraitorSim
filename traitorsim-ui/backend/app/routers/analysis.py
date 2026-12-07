@@ -387,12 +387,12 @@ async def get_breakfast_analysis(game_id: str) -> Dict[str, Any]:
             last_arrivals[last] = last_arrivals.get(last, 0) + 1
 
     # Identify suspicious patterns (arrived last multiple times but never murdered)
+    suspicious_late_arrivers = []
     game = await db.get_game(game_id)
     if game:
         murdered = game.get("murdered_players", [])
         players = game.get("players", {})
 
-        suspicious_late_arrivers = []
         for player_id, count in last_arrivals.items():
             player = players.get(player_id, {})
             player_name = player.get("name", player_id)

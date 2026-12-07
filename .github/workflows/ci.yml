@@ -1,0 +1,153 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "hardening/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-tests:
+    name: Python Engine & Backend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install -r traitorsim-ui/backend/requirements.txt
+      - name: Run core engine & property tests
+        run: PYTHONPATH=.:src pytest tests/ -v
+      - name: Run UI backend & concurrency tests
+        run: PYTHONPATH=.:src:traitorsim-ui/backend pytest traitorsim-ui/backend/tests/ -v
+
+  frontend-checks:
+    name: Frontend Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: traitorsim-ui/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: traitorsim-ui/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit & Chaos Tests
+        run: npx vitest run
+      - name: Production Build
+        run: npm run build
+
+  architecture-ratchets:
+    name: Architecture Ratchets & Drift Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install minimal runtime deps for table export
+        run: pip install numpy pydantic fastapi
+      - name: Verify architecture ratchets & Lean table sync
+        run: python3 scripts/check_architecture_ratchets.py
+
+  formal-tla:
+    name: Formal Verification — TLA+ (TLC)
+    runs-on: ubuntu-latest
+    env:
+      TLA_VERSION: "v1.7.4"
+      TLA_SHA256: "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Cache tla2tools.jar
+        id: tla-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/tla
+          key: tla2tools-${{ env.TLA_VERSION }}-${{ env.TLA_SHA256 }}
+      - name: Download & SHA256-verify tla2tools.jar
+        if: steps.tla-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/tla
+          curl -fsSL "https://github.com/tlaplus/tlaplus/releases/download/${TLA_VERSION}/tla2tools.jar" -o /tmp/tla/tla2tools.jar
+          echo "${TLA_SHA256}  /tmp/tla/tla2tools.jar" | sha256sum -c -
+      - name: Verify SHA256 on cached jar
+        run: echo "${TLA_SHA256}  /tmp/tla/tla2tools.jar" | sha256sum -c -
+      - name: Run TLC on Fixed (must pass) and Buggy (must fail with exit 12 & expected invariant)
+        run: |
+          set -euo pipefail
+          for spec in formal/tla/*.tla; do
+            [[ "$spec" == *_TTrace_* ]] && continue
+            base="${spec%.tla}"
+            echo "=== Checking ${base}_Fixed.cfg (expect PASS) ==="
+            java -XX:+UseParallelGC -cp /tmp/tla/tla2tools.jar tlc2.TLC \
+              -metadir "/tmp/tlc-meta-$(basename "$base")-fixed" \
+              -config "${base}_Fixed.cfg" "$spec"
+            for buggy in "${base}"_Buggy*.cfg; do
+              expected_inv="$(awk '/^INVARIANT[[:space:]]+/ {print $2; exit}' "$buggy")"
+              echo "=== Checking ${buggy} (expect exit 12 + Invariant ${expected_inv} violated) ==="
+              set +e
+              tlc_out="$(java -XX:+UseParallelGC -cp /tmp/tla/tla2tools.jar tlc2.TLC \
+                -metadir "/tmp/tlc-meta-$(basename "$buggy")" \
+                -config "$buggy" "$spec" 2>&1)"
+              rc=$?
+              set -e
+              echo "$tlc_out"
+              if [ "$rc" -ne 12 ]; then
+                echo "ERROR: ${buggy} exited with code ${rc}, expected 12 (safety/invariant violation)!"
+                exit 1
+              fi
+              if ! printf '%s\n' "$tlc_out" | grep -qE "Invariant ${expected_inv} is violated"; then
+                echo "ERROR: ${buggy} did not report expected invariant '${expected_inv}' violation!"
+                exit 1
+              fi
+              echo "OK: ${buggy} exited 12 and violated ${expected_inv} as expected."
+            done
+          done
+
+  formal-lean:
+    name: Formal Verification — Lean 4
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache elan Lean 4 toolchain
+        id: lean-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            formal/lean/.lake
+          key: lean4-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.lean') }}
+      - name: Install elan if lake is missing
+        run: |
+          if [ ! -x "$HOME/.elan/bin/lake" ]; then
+            curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+            sh /tmp/elan-init.sh -y --default-toolchain none
+          fi
+      - name: Verify Lean table drift, proofs & kernel axioms
+        run: |
+          export PATH="$HOME/.elan/bin:$PATH"
+          pip install numpy pydantic fastapi
+          python3 scripts/export_state_tables.py --check
+          cd formal/lean
+          lake build
+          cd ../..
+          python3 scripts/check_architecture_ratchets.py --require-lean-axioms

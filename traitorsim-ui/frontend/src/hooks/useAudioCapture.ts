@@ -10,7 +10,7 @@
  * Works with the HITL WebSocket server for real-time voice input.
  */
 
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 
 // ============================================================================
 // Types
@@ -76,7 +76,23 @@ const EMPTY_CONFIG: AudioCaptureConfig = {};
 // ============================================================================
 
 export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseAudioCaptureReturn {
-  const settings = useMemo(() => ({ ...DEFAULT_CONFIG, ...config }), [config]);
+  const {
+    sampleRate = DEFAULT_CONFIG.sampleRate,
+    bufferSize = DEFAULT_CONFIG.bufferSize,
+    echoCancellation = DEFAULT_CONFIG.echoCancellation,
+    noiseSuppression = DEFAULT_CONFIG.noiseSuppression,
+    autoGainControl = DEFAULT_CONFIG.autoGainControl,
+  } = config;
+  const settings = useMemo(
+    () => ({
+      sampleRate,
+      bufferSize,
+      echoCancellation,
+      noiseSuppression,
+      autoGainControl,
+    }),
+    [sampleRate, bufferSize, echoCancellation, noiseSuppression, autoGainControl]
+  );
 
   // State
   const [hasPermission, setHasPermission] = useState(false);
@@ -86,9 +102,14 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
   const [error, setError] = useState<string | null>(null);
   const [deviceLabel, setDeviceLabel] = useState<string | null>(null);
 
-  // Refs for cleanup
+  // Refs for cleanup and unmount safety
+  const mountedRef = useRef<boolean>(true);
+  const captureGenRef = useRef<number>(0);
+  const isCapturingRef = useRef<boolean>(false);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -96,9 +117,18 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
 
   // Clean up resources
   const cleanup = useCallback(() => {
-    if (animationFrameRef.current) {
+    captureGenRef.current += 1;
+    isCapturingRef.current = false;
+
+    if (animationFrameRef.current !== null) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
+    }
+
+    if (processorNodeRef.current) {
+      processorNodeRef.current.onaudioprocess = null;
+      processorNodeRef.current.disconnect();
+      processorNodeRef.current = null;
     }
 
     if (workletNodeRef.current) {
@@ -111,23 +141,37 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
       analyserRef.current = null;
     }
 
+    if (sourceNodeRef.current) {
+      sourceNodeRef.current.disconnect();
+      sourceNodeRef.current = null;
+    }
+
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
 
-    if (audioContextRef.current?.state !== 'closed') {
-      audioContextRef.current?.close();
+    if (audioContextRef.current) {
+      const ctx = audioContextRef.current;
       audioContextRef.current = null;
+      if (ctx.state !== 'closed') {
+        void ctx.close();
+      }
     }
 
-    setIsCapturing(false);
-    setAudioLevel(0);
+    if (mountedRef.current) {
+      setIsCapturing(false);
+      setAudioLevel(0);
+    }
   }, []);
 
   // Cleanup on unmount
   useEffect(() => {
-    return cleanup;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cleanup();
+    };
   }, [cleanup]);
 
   // Request microphone permission
@@ -146,17 +190,23 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
         video: false,
       });
 
-      // Get device info
+      // Stop the stream immediately (we only requested permission)
       const audioTrack = stream.getAudioTracks()[0];
-      setDeviceLabel(audioTrack.label || 'Default microphone');
-
-      // Stop the stream (we just wanted permission)
+      const label = audioTrack?.label || 'Default microphone';
       stream.getTracks().forEach(track => track.stop());
 
+      if (!mountedRef.current) {
+        return false;
+      }
+
+      setDeviceLabel(label);
       setHasPermission(true);
       setIsPending(false);
       return true;
     } catch (err) {
+      if (!mountedRef.current) {
+        return false;
+      }
       const message = err instanceof Error ? err.message : 'Microphone permission denied';
       setError(message);
       setHasPermission(false);
@@ -167,7 +217,7 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
 
   // Update audio level from analyser (called via requestAnimationFrame)
   const updateAudioLevel = useCallback(() => {
-    if (!analyserRef.current) return;
+    if (!mountedRef.current || !analyserRef.current || !isCapturingRef.current) return;
 
     const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
     analyserRef.current.getByteFrequencyData(dataArray);
@@ -182,15 +232,17 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
 
     setAudioLevel(rms);
 
-    if (isCapturing) {
+    if (isCapturingRef.current && mountedRef.current) {
       animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
     }
-  }, [isCapturing]);
+  }, []);
 
   // Start capturing audio
   const startCapture = useCallback(async (): Promise<void> => {
-    if (isCapturing) return;
+    if (isCapturingRef.current || isCapturing) return;
 
+    const gen = captureGenRef.current + 1;
+    captureGenRef.current = gen;
     setError(null);
 
     try {
@@ -204,6 +256,12 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
         },
         video: false,
       });
+
+      // Guard against unmount or stopCapture() occurring while getUserMedia() was in flight
+      if (!mountedRef.current || captureGenRef.current !== gen) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
 
       // Create audio context
@@ -214,6 +272,7 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
 
       // Create source from stream
       const source = audioContext.createMediaStreamSource(stream);
+      sourceNodeRef.current = source;
 
       // Create analyser for level metering
       const analyser = audioContext.createAnalyser();
@@ -225,8 +284,10 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
       // Create script processor for audio data (AudioWorklet preferred but more complex)
       // Using ScriptProcessorNode for simplicity - deprecated but widely supported
       const processor = audioContext.createScriptProcessor(settings.bufferSize, 1, 1);
+      processorNodeRef.current = processor;
 
       processor.onaudioprocess = (event) => {
+        if (!mountedRef.current || !isCapturingRef.current) return;
         if (callbackRef.current) {
           const inputData = event.inputBuffer.getChannelData(0);
           // Copy the data since the buffer gets reused
@@ -239,6 +300,7 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
       source.connect(processor);
       processor.connect(audioContext.destination);
 
+      isCapturingRef.current = true;
       setIsCapturing(true);
       setHasPermission(true);
 
@@ -247,7 +309,9 @@ export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseA
 
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to start audio capture';
-      setError(message);
+      if (mountedRef.current) {
+        setError(message);
+      }
       cleanup();
       throw new Error(message);
     }
