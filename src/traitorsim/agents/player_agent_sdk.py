@@ -949,7 +949,10 @@ class PlayerAgentSDK:
         """
         # Get training-data-driven guidance
         phase_guidance = self._get_phase_guidance("roundtable")
-        strategy_rec = self._get_strategy_recommendation("roundtable")
+        # The advisor returns one fixed card per role here (every Traitor gets
+        # "The Puppet Master", every Faithful "Alliance Building"), so it adds a
+        # constant steer rather than personality-specific advice. Omitted at the ballot.
+        strategy_rec = ""
 
         public_transcript = self.tool_context.get("public_roundtable_transcript", [])
         public_transcript_text = json.dumps(public_transcript, ensure_ascii=True)
