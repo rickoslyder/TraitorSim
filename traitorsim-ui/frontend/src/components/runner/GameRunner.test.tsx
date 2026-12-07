@@ -40,6 +40,11 @@ vi.mock('../../api/hooks', () => ({
     mutate: syncMutateMock,
     isPending: false,
   }),
+  useWorldProjection: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 vi.mock('framer-motion', () => ({

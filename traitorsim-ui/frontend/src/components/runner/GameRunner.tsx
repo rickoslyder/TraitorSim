@@ -10,6 +10,7 @@ import { useEffect, useRef, useCallback, useReducer } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRunStatus, useStartGame, useStopGame, useSyncGames } from '../../api/hooks';
 import { getPhaseMetadata } from '../../types/canonical';
+import { CastleBroadcastPanel } from '../broadcast/CastleBroadcastPanel';
 import {
   createInitialGameRunnerState,
   gameRunnerReducer,
@@ -389,6 +390,12 @@ export function GameRunner({ isOpen, onClose }: GameRunnerProps) {
                 </span>
               </div>
             </div>
+
+            <CastleBroadcastPanel
+              sessionId={runStatus?.game_id}
+              isRunning={isRunning}
+              pollWhenIdle={Boolean(runStatus?.game_id)}
+            />
 
             {/* Log output */}
             <div

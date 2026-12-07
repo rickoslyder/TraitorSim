@@ -69,11 +69,13 @@ const DEFAULT_CONFIG: Required<AudioCaptureConfig> = {
   autoGainControl: true,
 };
 
+const EMPTY_CONFIG: AudioCaptureConfig = {};
+
 // ============================================================================
 // Hook Implementation
 // ============================================================================
 
-export function useAudioCapture(config: AudioCaptureConfig = {}): UseAudioCaptureReturn {
+export function useAudioCapture(config: AudioCaptureConfig = EMPTY_CONFIG): UseAudioCaptureReturn {
   const {
     sampleRate = DEFAULT_CONFIG.sampleRate,
     bufferSize = DEFAULT_CONFIG.bufferSize,
