@@ -27,7 +27,14 @@ SHOW = {
     "turn_words_p90": 142,
     "unanimous_share": 1 / 45,
     "distinct_targets_median": 3,
+    # Vote-grid x Wikipedia roles, UK S2/S3/S4 + UK Celebrity S2 (2026-12-04).
+    "faithful_accuracy": 0.32,
+    "traitor_on_traitor": 0.25,
 }
+
+# Outcome is a sanity warning only, never a gate: five aired seasons cannot
+# fix a win rate, and the winner should fall out of show-like play.
+TRAITOR_WIN_WARN = (0.20, 0.70)
 
 GATES = {
     # name: (description, test)
@@ -36,6 +43,8 @@ GATES = {
     "turn_spread": ("turn p90 / median >= 2.5 (short turns, long tail)", lambda v: v >= 2.5),
     "unanimous_share": ("rounds with >=90% on one name <= 10%", lambda v: v <= 0.10),
     "distinct_targets_median": ("distinct names per vote, median >= 3", lambda v: v >= 3),
+    "faithful_accuracy": ("Faithful votes on a current Traitor in 0.25-0.40", lambda v: 0.25 <= v <= 0.40),
+    "traitor_on_traitor": ("Traitor votes on a fellow Traitor in 0.13-0.35", lambda v: 0.13 <= v <= 0.35),
 }
 
 WORD = re.compile(r"[A-Za-z0-9'’-]+")
@@ -85,6 +94,79 @@ def measure(game_dirs: list[Path]) -> dict[str, Any]:
     if rounds:
         out["unanimous_share"] = round(sum(s >= 0.9 for s, _ in rounds) / len(rounds), 3)
         out["distinct_targets_median"] = statistics.median(k for _, k in rounds)
+    out.update(measure_reasoning(game_dirs))
+    return out
+
+
+SHIELD = re.compile(r"shield", re.I)
+
+
+def _roles(game: Path) -> tuple[dict[str, str], dict[str, int]]:
+    """Final roles plus the night each recruited Traitor turned (host audit)."""
+    audit_path = game / "host_audit.json"
+    if not audit_path.is_file():
+        return {}, {}
+    audit = json.loads(audit_path.read_text())
+    roles = {p["id"]: p["role"] for p in audit.get("roster", [])}
+    turned: dict[str, int] = {}
+    for record in audit.get("recruitment_history", []) or []:
+        if not isinstance(record, dict) or not record.get("decision"):
+            continue
+        directive = record.get("directive") or {}
+        night = directive.get("night") or (record.get("murder_resolution") or {}).get("day")
+        if record.get("target_player_id") and isinstance(night, int):
+            turned[record["target_player_id"]] = night
+    return roles, turned
+
+
+def measure_reasoning(game_dirs: list[Path]) -> dict[str, Any]:
+    """Who votes for real Traitors, and whether Shield saves get discussed."""
+    fv = ft = tv = tt = 0
+    winners: list[str] = []
+    save_tables = save_tables_talk = 0
+    for game in game_dirs:
+        roles, turned = _roles(game)
+        if not roles:
+            continue
+
+        def traitor(pid: object, day: int) -> bool:
+            return roles.get(pid) == "traitor" and turned.get(pid, 0) < day
+
+        saves: set[int] = set()
+        talk: Counter[int] = Counter()
+        for line in (game / "events.jsonl").open():
+            event = json.loads(line)
+            kind, day = event.get("type"), event.get("day") or 0
+            payload = event.get("payload") or {}
+            if kind == "vote_completed":
+                for voter, target in (payload.get("votes") or {}).items():
+                    if target is None:
+                        continue
+                    if traitor(voter, day):
+                        tv += 1
+                        tt += traitor(target, day)
+                    else:
+                        fv += 1
+                        ft += traitor(target, day)
+            elif kind == "roundtable_statement" and SHIELD.search(payload.get("text") or ""):
+                talk[day] += 1
+            elif kind == "game_ended":
+                winners.append(str(payload.get("winner")))
+        audit = json.loads((game / "host_audit.json").read_text())
+        saves = {
+            e["day"] for e in audit.get("public_day_record", []) if e.get("kind") == "shield_blocked_murder"
+        }
+        save_tables += len(saves)
+        save_tables_talk += sum(1 for d in saves if talk[d])
+    out: dict[str, Any] = {}
+    if fv:
+        out["faithful_accuracy"] = round(ft / fv, 3)
+    if tv:
+        out["traitor_on_traitor"] = round(tt / tv, 3)
+    if winners:
+        out["traitor_win_share"] = round(winners.count("traitor") / len(winners), 3)
+    out["shield_save_tables"] = save_tables
+    out["shield_save_tables_discussed"] = save_tables_talk
     return out
 
 
@@ -102,6 +184,13 @@ def main(argv: list[str]) -> int:
         failed += not ok
         ref = SHOW.get(key)
         print(f"{'PASS' if ok else 'FAIL'}  {desc}: sim {value}" + (f", show {ref:.3g}" if ref is not None else ""))
+    share = m.get("traitor_win_share")
+    if share is not None:
+        lo, hi = TRAITOR_WIN_WARN
+        flag = "ok  " if lo <= share <= hi else "WARN"
+        print(f"{flag}  Traitor win share (sanity only, not a gate; {lo}-{hi}): sim {share} over {m['games']} games")
+    print(f"info  Round Tables after a Shield save that mention Shields: "
+          f"{m.get('shield_save_tables_discussed')}/{m.get('shield_save_tables')}")
     return 1 if failed else 0
 
 
