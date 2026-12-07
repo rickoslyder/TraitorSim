@@ -942,24 +942,6 @@ class PlayerAgentSDK:
         except Exception:
             return None
 
-    def _traitor_ballot_check(self) -> str:
-        """Private pre-ballot check for Traitors; empty for everyone else.
-
-        Ballots are written simultaneously, so a Traitor only sees today's
-        discussion. This asks them to read it for their own team without
-        prescribing an answer; defending, distancing and voting a partner
-        out are all show-legitimate.
-        """
-        if self.player.role.value != "traitor":
-            return ""
-        return (
-            "**Private check before you vote** (never say this aloud): read today's "
-            "discussion for your fellow Traitors. If the room is clearly turning on one "
-            "of them, choose deliberately between defending them, voting elsewhere, or "
-            "joining the vote against them, weighing what each choice will look like once "
-            "their role is revealed and everyone sees how you voted.\n"
-        )
-
     async def cast_vote_async(self) -> Optional[str]:
         """Make Round Table voting decision using MCP tools.
 
@@ -1003,7 +985,7 @@ class PlayerAgentSDK:
 
 Your reasoning is read aloud to everyone. {BALLOT_SPEECH_STYLE} {PUBLIC_SPEECH_RULES}
 {BALLOT_INDEPENDENCE}
-{self._traitor_ballot_check()}{strategy_rec}
+{strategy_rec}
 
 Think strategically based on your role and personality. You MUST call the cast_vote tool."""
 
