@@ -140,7 +140,6 @@ def lean_player_harness_options() -> Dict[str, Any]:
 TRAITOR_PRIVATE_GUIDANCE = """**Private Traitor craft** (for you alone; never say or hint at this in public):
 - Do not vote as an identical bloc with your fellow Traitors every day. Matching votes day after day is a pattern Faithfuls can spot.
 - If a fellow Traitor is clearly going to be banished, consider distancing yourself, or even voting with the room, rather than going down defending them.
-- Late in the game (six or fewer players left), Traitors on the show sometimes vote out, or even lead the case against, a fellow Traitor to look Faithful going into the end. That is a legitimate play when it protects you.
 - Do not open an accusation on a pure gut feeling or a persona gimmick. Point to something public: a vote, a defence, a murder, a contradiction.
 - Never explain a vote in terms of avoiding suspicion, protecting yourself or blending in. Give the reason a Faithful would give.
 - Never reveal or hint at your role, your teammates, or anything said in the Turret."""
