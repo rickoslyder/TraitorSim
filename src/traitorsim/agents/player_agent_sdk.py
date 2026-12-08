@@ -31,6 +31,19 @@ from typing import Dict, Any, Optional, List, TYPE_CHECKING
 from dataclasses import dataclass
 
 from claude_agent_sdk import query, ClaudeAgentOptions, ResultMessage
+from claude_agent_sdk import AssistantMessage, ThinkingBlock
+
+# Proposed by Richard (2026-12-08): set out a Traitor's ballot options and the
+# social cost of each, without recommending one.
+TRAITOR_BALLOT_OPTIONS = (
+    "**Your options as a Traitor** (private; never say this aloud): You can vote "
+    "for a fellow Traitor. If they survive and don't understand or accept your "
+    "reasons, it can cause acrimony and cost you their trust. You can vote for a "
+    "Faithful when the fingers point at a fellow Traitor, but that may make you "
+    "look suspicious, especially if the Faithfuls have swung as a group onto "
+    "someone. Weigh how each choice will look once the banished player's role is "
+    "revealed and everyone sees how you voted."
+)
 
 from ..core.game_state import Player, GameState, turret_known_shield_holders
 from ..core.config import GameConfig
@@ -636,7 +649,9 @@ class PlayerAgentSDK:
 
         return ""
 
-    def _build_options(self, model: Optional[str] = None) -> ClaudeAgentOptions:
+    def _build_options(
+        self, model: Optional[str] = None, thinking: Optional[Dict[str, Any]] = None
+    ) -> ClaudeAgentOptions:
         """Build Claude Agent options with MCP server.
 
         Creates a fresh MCP server with the current tool context.
@@ -672,9 +687,12 @@ class PlayerAgentSDK:
             permission_mode="bypassPermissions",  # Auto-approve tool use (requires non-root)
             max_turns=10,  # Allow tool loops
             **lean_player_harness_options(),
+            **({"thinking": thinking} if thinking else {}),
         )
 
-    async def _query_with_fallback(self, prompt: str) -> Optional[ResultMessage]:
+    async def _query_with_fallback(
+        self, prompt: str, thinking: Optional[Dict[str, Any]] = None
+    ) -> Optional[ResultMessage]:
         """Execute a query with automatic fallback to alternate provider.
 
         Tries the primary provider first. If it fails and fallback is enabled,
@@ -707,9 +725,14 @@ class PlayerAgentSDK:
             try:
                 with self._model_provider_context(provider) as model:
                     self._current_provider = provider
-                    options = self._build_options(model=model)
+                    options = self._build_options(model=model, thinking=thinking)
+                    self._last_thinking = []
 
                     async for message in query(prompt=prompt, options=options):
+                        if isinstance(message, AssistantMessage):
+                            for block in message.content:
+                                if isinstance(block, ThinkingBlock) and block.thinking:
+                                    self._last_thinking.append(block.thinking)
                         if isinstance(message, ResultMessage):
                             _record_agent_usage(model, provider, message)
                             return message
@@ -960,6 +983,38 @@ class PlayerAgentSDK:
         except Exception:
             return None
 
+    def _traitor_ballot_options(self) -> str:
+        """Ballot options and their consequences for Traitors (opt-in experiment).
+
+        Enabled by TRAITORSIM_TRAITOR_BALLOT_OPTIONS=1. Lays out each option with
+        its downside; it does not recommend one.
+        """
+        if os.environ.get("TRAITORSIM_TRAITOR_BALLOT_OPTIONS") != "1":
+            return ""
+        if getattr(getattr(self.player, "role", None), "value", None) != "traitor":
+            return ""
+        return TRAITOR_BALLOT_OPTIONS + "\n"
+
+    def _log_vote_thinking(self, vote_result: Optional[Dict[str, Any]]) -> None:
+        """Append this vote's private model thinking to TRAITORSIM_VOTE_THINKING_LOG."""
+        path = os.environ.get("TRAITORSIM_VOTE_THINKING_LOG")
+        if not path:
+            return
+        try:
+            row = {
+                "day": getattr(self.game_state, "day", None),
+                "player_id": self.player.id,
+                "player_name": self.player.name,
+                "role": getattr(self.player.role, "value", None),
+                "target": (vote_result or {}).get("target"),
+                "public_reasoning": (vote_result or {}).get("reasoning"),
+                "thinking": list(getattr(self, "_last_thinking", []) or []),
+            }
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
     async def cast_vote_async(self) -> Optional[str]:
         """Make Round Table voting decision using MCP tools.
 
@@ -1006,7 +1061,7 @@ class PlayerAgentSDK:
 
 Your reasoning is read aloud to everyone. {BALLOT_SPEECH_STYLE} {PUBLIC_SPEECH_RULES}
 {BALLOT_INDEPENDENCE}
-{strategy_rec}
+{self._traitor_ballot_options()}{strategy_rec}
 
 Think strategically based on your role and personality. You MUST call the cast_vote tool."""
 
@@ -1014,11 +1069,20 @@ Think strategically based on your role and personality. You MUST call the cast_v
             # Clear previous results
             self.tool_context.pop("vote_result", None)
 
-            # Query with automatic fallback support
-            await self._query_with_fallback(prompt)
+            # Query with automatic fallback support. Optional private thinking
+            # (summarized) is captured for analysis only; never shown to players.
+            thinking = None
+            if os.environ.get("TRAITORSIM_VOTE_THINKING") == "1":
+                thinking = {"type": "enabled", "budget_tokens": 2000, "display": "summarized"}
+            if thinking:
+                await self._query_with_fallback(prompt, thinking=thinking)
+            else:
+                await self._query_with_fallback(prompt)
 
             # Extract vote from shared context (cast_vote tool stored it)
             vote_result = self.tool_context.get("vote_result")
+            if thinking:
+                self._log_vote_thinking(vote_result)
 
             if vote_result:
                 self._last_vote_advisory = dict(vote_result)
