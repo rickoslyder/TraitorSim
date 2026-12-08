@@ -137,6 +137,22 @@ def public_record_summary(game_state: Any) -> str:
     return "\n".join(lines)
 
 
+def breakfast_headline(game_state: Any) -> str:
+    """Today's breakfast news only, so it reads as this morning's headline.
+
+    The same facts already sit in ``public_record_summary`` among the whole
+    game's history; every contestant saw them at breakfast today. Nothing
+    new or hidden is added.
+    """
+    today = game_state.day
+    lines = [
+        line
+        for line in public_record_summary(game_state).splitlines()
+        if line.startswith(f"Day {today} breakfast:")
+    ]
+    return " ".join(line.split(": ", 1)[1] for line in lines)
+
+
 def _track_record_lines(
     game_state: Any,
     events: Sequence[Mapping[str, Any]],

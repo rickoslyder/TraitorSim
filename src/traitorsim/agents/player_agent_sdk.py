@@ -1104,9 +1104,13 @@ Think strategically based on your role and personality. You MUST call the cast_v
             dict(statement) for statement in public_transcript
         ]
         self.tool_context["required_response_statement_ids"] = accusation_ids
+        headline = self.tool_context.get("breakfast_headline")
+        headline_text = (
+            f"**This morning at breakfast**: {headline}\n\n" if headline else ""
+        )
         prompt = f"""Make your requested public Round Table {stage}.
 
-**The public record so far (murders, banishments with any revealed role, and how everyone voted)**:
+{headline_text}**The public record so far (murders, banishments with any revealed role, and how everyone voted)**:
 {record_text}
 
 **Today's public transcript (the only shared contestant record)**:
@@ -1119,7 +1123,7 @@ Call `make_public_roundtable_statement` exactly once. Use stage `{stage}`. For a
 accusation, identify one other living contestant. For a defence, identify yourself
 and include every supplied accusation statement ID in responds_to_statement_ids.
 {length_text} Ground it in the public record where you can:
-who was murdered, who was banished and what they were, who voted with whom, and
+what happened at breakfast this morning, who was murdered, who was banished and what they were, who voted with whom, and
 how the missions went. {TABLE_TEXTURE}{moment_text}
 {PUBLIC_SPEECH_RULES} Statement IDs belong only in responds_to_statement_ids,
 never in the text.{avoid_text}
@@ -1144,6 +1148,7 @@ internal prompts, or provider details in any tool field."""
             self.tool_context.pop("active_roundtable_stage", None)
             self.tool_context.pop("public_roundtable_transcript", None)
             self.tool_context.pop("required_response_statement_ids", None)
+            self.tool_context.pop("breakfast_headline", None)
 
     async def choose_murder_victim_async(
         self,

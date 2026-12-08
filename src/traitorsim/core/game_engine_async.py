@@ -48,6 +48,7 @@ from ..mcp.game_tools import PUBLIC_INTERNALS_REJECTED, PUBLIC_LENGTH_REJECTED
 from ..core.deliberation import (
     find_tool_internals,
     phrases_to_avoid,
+    breakfast_headline,
     public_record_summary,
     sanitise_public_text,
     speaking_order,
@@ -1539,6 +1540,9 @@ class GameEngineAsync:
                     dict(statement) for statement in transcript
                 ]
                 agent.tool_context["public_record_summary"] = record_text
+                agent.tool_context["breakfast_headline"] = breakfast_headline(
+                    self.game_state
+                )
 
         # Private ballots begin only after both public passes are complete.
         initial_votes = await self._collect_votes_parallel_async(round_type="ordinary")
@@ -2015,6 +2019,7 @@ class GameEngineAsync:
         context["public_record_summary"] = getattr(
             self, "_public_record_text", None
         ) or public_record_summary(self.game_state)
+        context["breakfast_headline"] = breakfast_headline(self.game_state)
         context["phrases_to_avoid"] = phrases_to_avoid(
             statement["text"] for statement in transcript
         )
