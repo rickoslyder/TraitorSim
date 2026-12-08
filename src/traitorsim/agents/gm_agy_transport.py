@@ -41,6 +41,10 @@ def agy_model_for(gemini_model: str, thinking_level: Optional[str]) -> str:
     if override:
         return override
     base = (gemini_model or "gemini-4-hydrogen").strip()
+    # agy no longer offers pre-4 Gemini ids (gemini-3.8-flash-* is rejected as
+    # "not recognized"), so map those to the current Flash-class equivalent.
+    if base.startswith(("gemini-3", "gemini-2")):
+        base = "gemini-4-hydrogen"
     for suffix in ("-low", "-medium", "-high", "-xhigh"):
         if base.endswith(suffix):
             return base

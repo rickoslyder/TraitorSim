@@ -25,6 +25,7 @@ Voice Integration:
 
 import json
 import os
+import tempfile
 from contextlib import contextmanager
 from typing import Dict, Any, Optional, List, TYPE_CHECKING
 from dataclasses import dataclass
@@ -116,12 +117,18 @@ def player_allowed_tool_names() -> List[str]:
 # these, every query() ships every built-in tool definition (Bash, Read, Edit,
 # WebFetch, Task, ToolSearch...) plus user/project settings, CLAUDE.md, hooks,
 # plugins, skills and slash commands -- ~20k+ cache-creation tokens per call.
+_PLAYER_CWD = tempfile.mkdtemp(prefix="traitorsim-player-")
+
+
 def lean_player_harness_options() -> Dict[str, Any]:
     """Fresh ClaudeAgentOptions kwargs that keep players off the full harness."""
     return {
         "tools": [],  # no built-in tools; only the in-process game MCP tools
         "setting_sources": [],  # no user/project/local settings, CLAUDE.md, hooks, plugins
         "strict_mcp_config": True,  # ignore any MCP servers configured on disk
+        # Run outside the repo so the CLI's environment block (git worktree,
+        # branch, status) never reaches the player's system prompt.
+        "cwd": _PLAYER_CWD,
         "plugins": [],
         "skills": None,
         "hooks": None,
