@@ -274,6 +274,18 @@ class PlayerAgentSDK:
         # Note: We'll recreate this for each query to get fresh context
         self.mcp_server = None
 
+    def _role_model(self) -> str:
+        """Anthropic player model; TRAITORSIM_TRAITOR_MODEL overrides it for current Traitors.
+
+        Checked per call, so a recruited Faithful switches on recruitment.
+        Used for model-effect experiments (e.g. Sonnet Traitors, Haiku Faithfuls).
+        """
+        override = os.environ.get("TRAITORSIM_TRAITOR_MODEL")
+        role = getattr(getattr(self.player, "role", None), "value", None)
+        if override and role == "traitor":
+            return override
+        return self.config.agent_model
+
     def _resolve_model_provider(self) -> str:
         """Resolve the model provider from config or environment.
 
@@ -338,7 +350,7 @@ class PlayerAgentSDK:
                     del os.environ["ANTHROPIC_BASE_URL"]
                 # Don't touch ANTHROPIC_API_KEY - SDK uses CLAUDE_CODE_OAUTH_TOKEN
 
-                yield self.config.agent_model
+                yield self._role_model()
 
         finally:
             # Restore original environment
@@ -642,7 +654,7 @@ class PlayerAgentSDK:
         )
 
         # Use provided model or default from config
-        model_name = model or self.config.agent_model
+        model_name = model or self._role_model()
 
         return ClaudeAgentOptions(
             mcp_servers={PLAYER_MCP_SERVER_NAME: mcp_server},
