@@ -133,7 +133,11 @@ def public_record_summary(game_state: Any) -> str:
             lines.extend(
                 _ballot_lines([r for r in rounds if r["day"] == day], names)
             )
-    lines.extend(_track_record_lines(game_state, events, rounds, names))
+    # The record vs revealed roles leads (salience only: same public facts,
+    # previously buried after the day-by-day log).
+    track = _track_record_lines(game_state, events, rounds, names)
+    if track:
+        lines = [*track, "", "Day by day:", *lines]
     return "\n".join(lines)
 
 
