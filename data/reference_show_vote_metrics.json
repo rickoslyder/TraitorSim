@@ -1,0 +1,168 @@
+{
+ "uk_celebrity-season-1": {
+  "fac": [
+   13,
+   49
+  ],
+  "tont": [
+   2,
+   17
+  ],
+  "rounds": 6,
+  "recruits": {},
+  "unmatched": [],
+  "traitors": 3
+ },
+ "uk_celebrity-season-2": {
+  "fac": [
+   21,
+   75
+  ],
+  "tont": [
+   4,
+   20
+  ],
+  "rounds": 7,
+  "recruits": {
+   "Hannah Fry": 3,
+   "James Acaster": 2,
+   "King Kenny": 5
+  },
+  "unmatched": [],
+  "traitors": 5
+ },
+ "uk_season-1": {
+  "fac": [
+   14,
+   95
+  ],
+  "tont": [
+   4,
+   22
+  ],
+  "rounds": 9,
+  "recruits": {
+   "Kieran Tompsett": 11
+  },
+  "unmatched": [],
+  "traitors": 4
+ },
+ "uk_season-2": {
+  "fac": [
+   35,
+   104
+  ],
+  "tont": [
+   10,
+   28
+  ],
+  "rounds": 10,
+  "recruits": {
+   "Miles Asteri": 2,
+   "Ross Carson": 9,
+   "Andrew Jenkins": 8
+  },
+  "unmatched": [],
+  "traitors": 6
+ },
+ "uk_season-3": {
+  "fac": [
+   27,
+   110
+  ],
+  "tont": [
+   5,
+   21
+  ],
+  "rounds": 10,
+  "recruits": {
+   "Freddie Fraser": 10,
+   "Charlotte Berman": 8
+  },
+  "unmatched": [
+   "Jack Marriner-Brown"
+  ],
+  "traitors": 5
+ },
+ "uk_season-4": {
+  "fac": [
+   24,
+   108
+  ],
+  "tont": [
+   4,
+   27
+  ],
+  "rounds": 10,
+  "recruits": {},
+  "unmatched": [],
+  "traitors": 4
+ },
+ "us_celebrity-season-1": {
+  "fac": [
+   7,
+   78
+  ],
+  "tont": [
+   4,
+   25
+  ],
+  "rounds": 9,
+  "recruits": {
+   "Arie Luyendyk Jr.": 7
+  },
+  "unmatched": [],
+  "traitors": 4
+ },
+ "us_celebrity-season-2": {
+  "fac": [
+   35,
+   90
+  ],
+  "tont": [
+   6,
+   20
+  ],
+  "rounds": 9,
+  "recruits": {
+   "Parvati Shallow": 1,
+   "Kate Chastain": 9
+  },
+  "unmatched": [],
+  "traitors": 4
+ },
+ "us_celebrity-season-3": {
+  "fac": [
+   28,
+   101
+  ],
+  "tont": [
+   10,
+   26
+  ],
+  "rounds": 10,
+  "recruits": {
+   "Britney Haynes": 10
+  },
+  "unmatched": [],
+  "traitors": 5
+ },
+ "us_celebrity-season-4": {
+  "fac": [
+   21,
+   85
+  ],
+  "tont": [
+   7,
+   21
+  ],
+  "rounds": 10,
+  "recruits": {
+   "Eric Nam": 9
+  },
+  "unmatched": [
+   "Donna Kelce"
+  ],
+  "traitors": 4
+ }
+}

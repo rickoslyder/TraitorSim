@@ -27,10 +27,14 @@ SHOW = {
     "turn_words_p90": 142,
     "unanimous_share": 1 / 45,
     "distinct_targets_median": 3,
-    # Vote-grid x Wikipedia roles, UK S2/S3/S4 + UK Celebrity S2 (2026-12-04);
-    # non-final Round Tables only: Traitor-on-Traitor 33/117 = 0.28.
-    "faithful_accuracy": 0.32,
-    "traitor_on_traitor": 0.28,
+    # Vote-grid (TraitorBase) x Wikipedia roles, recruit timing respected,
+    # non-final Round Tables, ALL 10 seasons with public vote grids (UK S1-S4,
+    # UK Celebrity S1-S2, US S1-S4; 2026-12-11): Faithful votes on a current
+    # Traitor 225/895 = 0.25 (per-season 0.09-0.39, quartiles 0.20/0.26/0.29);
+    # Traitor-on-Traitor 56/227 = 0.25. Snapshot data/reference_show_vote_metrics.json.
+    # Superseded: 4-season values 0.32 / 0.28.
+    "faithful_accuracy": 0.25,
+    "traitor_on_traitor": 0.25,
 }
 
 # Outcome is a sanity warning only, never a gate: the winner should fall out of
@@ -49,7 +53,7 @@ GATES = {
     "turn_spread": ("turn p90 / median >= 2.5 (short turns, long tail)", lambda v: v >= 2.5),
     "unanimous_share": ("rounds with >=90% on one name <= 10%", lambda v: v <= 0.10),
     "distinct_targets_median": ("distinct names per vote, median >= 3", lambda v: v >= 3),
-    "faithful_accuracy": ("Faithful votes on a current Traitor in 0.25-0.40", lambda v: 0.25 <= v <= 0.40),
+    "faithful_accuracy": ("Faithful votes on a current Traitor in 0.20-0.35", lambda v: 0.20 <= v <= 0.35),
     "traitor_on_traitor": ("Traitor votes on a fellow Traitor in 0.13-0.35", lambda v: 0.13 <= v <= 0.35),
 }
 
