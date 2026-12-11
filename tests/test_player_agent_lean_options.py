@@ -58,16 +58,25 @@ def test_allowed_tools_are_sdk_qualified_and_match_registered_tools() -> None:
     assert all(t.startswith("mcp__game__") for t in opts.allowed_tools)
 
 
+def _flag(cmd: list, name: str) -> str:
+    """Value of a CLI flag in either ``--x v`` or ``--x=v`` form (SDK >=0.2.19x)."""
+    for i, tok in enumerate(cmd):
+        if tok == name:
+            return cmd[i + 1]
+        if tok.startswith(name + "="):
+            return tok[len(name) + 1:]
+    raise AssertionError(f"{name} not in command")
+
+
 def test_cli_command_disables_harness() -> None:
     opts = _agent()._build_options(model="claude-haiku-5-5")
     opts.cli_path = "/nonexistent/claude"  # command is only built, never run
     cmd = SubprocessCLITransport(prompt="x", options=opts)._build_command()
-    i = cmd.index("--tools")
-    assert cmd[i + 1] == ""
+    assert _flag(cmd, "--tools") == ""
     assert "--setting-sources=" in cmd
     assert "--strict-mcp-config" in cmd
     assert "--disable-slash-commands" in cmd
-    allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
+    allowed = _flag(cmd, "--allowedTools").split(",")
     assert "mcp__game__cast_vote" in allowed
 
 
