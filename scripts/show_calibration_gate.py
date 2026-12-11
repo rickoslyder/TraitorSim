@@ -33,8 +33,13 @@ SHOW = {
     "traitor_on_traitor": 0.28,
 }
 
-# Outcome is a sanity warning only, never a gate: five aired seasons cannot
-# fix a win rate, and the winner should fall out of show-like play.
+# Outcome is a sanity warning only, never a gate: the winner should fall out of
+# show-like play. Reference is franchise-wide, NOT the five calibration seasons:
+# 66 Traitor wins / 108 decided seasons (61%) across every completed version
+# listed on Wikipedia "The Traitors" (fetched 2026-12-11; one no-winner season
+# excluded). English-language versions only: 13/22 (59%). Snapshot in
+# data/reference_traitors_franchise_winners.json.
+SHOW_TRAITOR_WIN_SHARE = 0.61
 TRAITOR_WIN_WARN = (0.20, 0.70)
 
 GATES = {
@@ -189,7 +194,7 @@ def main(argv: list[str]) -> int:
     if share is not None:
         lo, hi = TRAITOR_WIN_WARN
         flag = "ok  " if lo <= share <= hi else "WARN"
-        print(f"{flag}  Traitor win share (sanity only, not a gate; {lo}-{hi}): sim {share} over {m['games']} games")
+        print(f"{flag}  Traitor win share (sanity only, not a gate; {lo}-{hi}): sim {share} over {m['games']} games; franchise {SHOW_TRAITOR_WIN_SHARE} over 108 seasons")
     print(f"info  Round Tables after a Shield save that mention Shields: "
           f"{m.get('shield_save_tables_discussed')}/{m.get('shield_save_tables')}")
     return 1 if failed else 0
