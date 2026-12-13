@@ -3,7 +3,8 @@
 
 Reads ``events.jsonl`` from each game directory and compares with the
 subtitle/vote-grid calibration in
-docs/playtests/2026-11-show-spirit-calibration.md (45 aligned show rounds).
+docs/playtests/2026-11-show-spirit-calibration.md, re-based 2026-12 onto the
+10 seasons with public vote grids (see SHOW below).
 
 Usage: scripts/show_calibration_gate.py data/sessions/game_A data/sessions/game_B ...
 Exit status 1 if any gate fails.
@@ -19,13 +20,19 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Sequence
 
-# Show reference values, from 45 name-verified rounds (UK S2-S4, UK
-# Celebrity S2, US S5) and the subtitle turns inside them.
+# Speech/pile-on reference values: subtitle-aligned rounds from the same 10
+# seasons as the vote references (2026-12-13, scripts/show_speech_alignment.py,
+# snapshot data/reference_show_speech_metrics.json). 86 of 119 rounds
+# name-verified (ballot median 25.9; five-season rerun 23.3 vs old 22).
+# Turn length is NOT re-based: subtitle turn splitting is method-sensitive
+# (per-speaker split 13 words, gap-only split 44), so the five-season
+# 30 / p90 142 stay as the legacy reference and the <=45 gate is unchanged.
+# Superseded five-season values: ballot 22, unanimous 1/45.
 SHOW = {
-    "ballot_words_median": 22,
+    "ballot_words_median": 26,
     "turn_words_median": 30,
     "turn_words_p90": 142,
-    "unanimous_share": 1 / 45,
+    "unanimous_share": 2 / 86,
     "distinct_targets_median": 3,
     # Vote-grid (TraitorBase) x Wikipedia roles, recruit timing respected,
     # non-final Round Tables, ALL 10 seasons with public vote grids (UK S1-S4,

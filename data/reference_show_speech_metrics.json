@@ -1,0 +1,99 @@
+{
+ "orig5": {
+  "seasons": [
+   "uk_season-2",
+   "uk_season-3",
+   "uk_season-4",
+   "uk_celebrity-season-2",
+   "us_season-1"
+  ],
+  "grid_rounds": 66,
+  "aligned_ok": 51,
+  "rounds_with_talk": 31,
+  "per_season": {
+   "uk_season-2": 9,
+   "uk_season-3": 14,
+   "uk_season-4": 11,
+   "uk_celebrity-season-2": 8,
+   "us_season-1": 9
+  },
+  "per_season_total": {
+   "uk_season-2": 14,
+   "uk_season-3": 14,
+   "uk_season-4": 14,
+   "uk_celebrity-season-2": 13,
+   "us_season-1": 11
+  },
+  "ballot_words_median": 23.3,
+  "ballot_words_p10": 14.6,
+  "ballot_words_p90": 33.8,
+  "turn_words_median": 14.0,
+  "turn_words_p90": 70,
+  "turn_words_max": 635,
+  "turns": 1564,
+  "turn_spread": 5.0,
+  "near_unanimous_aligned": [
+   1,
+   51
+  ],
+  "distinct_targets_median_aligned": 3,
+  "unaligned": 8,
+  "aligned_not_ok": 7
+ },
+ "ten": {
+  "seasons": [
+   "uk_season-1",
+   "uk_season-2",
+   "uk_season-3",
+   "uk_season-4",
+   "uk_celebrity-season-1",
+   "uk_celebrity-season-2",
+   "us_celebrity-season-1",
+   "us_celebrity-season-2",
+   "us_celebrity-season-3",
+   "us_celebrity-season-4"
+  ],
+  "grid_rounds": 119,
+  "aligned_ok": 86,
+  "rounds_with_talk": 47,
+  "per_season": {
+   "uk_season-1": 7,
+   "uk_season-2": 9,
+   "uk_season-3": 14,
+   "uk_season-4": 11,
+   "uk_celebrity-season-1": 5,
+   "uk_celebrity-season-2": 8,
+   "us_celebrity-season-1": 5,
+   "us_celebrity-season-2": 7,
+   "us_celebrity-season-3": 8,
+   "us_celebrity-season-4": 12
+  },
+  "per_season_total": {
+   "uk_season-1": 11,
+   "uk_season-2": 14,
+   "uk_season-3": 14,
+   "uk_season-4": 14,
+   "uk_celebrity-season-1": 10,
+   "uk_celebrity-season-2": 13,
+   "us_celebrity-season-1": 9,
+   "us_celebrity-season-2": 11,
+   "us_celebrity-season-3": 11,
+   "us_celebrity-season-4": 12
+  },
+  "ballot_words_median": 25.9,
+  "ballot_words_p10": 16.3,
+  "ballot_words_p90": 46.9,
+  "turn_words_median": 13.0,
+  "turn_words_p90": 61,
+  "turn_words_max": 635,
+  "turns": 2566,
+  "turn_spread": 4.69,
+  "near_unanimous_aligned": [
+   2,
+   86
+  ],
+  "distinct_targets_median_aligned": 3.0,
+  "unaligned": 21,
+  "aligned_not_ok": 12
+ }
+}
