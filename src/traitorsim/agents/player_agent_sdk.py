@@ -45,6 +45,17 @@ TRAITOR_BALLOT_OPTIONS = (
     "revealed and everyone sees how you voted."
 )
 
+# TonT A/B/C (2026-12-13): Traitors read "don't vote as a bloc" as "never vote
+# for a teammate" (1% vs 25% on the show). Shown only when the room is landing
+# on a living teammate; enabled by TRAITORSIM_TRAITOR_BALLOT_OPTIONS=nudge.
+TRAITOR_ROOM_ON_TEAMMATE = (
+    "**The room is landing on your fellow Traitor {name}** (private; never say "
+    "this aloud). Voting for a teammate is allowed. On the show, Traitors often "
+    "vote with the room here: if {name} is banished anyway, a vote to save them "
+    "is on the record against you once their role is revealed, while a vote "
+    "with the room protects you for the rest of the game."
+)
+
 from ..core.game_state import Player, GameState, turret_known_shield_holders
 from ..core.config import GameConfig
 from ..memory.memory_manager import MemoryManager
@@ -989,11 +1000,48 @@ class PlayerAgentSDK:
         Enabled by TRAITORSIM_TRAITOR_BALLOT_OPTIONS=1. Lays out each option with
         its downside; it does not recommend one.
         """
-        if os.environ.get("TRAITORSIM_TRAITOR_BALLOT_OPTIONS") != "1":
+        mode = os.environ.get("TRAITORSIM_TRAITOR_BALLOT_OPTIONS")
+        if mode not in ("1", "nudge"):
             return ""
         if getattr(getattr(self.player, "role", None), "value", None) != "traitor":
             return ""
-        return TRAITOR_BALLOT_OPTIONS + "\n"
+        if mode == "1":
+            return TRAITOR_BALLOT_OPTIONS + "\n"
+        target = self._room_target_teammate()
+        if not target:
+            return ""
+        return TRAITOR_ROOM_ON_TEAMMATE.format(name=target["name"]) + "\n"
+
+    def _room_target_teammate(self) -> Optional[Dict[str, Any]]:
+        """Living teammate the room is converging on, from public accusations.
+
+        Converging = the most-accused player at this Round Table, accused by at
+        least two distinct other speakers, and a living teammate of this Traitor.
+        """
+        try:
+            knowledge = self.game_state.private_knowledge_for(self.player.id)
+        except Exception:
+            return None
+        mates = {
+            t["id"]: t for t in (knowledge.get("living_traitor_teammates") or [])
+        }
+        if not mates:
+            return None
+        accusers: Dict[str, set] = {}
+        for st in self.tool_context.get("public_roundtable_transcript", []) or []:
+            subj, spk = st.get("subject_id"), st.get("speaker_id")
+            if st.get("stage") != "accusation" or not subj or spk in (None, subj):
+                continue
+            if spk == self.player.id:
+                continue
+            accusers.setdefault(subj, set()).add(spk)
+        if not accusers:
+            return None
+        top = max(accusers.values(), key=len)
+        leaders = [pid for pid, s in accusers.items() if len(s) == len(top)]
+        if len(top) < 2 or len(leaders) != 1 or leaders[0] not in mates:
+            return None
+        return mates[leaders[0]]
 
     def _log_vote_thinking(self, vote_result: Optional[Dict[str, Any]]) -> None:
         """Append this vote's private model thinking to TRAITORSIM_VOTE_THINKING_LOG."""
